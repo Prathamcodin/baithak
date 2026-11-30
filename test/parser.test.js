@@ -212,3 +212,58 @@ test('without a name the same words still ask for the group summary, and amounts
   assert.deepEqual(parse('Rekha 500 kist', ms).entries, [{ memberId: 'm2', type: 'repay', amount: 500 }]);
   assert.equal(parse('Rekha 500 baaki', ms).command, null);
 });
+
+test('repayments said as "loan ... wapas" or "chukaya" are repayments, not new loans', () => {
+  const ms = group.members;
+  for (const t of ['Sunita loan 500 wapas', 'Rekha ka loan 500 wapas', 'Sunita ne 500 loan chukaya']) {
+    assert.deepEqual(parse(t, ms).entries.map((e) => [e.type, e.amount]), [['repay', 500]], t);
+  }
+  assert.deepEqual(parse('Meena ko 2000 loan, Rekha 500 wapas', ms).entries.map((e) => e.type), ['loan', 'repay']);
+});
+
+test('amounts: hazaar with sau, decimals, sava', () => {
+  const amt = (t) => parse(t, group.members).entries.map((e) => e.amount);
+  assert.deepEqual(amt('Sunita 2 hazaar 5 sau loan'), [2500]);
+  assert.deepEqual(amt('Sunita 1.5 hazaar bachat'), [1500]);
+  assert.deepEqual(amt('Sunita 2500.50 loan'), [2500]);
+  assert.deepEqual(amt('Sunita sava sau bachat'), [125]);
+  assert.deepEqual(amt('Sunita paune sau bachat'), [75]);
+});
+
+test('two members with their own amounts in one sentence', () => {
+  const r = parse('Sunita ka 100 aur Rekha ka 200 bachat', group.members);
+  assert.deepEqual(r.entries.map((e) => [e.memberId, e.amount]).sort(), [['m1', 100], ['m2', 200]]);
+  assert.deepEqual(parse('Sunita 100, Rekha 500 kist', group.members).issues.map((i) => i.kind), ['no_type'], 'no guessing without "aur"');
+});
+
+test('names: unknown names ask, shared first names ask, full names work', () => {
+  const ms = group.members.filter((m) => m.id !== 'm1').concat([
+    { id: 'd1', name: 'Sunita Devi', names: {}, aliases: [] }, { id: 'd2', name: 'Sunita Kumari', names: {}, aliases: [] },
+    { id: 's9', name: 'Sab Devi', names: {}, aliases: [] }]);
+  assert.deepEqual(parse('Sita 100 bachat', group.members).issues.map((i) => i.kind), ['no_name']);
+  assert.equal(parse('Rekla 100 bachat', group.members).entries[0].memberId, 'm2', 'a sound-alike still works');
+  assert.deepEqual(parse('Sunita 100 bachat', ms).issues[0].ids, ['d1', 'd2']);
+  assert.equal(parse('Sunita 100 bachat', ms).entries.length, 0);
+  assert.equal(parse('Sunita Devi 100 bachat', ms).entries[0].memberId, 'd1');
+  assert.deepEqual(parse('Sab Devi 100 bachat', ms).entries, [{ memberId: 's9', type: 'saving', amount: 100 }]);
+});
+
+test('negations and exceptions', () => {
+  const ms = group.members;
+  assert.deepEqual(parse('Sunita not present', ms).attendance, [{ memberId: 'm1', present: false }]);
+  assert.deepEqual(parse('Sunita 100 bachat nahi', ms).entries, []);
+  assert.equal(parse('baithak band mat karo', ms).command, null);
+  assert.equal(parse('Kamla nahi aayi', ms).attendance[0].present, false);
+  assert.deepEqual(parse('sab haazir siway Sunita', ms).exclude, ['m1']);
+  assert.deepEqual(parse('Sunita ke alawa sab haazir', ms).exclude, ['m1']);
+});
+
+test('nothing in a sentence is dropped silently', () => {
+  const ms = group.members;
+  const mixed = parse('Rekha ka hisaab batao aur Sunita 100 bachat', ms);
+  assert.deepEqual(mixed.entries, [{ memberId: 'm1', type: 'saving', amount: 100 }]);
+  assert.deepEqual(mixed.issues, [{ kind: 'ask_alone', memberId: 'm2' }]);
+  assert.deepEqual(parse('Sunita 100 bachat Rekha bhi', ms).entries.map((e) => e.memberId), ['m1', 'm2']);
+  assert.deepEqual(parse('Sunita 100 bachat Rekha', ms).issues, [{ kind: 'name_unused', memberId: 'm2' }]);
+  assert.equal(parse('Sunita ki bachat batao', ms).command, 'balance');
+});

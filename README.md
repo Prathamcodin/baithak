@@ -138,6 +138,10 @@ WHERE r.saving > 0 ORDER BY m.date;
 
 If the app is hosted as plain static files with no server, it still works fully and keeps the records on the device ("Saved on this device"); the CSV download is the backup.
 
+## Security
+
+The Vercel link has no server API, so records stay on each device. For Docker or `npm start`, set `ACCESS_PIN` in `.env` to require a PIN for reading or saving the ledger; without it, anyone who can reach the server on your network can read and change it. SMS slips go only to a phone number saved on a member, at most 30 an hour.
+
 ## How it works
 
 - `public/parser.js` turns a sentence into entries: member names in every script (with endings like मीनाला, মীনাকে, மீனாவுக்கு, మీనాకు), number words, keywords for saving, repayment, interest, loan, fine and attendance, and commands, in six languages. It never guesses: an amount without a name or type becomes a question back to the user.

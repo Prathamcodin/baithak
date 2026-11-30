@@ -10,6 +10,9 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const SMS_API_KEY = process.env.SMS_API_KEY || '';
 const SMS_API_URL = process.env.SMS_API_URL || '';
+// Optional. When set, the ledger API and SMS need this PIN (sent by the app as X-Baithak-Pin).
+const ACCESS_PIN = process.env.ACCESS_PIN || '';
+const smsSent = []; // times of recent SMS, for the hourly limit
 const MAX_BODY = 5 * 1024 * 1024;
 
 const TYPES = {
@@ -51,7 +54,7 @@ function readJson(req, limit) {
 
 // Sends an SMS through any HTTP gateway that accepts {to, message} JSON
 // with a bearer key. Without a key it says so instead of failing silently.
-async function handleSms(req, res) {
+async function handleSms(store, req, res) {
   if (!SMS_API_KEY || !SMS_API_URL) {
     return sendJson(res, 503, { sent: false, message: 'SMS key not set: preview only. Set SMS_API_KEY and SMS_API_URL in .env.' });
   }
@@ -65,6 +68,14 @@ async function handleSms(req, res) {
   if (!/^[6-9]\d{9}$/.test(to.slice(-10))) {
     return sendJson(res, 400, { sent: false, message: 'Enter a valid 10-digit mobile number.' });
   }
+  // Not an open relay: slips go only to a phone number saved on a member, at most 30 an hour.
+  const state = store.read().state;
+  const phones = new Set(((state && state.group.members) || []).map((m) => String(m.phone || '').replace(/\D/g, '').slice(-10)).filter(Boolean));
+  if (!phones.has(to.slice(-10))) return sendJson(res, 403, { sent: false, message: "Slips can only go to a member's saved phone number." });
+  const hourAgo = Date.now() - 3600000;
+  while (smsSent.length && smsSent[0] < hourAgo) smsSent.shift();
+  if (smsSent.length >= 30) return sendJson(res, 429, { sent: false, message: 'SMS limit reached for this hour.' });
+  smsSent.push(Date.now());
   try {
     const r = await fetch(SMS_API_URL, {
       method: 'POST',
@@ -119,15 +130,19 @@ function serveStatic(req, res, pathname) {
 
 function createServer(opts) {
   const store = (opts && opts.store) || openStore(DATA_DIR);
+  const pin = opts && opts.pin !== undefined ? opts.pin : ACCESS_PIN;
   const server = http.createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
     const m = req.method;
     if (pathname === '/api/health') return sendJson(res, 200, { ok: true, storage: store.kind });
-    if (pathname === '/api/config') return sendJson(res, 200, { smsConfigured: Boolean(SMS_API_KEY && SMS_API_URL), storage: store.kind });
+    if (pathname === '/api/config') return sendJson(res, 200, { smsConfigured: Boolean(SMS_API_KEY && SMS_API_URL), storage: store.kind, pinRequired: Boolean(pin) });
+    if (pin && ['/api/state', '/api/rev', '/api/sms'].includes(pathname) && req.headers['x-baithak-pin'] !== pin) {
+      return sendJson(res, 401, { error: 'PIN required.' });
+    }
     if (pathname === '/api/rev' && m === 'GET') return sendJson(res, 200, { rev: store.rev() });
     if (pathname === '/api/state' && m === 'GET') return sendJson(res, 200, { ...store.read(), storage: store.kind });
     if (pathname === '/api/state' && m === 'PUT') return handleSave(store, req, res);
-    if (pathname === '/api/sms' && m === 'POST') return handleSms(req, res);
+    if (pathname === '/api/sms' && m === 'POST') return handleSms(store, req, res);
     if (pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'Not found.' });
     if (m !== 'GET' && m !== 'HEAD') {
       res.writeHead(405);

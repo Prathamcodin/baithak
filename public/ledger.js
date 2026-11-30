@@ -79,15 +79,17 @@
     const note = (level, code, p) => notes.push({ level, code, p: p || {} });
 
     // "sab haazir" marks everyone
+    // "everyone ... except Sunita": the exceptions get the opposite mark and no share of "everyone" entries
+    const except = new Set(parsed.exclude || []);
     const attendance = parsed.attendance.flatMap((a) => (a.memberId === 'ALL'
-      ? group.members.map((m) => ({ memberId: m.id, present: a.present }))
+      ? group.members.map((m) => ({ memberId: m.id, present: except.has(m.id) ? !a.present : a.present }))
       : [a]));
     const entries = [];
     for (const e of parsed.entries) {
       if (e.memberId === 'ALL') {
         const absentNow = new Set(attendance.filter((a) => !a.present).map((a) => a.memberId));
         for (const m of group.members) {
-          if (before.rows[m.id].attendance === false || absentNow.has(m.id)) continue;
+          if (before.rows[m.id].attendance === false || absentNow.has(m.id) || except.has(m.id)) continue;
           entries.push({ memberId: m.id, type: e.type, amount: e.amount });
         }
         note('info', 'all_applied', { type: e.type, v: e.amount });
@@ -150,6 +152,10 @@
       if (issue.kind === 'no_type') note('ask', m ? 'ask_type_m' : 'ask_type', { m, v: issue.amount });
       if (issue.kind === 'no_name') note('ask', 'ask_name', {});
       if (issue.kind === 'no_amount') note('ask', 'ask_amount', { type: issue.type });
+      if (issue.kind === 'ambiguous') note('ask', 'ask_which', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(' / ') });
+      if (issue.kind === 'negated') note('ask', 'negated', {});
+      if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });
+      if (issue.kind === 'name_unused') note('ask', 'name_unused', { m });
     }
 
     if (!kept.length && !attendance.length && !notes.some((n) => n.level === 'ask' || n.level === 'warn')) note('ask', 'not_understood', {});

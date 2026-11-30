@@ -14,7 +14,8 @@
     ],
     repay: [
       'kist', 'kisht', 'qist', 'kishth', 'installment', 'instalment', 'repayment', 'repaid', 'repay', 'wapas', 'vapas',
-      'hapta', 'hafta', 'thavanai', 'vayida', 'vaayida',
+      'hapta', 'hafta', 'thavanai', 'vayida', 'vaayida', 'chukaya', 'chukaye', 'chukayi', 'chukai', 'chukana', 'lautaya',
+      'lautaye', 'lautayi', 'lautana', 'returned', 'चुकाया', 'चुकाए', 'चुकाई', 'चुकाना', 'लौटाया', 'लौटाए', 'लौटाई', 'लौटाना',
       'किस्त', 'किश्त', 'वापस', 'हप्ता', 'हफ्ता', 'परतफेड', 'কিস্তি', 'ফেরত', 'தவணை', 'திருப்பி', 'వాయిదా', 'కిస్తీ',
     ],
     interest: [
@@ -35,7 +36,12 @@
   const ABSENT = ['absent', 'gairhaazir', 'gairhazir', 'chutti', 'chhutti', 'leave', 'छुट्टी', 'छुट्टीवर', 'रजेवर', 'रजा', 'ছুটি', 'லீவு', 'విరామం', 'సెలవు',
     'गैरहाजिर', 'ग़ैरहाज़िर', 'गैरहजर', 'अनुपस्थित', 'অনুপস্থিত', 'আসেনি',
     'வரவில்லை', 'வரலை', 'రాలేదు', 'గైర్హాజరు'];
-  const NOT = ['nahi', 'nahin', 'nai', 'not', 'didn', 'didnt', 'नहीं', 'नही', 'नाही'];
+  const NOT = ['nahi', 'nahin', 'nai', 'not', 'didn', 'didnt', 'don', 'dont', 'mat', 'नहीं', 'नही', 'नाही', 'मत'];
+  // "sab haazir siway Sunita", "Sunita ke alawa sab": everyone except these members
+  const EXCEPT = ['siway', 'siwaay', 'sivay', 'sivaay', 'siwa', 'alawa', 'alava', 'chhodkar', 'chodkar', 'except',
+    'सिवाय', 'सिवा', 'अलावा', 'छोड़कर', 'छोडकर', 'सोडून', 'ছাড়া', 'தவிர', 'తప్ప'];
+  // "Sunita 100 bachat, Rekha bhi": the same entry for another member
+  const TOO = ['bhi', 'too', 'also', 'भी'];
   const CAME = ['aayi', 'aai', 'ayi', 'aayin', 'aaye', 'aaya', 'aali', 'came', 'come', 'आई', 'आयी', 'आईं', 'आए', 'आया', 'आली', 'आले'];
   const GAIR = ['gair', 'ghair', 'गैर', 'ग़ैर'];
   const AA = ['aa', 'a', 'आ']; // "आ गई" = has come
@@ -49,7 +55,8 @@
   const QUERY = ['hisaab', 'hisab', 'hisaabkitaab', 'balance', 'baaki', 'baki', 'kitna', 'kitni', 'kitne', 'account', 'owe', 'owes',
     'हिसाब', 'बैलेंस', 'बाकी', 'कितना', 'कितनी', 'कितने', 'हिशोब', 'हिशेब', 'शिल्लक', 'किती',
     'হিসাব', 'হিসেব', 'ব্যালেন্স', 'বাকি', 'কত', 'கணக்கு', 'கணக்கை', 'இருப்பு', 'பாக்கி', 'எவ்வளவு', 'பேலன்ஸ்',
-    'లెక్క', 'లెక్కలు', 'నిల్వ', 'బాకీ', 'ఎంత', 'బ్యాలెన్స్'];
+    'లెక్క', 'లెక్కలు', 'నిల్వ', 'బాకీ', 'ఎంత', 'బ్యాలెన్స్',
+    'batao', 'bolo', 'sunao', 'tell', 'बताओ', 'बोलो', 'सुनाओ', 'सांगा', 'বলো', 'சொல்லு', 'చెప్పు'];
 
   const COMMANDS = [
     { cmd: 'undo', phrases: ['pichla hatao', 'pichhla hatao', 'pichli entry hatao', 'galti', 'undo', 'remove last', 'पिछला हटाओ', 'पिछली एंट्री हटा',
@@ -100,7 +107,7 @@
     সোয়া: 0.25, paune: -0.25, पौने: -0.25, पावणे: -0.25, পৌনে: -0.25 };
 
   const FILLERS = [
-    'aaj', 'abhi', 'bhi', 'par', 'today', 'also', 'now', 'आज', 'अभी', 'भी', 'पर', 'तो', 'रुपया', 'हुआ', 'हुई',
+    'aaj', 'abhi', 'par', 'today', 'now', 'आज', 'अभी', 'पर', 'तो', 'रुपया', 'हुआ', 'हुई',
     'ko', 'ka', 'ki', 'ke', 'ne', 'ji', 'diya', 'diye', 'di', 'li', 'liya', 'liye', 'kiya', 'kiye',
     'rupaye', 'rupay', 'rupees', 'rupee', 'rs', 'inr', 'hai', 'hain', 'the', 'tha', 'thi', 'se', 'me', 'mein',
     'a', 'an', 'and', 'for', 'to', 'of', 'from', 'did', 'gave', 'paid', 'took', 'has', 'is', 'was', 'her', 'his',
@@ -135,7 +142,9 @@
     t = t.replace(/(\d),(?=\d)/g, '$1'); // 1,200 -> 1200
     t = t.replace(/\b(\d+)\s*-\s*\1\b/g, '$1'); // "100-100" (100 each) -> 100
     t = t.replace(/₹\s*/g, ' ').replace(/(\d)(rs|रु)\b/gi, '$1 ');
+    t = t.replace(/(\d)\.(\d)/g, '$1\u0001$2'); // keep decimal points
     t = t.replace(/[.,!?।॥;:"'“”‘’()\-–—/]/g, ' ');
+    t = t.replace(/\u0001/g, '.');
     t = t.replace(/(\d)([^\d\s.])/g, '$1 $2').replace(/([^\d\s.])(\d)/g, '$1 $2'); // 100बचत -> 100 बचत
     return normalizeWord(t).split(/\s+/).filter(Boolean).join(' ');
   }
@@ -176,6 +185,8 @@
   const ALL_SET = toSet(ALL);
   const FILLER_SET = toSet(FILLERS);
   const QUERY_SET = toSet(QUERY);
+  const EXCEPT_SET = toSet(EXCEPT);
+  const TOO_SET = toSet(TOO);
   const normMap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [normalizeWord(k), v]));
   const UNITS_N = normMap(UNITS);
   const MULT_N = normMap(MULTIPLIERS);
@@ -264,22 +275,31 @@
   function buildNameIndex(members) {
     const exact = new Map();
     const all = [];
+    const full = new Map(); // "sunita devi" -> id, so "Sunita Devi" and "Sab Devi" are read whole
+    const ambiguous = new Map(); // "sunita" -> [ids] when two members share it
     for (const m of members) {
-      const full = [m.name, ...Object.values(m.names || {}), ...(m.aliases || [])].filter(Boolean).map((n) => cleanName(n) || n);
       // "Kamla Devi" is also reachable as "Kamla": speech arrives one word at a time.
-      const words = full.flatMap((n) => normalizeWord(n).split(/\s+/)).filter((w) => w.length >= 2 && !FILLER_SET.has(w));
-      const spellings = [...full, ...words];
+      const names = [m.name, ...Object.values(m.names || {}), ...(m.aliases || [])].filter(Boolean).map((n) => cleanName(n) || n);
+      for (const n of names) { const k = normalizeText(n); if (k.includes(' ')) full.set(k, m.id); }
+      const words = names.flatMap((n) => normalizeWord(n).split(/\s+/)).filter((w) => w.length >= 2 && !FILLER_SET.has(w));
+      const spellings = [...names, ...words];
       for (const alias of spellings) {
         const key = normalizeWord(alias || '');
+        if (key && exact.has(key) && exact.get(key) !== m.id) {
+          ambiguous.set(key, [...new Set([...(ambiguous.get(key) || [exact.get(key)]), m.id])]);
+          all.push({ key, stem: stem(key), pkey: phoneticKey(key), id: m.id });
+          continue;
+        }
         if (!key || exact.has(key)) continue;
         exact.set(key, m.id);
         all.push({ key, stem: stem(key), pkey: phoneticKey(key), id: m.id });
       }
     }
-    return { exact, all };
+    return { exact, all, full, ambiguous };
   }
 
   function matchName(token, index) {
+    if (index.ambiguous.has(token)) return { ambiguous: index.ambiguous.get(token) };
     if (index.exact.has(token)) return { id: index.exact.get(token), fuzzy: false };
     // Name with an ending attached: मीनाला, মীনাকে, மீனாவுக்கு, మీనాకు, Meenaji.
     let best = null;
@@ -294,15 +314,19 @@
     const pk = phoneticKey(token);
     if (pk.length >= 2) {
       let pbest = null;
+      const same = [...new Set(index.all.filter((x) => x.pkey && x.pkey === pk).map((x) => x.id))];
+      if (same.length > 1) return { ambiguous: same };
+      if (same.length === 1) return { id: same[0], fuzzy: false };
       for (const { pkey, id } of index.all) {
         if (!pkey) continue;
-        if (pkey === pk) return { id, fuzzy: false };
         if (pkey.length >= 3 && pk.startsWith(pkey) && pk.length - pkey.length <= 5 && (!pbest || pkey.length > pbest.len)) pbest = { id, len: pkey.length };
       }
       if (pbest) return { id: pbest.id, fuzzy: false };
     }
     let near = null;
+    // A near miss must at least start with the same sound: "Rekla" is Rekha, but "Sita" is not Geeta.
     for (const { key, pkey, id } of index.all) {
+      if (key[0] !== token[0] && (!pkey || pkey[0] !== pk[0])) continue;
       if (token.length >= 4 && Math.abs(key.length - token.length) <= 1) {
         const d = levenshtein(token, key);
         if (d <= 1 && (!near || d < near.d)) near = { id, d };
@@ -327,13 +351,15 @@
     let modifier = 0;
     let j = i;
     let consumed = false;
+    let lastMult = 0;
     while (j < tokens.length && isNumberToken(tokens[j])) {
       const tok = tokens[j];
       if (tok in MOD_N) {
         modifier = MOD_N[tok];
       } else if (tok in MULT_N) {
         const m = MULT_N[tok];
-        if (current === 0) current = 1;
+        if (current === 0) { current = 1 + modifier; modifier = 0; } // "sava sau" = 125
+        lastMult = m;
         if (m >= 1000) {
           total += current * m;
           current = 0;
@@ -344,7 +370,9 @@
         let v = /^\d/.test(tok) ? parseFloat(tok) : tok in FRAC_N ? FRAC_N[tok] : UNITS_N[tok];
         // "500 20" or "bees bees" are two separate amounts: a digit string never joins
         // the previous number, and a word joins only after a round hundred ("paanch sau pachaas").
-        if (consumed && (/^\d/.test(tok) || current % 100 !== 0)) break;
+        // ...but "2 hazaar 5 sau" is one amount: a smaller number right after "hazaar" or "sau" joins it.
+        if (consumed && !(lastMult && v < lastMult) && (/^\d/.test(tok) || current % 100 !== 0)) break;
+        lastMult = 0;
         if (modifier) {
           v += modifier;
           modifier = 0;
@@ -354,7 +382,7 @@
       consumed = true;
       j++;
     }
-    return { value: Math.round(total + current), next: j };
+    return { value: Math.floor(total + current + 1e-9), next: j }; // whole rupees: "2500.50" is 2500
   }
 
   // ---------- tokens ----------
@@ -370,8 +398,17 @@
         i = next - 1;
         continue;
       }
+      if (nextTok && index.full.has(tok + ' ' + nextTok)) {
+        out.push({ kind: 'name', id: index.full.get(tok + ' ' + nextTok), fuzzy: false, raw: tok + ' ' + nextTok });
+        i++;
+        continue;
+      }
+      if (NOT_SET.has(tok) && nextTok && PRESENT_SET.has(nextTok)) { out.push({ kind: 'att', present: false, raw: tok + ' ' + nextTok }); i++; continue; }
+      if (PRESENT_SET.has(tok) && nextTok && NOT_SET.has(nextTok)) { out.push({ kind: 'att', present: false, raw: tok + ' ' + nextTok }); i++; continue; }
       const kw = QUERY_SET.has(tok) ? null : matchKeyword(tok);
       if (QUERY_SET.has(tok)) out.push({ kind: 'query', raw: tok });
+      else if (EXCEPT_SET.has(tok)) out.push({ kind: 'except', raw: tok });
+      else if (TOO_SET.has(tok)) out.push({ kind: 'too', raw: tok });
       else if (kw) out.push({ kind: 'kw', type: kw, raw: tok });
       else if (GAIR_SET.has(tok) && nextTok && PRESENT_SET.has(nextTok)) {
         out.push({ kind: 'att', present: false, raw: tok + ' ' + nextTok });
@@ -393,9 +430,12 @@
         out.push({ kind: 'att', present: true, raw: tok });
       } else if (ALL_SET.has(tok)) {
         out.push({ kind: 'all', raw: tok });
+      } else if (NOT_SET.has(tok)) {
+        out.push({ kind: 'not', raw: tok });
       } else if (!FILLER_SET.has(tok)) {
         const name = matchName(tok, index);
-        if (name) out.push({ kind: 'name', id: name.id, fuzzy: name.fuzzy, raw: tok });
+        if (name && name.ambiguous) out.push({ kind: 'ambiguous', ids: name.ambiguous, raw: tok });
+        else if (name) out.push({ kind: 'name', id: name.id, fuzzy: name.fuzzy, raw: tok });
         else out.push({ kind: 'unknown', raw: tok });
       }
     }
@@ -404,6 +444,7 @@
 
   function detectCommand(text) {
     const t = normalizeText(text);
+    if (t.split(' ').some((w) => NOT_SET.has(w))) return null; // "baithak band mat karo" is not a command
     for (const { cmd, phrases } of COMMANDS_N) {
       if (phrases.some((p) => p && t.includes(p))) return cmd;
     }
@@ -414,7 +455,7 @@
   // members: [{ id, name, names, aliases }]
   // Returns { command, memberId (for 'balance'), entries, attendance, issues, fuzzy, unknown }
   function parse(text, members) {
-    const result = { command: null, entries: [], attendance: [], issues: [], fuzzy: [], unknown: [] };
+    const result = { command: null, entries: [], attendance: [], issues: [], fuzzy: [], unknown: [], exclude: [] };
     if (!text || !String(text).trim()) {
       result.issues.push({ kind: 'empty' });
       return result;
@@ -428,10 +469,19 @@
       result.memberId = named.id;
       return result;
     }
-    const command = detectCommand(text);
+    const hasAmount = items.some((x) => x.kind === 'num');
+    const command = hasAmount ? null : detectCommand(text); // commands never carry an amount
     if (command) {
       result.command = command;
       return result;
+    }
+    // "loan 500 wapas", "loan chukaya": the loan is what is being repaid, not a new loan
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].kind !== 'kw' || items[i].type !== 'loan') continue;
+      for (let j = i + 1; j < items.length && !['name', 'all', 'ambiguous'].includes(items[j].kind); j++) {
+        if (items[j].kind === 'kw' && items[j].type === 'repay') { items[i].kind = 'skip'; break; }
+        if (items[j].kind === 'kw') break;
+      }
     }
 
     // Who the next amount belongs to: one member, several ("सुनीता और रेखा"), or 'ALL'.
@@ -440,11 +490,20 @@
     let prevKind = null;
     let pendingNum = null;
     let pendingKw = null;
+    let deferred = []; // "Sunita ka 100 aur Rekha ka 200 bachat": Sunita's 100 waits for the word "bachat"
+    let curEmits = [];
+    let prevEmits = [];
+    let excluding = false;
+    let sawAmbiguous = false;
+    let asked = null;
     const one = () => (targets.length === 1 ? targets[0] : null);
+    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; };
 
     const emit = (type, amount, raw) => {
-      if (!targets.length) result.issues.push({ kind: 'no_name', type, amount, raw });
+      if (!targets.length) { if (!sawAmbiguous) result.issues.push({ kind: 'no_name', type, amount, raw }); }
       else for (const t of targets) result.entries.push({ memberId: t, type, amount });
+      for (const d of deferred.splice(0)) for (const t of d.targets) result.entries.push({ memberId: t, type, amount: d.num.value });
+      curEmits.push({ type, amount });
       used = true;
     };
     const flushNumber = () => {
@@ -456,19 +515,49 @@
 
     for (const item of items) {
       switch (item.kind) {
-        case 'name':
-          flushNumber();
+        case 'name': {
+          if (excluding) { result.exclude.push(item.id); break; }
+          let waiting = false;
+          if (pendingNum && pendingNum.beforeAnd && targets.length && !used) { deferred.push({ targets: targets.slice(), num: pendingNum }); pendingNum = null; waiting = true; }
+          else flushNumber();
           pendingKw = null;
-          if (prevKind === 'and' && targets.length && !used && targets[0] !== 'ALL' && !targets.includes(item.id)) targets.push(item.id);
-          else targets = [item.id];
+          if (!waiting && prevKind === 'and' && targets.length && !used && targets[0] !== 'ALL' && !targets.includes(item.id)) targets.push(item.id);
+          else setTargets([item.id]);
           used = false;
           if (item.fuzzy) result.fuzzy.push({ memberId: item.id, heard: item.raw });
+          break;
+        }
+        case 'ambiguous':
+          flushNumber();
+          pendingKw = null;
+          setTargets([]);
+          sawAmbiguous = true;
+          result.issues.push({ kind: 'ambiguous', ids: item.ids, raw: item.raw });
+          used = false;
           break;
         case 'all':
           flushNumber();
           pendingKw = null;
-          targets = ['ALL'];
+          excluding = false;
+          setTargets(['ALL']);
           used = false;
+          break;
+        case 'except':
+          // "Sunita ke alawa sab": the names said so far are the exceptions; "sab ... siway Sunita": the names after
+          if (targets.length && targets[0] !== 'ALL' && !used) { result.exclude.push(...targets); setTargets([]); }
+          else excluding = true;
+          break;
+        case 'too':
+          if (targets.length && !used && prevEmits.length) for (const e of prevEmits) emit(e.type, e.amount);
+          break;
+        case 'query':
+          if (targets.length && targets[0] !== 'ALL' && !asked) asked = targets[0];
+          if (targets.length) used = true;
+          break;
+        case 'not':
+          result.negated = true;
+          break;
+        case 'skip':
           break;
         case 'num':
           if (pendingKw) {
@@ -505,7 +594,19 @@
       prevKind = item.kind;
     }
     flushNumber();
+    for (const d of deferred) result.issues.push({ kind: 'no_type', memberId: d.targets.length === 1 ? d.targets[0] : null, amount: d.num.value, raw: d.num.raw });
     if (pendingKw) result.issues.push({ kind: 'no_amount', memberId: one(), type: pendingKw });
+    // a member named last with nothing for them ("Sunita 100 bachat, Rekha") is asked about, not dropped
+    if (targets.length === 1 && targets[0] !== 'ALL' && !used && !pendingKw && (result.entries.length || result.attendance.length)) {
+      result.issues.push({ kind: 'name_unused', memberId: targets[0] });
+    }
+    if (asked && (result.entries.length || result.attendance.length)) result.issues.push({ kind: 'ask_alone', memberId: asked });
+    // "Sunita 100 bachat nahi": a "not" the parser cannot place cancels the sentence instead of guessing
+    if (result.negated && (result.entries.length || result.attendance.length)) {
+      result.entries = [];
+      result.attendance = [];
+      result.issues.push({ kind: 'negated' });
+    }
     return result;
   }
 

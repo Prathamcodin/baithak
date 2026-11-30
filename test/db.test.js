@@ -186,3 +186,17 @@ test('sqlite: a database made before meeting frequency existed is upgraded on op
   assert.equal(store.read().state.group.meetingFrequency, 'weekly');
   store.close();
 });
+
+test('http: with ACCESS_PIN set, the ledger API needs the PIN', async () => {
+  const store = openStore(tempDir());
+  const server = createServer({ store, pin: '4321' });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await fetch(base + '/api/state')).status, 401);
+    assert.equal((await fetch(base + '/api/state', { headers: { 'X-Baithak-Pin': 'wrong' } })).status, 401);
+    assert.equal((await fetch(base + '/api/state', { headers: { 'X-Baithak-Pin': '4321' } })).status, 200);
+    assert.equal((await fetch(base + '/')).status, 200, 'the app itself still opens');
+    assert.equal((await (await fetch(base + '/api/config')).json()).pinRequired, true);
+  } finally { server.close(); store.close(); }
+});

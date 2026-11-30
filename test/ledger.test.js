@@ -316,3 +316,15 @@ test('negative money shows a real minus sign', () => {
   assert.equal(L.rupees(-5740), '−₹5,740');
   assert.equal(L.rupees(5740), '₹5,740');
 });
+
+test('"everyone except" leaves the exception out', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'sab haazir siway Sunita');
+  say(g, mt, 'sab ne 100 bachat siway Rekha');
+  const s = L.computeState(g, mt);
+  assert.equal(s.rows.m1.attendance, false);
+  assert.equal(s.rows.m1.saving, 0, 'absent Sunita gets no saving');
+  assert.equal(s.rows.m2.saving, 0, 'Rekha was excepted');
+  assert.equal(s.totals.saving, 800);
+});

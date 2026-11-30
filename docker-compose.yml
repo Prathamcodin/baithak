@@ -9,6 +9,7 @@ services:
       # Optional. The app starts and works fully without these.
       - SMS_API_KEY=${SMS_API_KEY:-}
       - SMS_API_URL=${SMS_API_URL:-}
+      - ACCESS_PIN=${ACCESS_PIN:-}
     volumes:
       # The SQLite ledger survives restarts and rebuilds.
       - baithak-data:/app/data

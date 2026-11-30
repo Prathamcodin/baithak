@@ -216,8 +216,12 @@
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), ms || 8000);
     try {
-      const res = await fetch(url, { method, cache: 'no-store', signal: ctl.signal,
-        headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+      let pin = '';
+      try { pin = localStorage.getItem('baithak.pin') || ''; } catch (e) { /* none */ }
+      const headers = {};
+      if (body) headers['Content-Type'] = 'application/json';
+      if (pin) headers['X-Baithak-Pin'] = pin;
+      const res = await fetch(url, { method, cache: 'no-store', signal: ctl.signal, headers, body: body ? JSON.stringify(body) : undefined });
       let data = null;
       try { data = await res.json(); } catch (e) { /* not the Baithak API */ }
       return { status: res.status, data };
@@ -263,6 +267,7 @@
       return;
     }
     if (res.status === 409 && res.data) { resolveConflict(res.data); return; }
+    if (res.status === 401) { setSync('offline'); return; }
     if (res.status === 404 || res.status === 405 || !res.data) { hasServer = false; setSync('local'); return; }
     setSync('offline'); // refused or failed: everything is still safe on this device
   }
@@ -303,6 +308,12 @@
   }
   async function syncStart(hadLocal) {
     const res = await api('GET', '/api/state', null, 6000);
+    if (res && res.status === 401) { // this server is protected with ACCESS_PIN
+      const pin = window.prompt(tt('pin_prompt'));
+      if (pin) { try { localStorage.setItem('baithak.pin', pin.trim()); } catch (e) { /* ignore */ } syncStart(hadLocal); }
+      else setSync('offline');
+      return;
+    }
     if (!res) { setSync('offline'); return; }
     if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) { hasServer = false; setSync('local'); return; }
     hasServer = true;
@@ -655,9 +666,11 @@
     const sizes = new Map(state.meeting.batches.map((b) => [b, b.entries.length]));
     const e = L.removeEntry(state.meeting, memberId, type);
     if (!e) return;
+    const notAbout = (x) => !(x.p && x.p.m === memberId);
     for (const [b, n] of sizes) {
+      for (const f of state.feed) if (f.batchId === b.id) f.notes = (f.notes || []).filter(notAbout);
       if (!state.meeting.batches.includes(b)) remember('batches', b.id);
-      else if (b.entries.length !== n) renewBatch(b);
+      else if (b.entries.length !== n) { b.notes = b.notes.filter(notAbout); renewBatch(b); }
     }
     pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'undo_done', p: { text: `${nm(memberOf(memberId))} · ${I.typeWord(state.lang, type)} ${R(e.amount)}` } }] });
     lastTouched = new Set([memberId]);
@@ -1294,8 +1307,9 @@
           <div class="card-head"><div><h3>${esc(tt('details_title'))}</h3><p class="hint">${esc(tt('opening_title'))}: ${esc(tt('opening_sub'))}</p></div>${icon('wallet')}</div>
           <form class="form" id="openForm">
             <label class="field full">${esc(tt('member_name'))}<input name="name" value="${esc(m.name)}" required autocomplete="off"></label>
-            <label class="field">${esc(tt('total_saved'))} (₹)<input name="savings" type="number" min="0" step="1" value="${m.savings}"></label>
-            <label class="field">${esc(tt('loan_due'))} (₹)<input name="loan" type="number" min="0" step="1" value="${m.loan}"></label>
+            <label class="field">${esc(tt('total_saved'))} (₹)<input name="savings" type="number" min="0" step="1" value="${m.savings}"${state.history.length ? ' readonly' : ''}></label>
+            <label class="field">${esc(tt('loan_due'))} (₹)<input name="loan" type="number" min="0" step="1" value="${m.loan}"${state.history.length ? ' readonly' : ''}></label>
+            ${state.history.length ? `<p class="hint full">${esc(tt('balances_locked'))}</p>` : ''}
             <div class="full"><button class="btn dark">${icon('check')}${esc(tt('save'))}</button></div>
           </form>
         </div>
@@ -1311,13 +1325,17 @@
           const name = P.cleanName(f.get('name'));
           if (!name) { toast(tt('not_a_name')); return; }
           m.name = name;
-          m.savings = Math.max(0, Math.round(Number(f.get('savings')) || 0));
-          m.loan = Math.max(0, Math.round(Number(f.get('loan')) || 0));
+          if (!state.history.length) { // opening balances only, before the first meeting is closed
+            m.savings = Math.max(0, Math.round(Number(f.get('savings')) || 0));
+            m.loan = Math.max(0, Math.round(Number(f.get('loan')) || 0));
+          }
           save();
           render();
           toast(tt('saved_toast'));
         };
-        $('removeBtn').onclick = () => openModal(`
+        $('removeBtn').onclick = () => (r.savingsAfter > 0 || r.loanAfter > 0 || L.TYPES.some((t) => r[t])) ? openModal(`
+          <div><h3>${esc(tt('remove_member'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('remove_blocked', { m: nm(m), s: R(r.savingsAfter), l: R(r.loanAfter) }))}</p></div>
+          <div class="modal-actions"><button class="btn primary" data-a="ok">${esc(tt('done'))}</button></div>`, (b) => { b.querySelector('[data-a=ok]').onclick = closeModal; }) : openModal(`
           <div><h3>${esc(tt('remove_q', { m: nm(m) }))}</h3><p class="hint" style="margin-top:6px">${esc(tt('remove_sub'))}</p></div>
           <div class="modal-actions"><button class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn primary" data-a="yes">${icon('trash')}${esc(tt('remove_member'))}</button></div>`, (b) => {
           b.querySelector('[data-a=no]').onclick = closeModal;
