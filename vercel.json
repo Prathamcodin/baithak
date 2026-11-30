@@ -1,6 +1,9 @@
 {
   "framework": null,
   "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/no-server.json" }
+  ],
   "headers": [
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]

@@ -284,3 +284,35 @@ test('merge: a meeting started on one phone stays started', () => {
   assert.equal(m.meeting.date, '2026-11-30');
   assert.equal(m.meeting.batches.length, 1);
 });
+
+test('money that belongs to nobody is not recorded', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  const none = say(g, mt, 'Sunita 500 kist'); // Sunita has no loan
+  assert.equal(none.entries.length, 0);
+  assert.equal(mt.batches.length, 0, 'nothing stored');
+  assert.deepEqual(codes(none), ['repay_noloan']);
+  const over = say(g, mt, 'Pushpa 2000 kist'); // owes 1500
+  assert.deepEqual(over.entries, [{ memberId: 'm6', type: 'repay', amount: 1500 }]);
+  const big = say(g, mt, 'Geeta ko 90000 loan');
+  assert.equal(big.entries.length, 0);
+  const s = L.computeState(g, mt);
+  assert.equal(s.cash, 4200 + 1500, 'cash only moves by what was recorded');
+  assert.equal(s.rows.m6.loanAfter, 0);
+  assert.ok(s.cash >= 0);
+});
+
+test('"needs check" keeps every warning of the meeting until its sentence is removed', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  const w = say(g, mt, 'Rekha 40 byaaj');
+  say(g, mt, 'Sunita 100 bachat');
+  assert.deepEqual([...L.flaggedMembers(mt)], ['m2']);
+  L.removeBatch(mt, w.id);
+  assert.equal(L.flaggedMembers(mt).size, 0);
+});
+
+test('negative money shows a real minus sign', () => {
+  assert.equal(L.rupees(-5740), '−₹5,740');
+  assert.equal(L.rupees(5740), '₹5,740');
+});

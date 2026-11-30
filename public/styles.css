@@ -794,6 +794,10 @@ table.reg { border-collapse: separate; border-spacing: 0; min-width: 100%; }
   .hc-value { font-size: 38px; }
   .btn.lg { font-size: 16px; padding: 0 18px; }
 }
+/* short screens: the decorative circles on the setup screens would sit on top of the fields */
+@media (max-height: 820px) {
+  .onboard::before, .onboard::after { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -345,6 +345,7 @@
   let feedSeen = state.feed.length;
   let pendingListen = false;
   let pendingPrefill = '';
+  let keepTyping = false;
   // Examples and hints go into the text box so they can be checked or edited before adding.
   function prefill(text) {
     const input = $('composerInput');
@@ -1144,6 +1145,7 @@
         $('composer').onsubmit = (e) => {
           e.preventDefault();
           const val = $('composerInput').value.trim();
+          keepTyping = true; // the page redraws after an entry; the cursor goes back into the box
           if (val) handleText(val);
         };
         v.querySelectorAll('[data-say]').forEach((b) => { b.onclick = () => prefill(b.dataset.say); });
@@ -1157,6 +1159,7 @@
         paintCaptions();
         setOrb(orbMode);
         if (pendingPrefill) { prefill(pendingPrefill); pendingPrefill = ''; }
+        else if (keepTyping) { keepTyping = false; $('composerInput').focus({ preventScroll: true }); }
         if (pendingListen) { pendingListen = false; startListening(); }
       },
     };

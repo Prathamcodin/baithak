@@ -5,7 +5,7 @@
   'use strict';
 
   const TYPES = ['saving', 'repay', 'interest', 'loan', 'fine'];
-  const rupees = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+  const rupees = (n) => (Math.round(n) < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
 
   // Interest is quoted per month. A group that meets every week takes a quarter of the
   // monthly rate at each meeting, every two weeks half, every month all of it.
@@ -109,6 +109,9 @@
     ]);
 
     const once = new Set(); // "everyone" entries give one group-level warning, not one per member
+    // Money that cannot be booked against anyone is never recorded: a repayment with no loan,
+    // the part of a repayment above what is owed, or a loan larger than the cash in hand.
+    const kept = [];
     for (const e of entries) {
       const m = e.memberId;
       const r = run[m];
@@ -125,8 +128,8 @@
         }
       }
       if (e.type === 'repay') {
-        if (due === 0) note('warn', 'repay_noloan', { m });
-        else if (e.amount > due) note('warn', 'repay_over', { m, v: e.amount, due });
+        if (due === 0) { note('warn', 'repay_noloan', { m, v: e.amount }); continue; }
+        if (e.amount > due) { note('warn', 'repay_over', { m, v: e.amount, due }); e.amount = due; }
       }
       if (e.type === 'interest') {
         const expected = interestDue(group, r.loanBefore);
@@ -134,11 +137,12 @@
         else if (e.amount !== expected) note('warn', 'interest_mismatch', { m, v: e.amount, expected });
       }
       if (e.type === 'loan') {
-        if (e.amount > cash) note('warn', 'loan_cash', { v: e.amount, cash: Math.round(cash) });
+        if (e.amount > cash) { note('warn', 'loan_cash', { m, v: e.amount, cash: Math.round(cash) }); continue; }
         if (due > 0) note('info', 'loan_existing', { m, due });
       }
       r[e.type] += e.amount;
       cash += e.type === 'loan' ? -e.amount : e.amount;
+      kept.push(e);
     }
 
     for (const issue of parsed.issues) {
@@ -148,18 +152,17 @@
       if (issue.kind === 'no_amount') note('ask', 'ask_amount', { type: issue.type });
     }
 
-    if (!entries.length && !attendance.length && !notes.some((n) => n.level === 'ask')) note('ask', 'not_understood', {});
+    if (!kept.length && !attendance.length && !notes.some((n) => n.level === 'ask' || n.level === 'warn')) note('ask', 'not_understood', {});
 
-    const batch = { id: uid('b'), text, entries, attendance, notes, at: new Date().toISOString() };
-    if (entries.length || attendance.length) meeting.batches.push(batch);
+    const batch = { id: uid('b'), text, entries: kept, attendance, notes, at: new Date().toISOString() };
+    if (kept.length || attendance.length) meeting.batches.push(batch);
     return batch;
   }
 
-  // Members whose last entry needs a second look.
-  function flaggedMembers(meeting) {
-    const last = meeting.batches[meeting.batches.length - 1];
+  // Members with a warning anywhere in this meeting. Removing the sentence clears its warning.
+  function flaggedMembers(meeting, extra) {
     const ids = new Set();
-    if (last) for (const n of last.notes) if (n.level === 'warn' && n.p.m) ids.add(n.p.m);
+    for (const b of meeting.batches.concat(extra || [])) for (const n of b.notes) if (n.level === 'warn' && n.p && n.p.m) ids.add(n.p.m);
     return ids;
   }
 

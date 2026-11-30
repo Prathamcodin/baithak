@@ -13,6 +13,8 @@ Like the paper register it replaces, every saving gets a **tick** against the me
 
 Any member can also just **ask**: "रेखा का हिसाब बताओ" (tell me Rekha's account) and Baithak says Rekha's savings, the loan still due and the interest due at this meeting. Home shows the group's **health** against the five rules banks check before lending to an SHG, and Baithak **installs on a phone** like an app and opens without internet.
 
+Built for **India Runs on Voice**, the Scaler × Wispr Flow hackathon, by **Team Lakshya**. The brief: products that people in India use by speaking, in their own language. Baithak is voice in (speak the meeting) and voice out (it reads every entry, check and balance back), in six Indian languages.
+
 **Demo video (2:49):** https://youtu.be/lWaxgJlDTLc
 
 **Live demo:** https://baithak-amber.vercel.app (open in Chrome; allow the microphone). The live link is static hosting, so records stay on your own device there; run it with Docker to get the shared SQLite database.
