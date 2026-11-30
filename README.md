@@ -13,6 +13,8 @@ Like the paper register it replaces, every saving gets a **tick** against the me
 
 Any member can also just **ask**: "रेखा का हिसाब बताओ" (tell me Rekha's account) and Baithak says Rekha's savings, the loan still due and the interest due at this meeting. Home shows the group's **health** against the five rules banks check before lending to an SHG, and Baithak **installs on a phone** like an app and opens without internet.
 
+**Demo video (2:49):** https://youtu.be/lWaxgJlDTLc
+
 **Live demo:** https://baithak-amber.vercel.app (open in Chrome; allow the microphone). The live link is static hosting, so records stay on your own device there; run it with Docker to get the shared SQLite database.
 
 ## Languages
