@@ -267,7 +267,7 @@
       return;
     }
     if (res.status === 409 && res.data) { resolveConflict(res.data); return; }
-    if (res.status === 401) { setSync('offline'); return; }
+    if (res.status === 401) { setSync('offline'); askPin(() => schedulePush(0)); return; }
     if (res.status === 404 || res.status === 405 || !res.data) { hasServer = false; setSync('local'); return; }
     setSync('offline'); // refused or failed: everything is still safe on this device
   }
@@ -306,14 +306,20 @@
     render();
     if (announce) toast(tt('sync_updated'));
   }
+  // The server is protected with ACCESS_PIN: ask once, then try again.
+  let askingPin = false;
+  function askPin(then) {
+    if (askingPin) return;
+    askingPin = true;
+    const pin = window.prompt(tt('pin_prompt'));
+    askingPin = false;
+    if (!pin) { setSync('offline'); return; }
+    try { localStorage.setItem('baithak.pin', pin.trim()); } catch (e) { /* ignore */ }
+    then();
+  }
   async function syncStart(hadLocal) {
     const res = await api('GET', '/api/state', null, 6000);
-    if (res && res.status === 401) { // this server is protected with ACCESS_PIN
-      const pin = window.prompt(tt('pin_prompt'));
-      if (pin) { try { localStorage.setItem('baithak.pin', pin.trim()); } catch (e) { /* ignore */ } syncStart(hadLocal); }
-      else setSync('offline');
-      return;
-    }
+    if (res && res.status === 401) { askPin(() => syncStart(hadLocal)); return; }
     if (!res) { setSync('offline'); return; }
     if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) { hasServer = false; setSync('local'); return; }
     hasServer = true;
@@ -341,6 +347,7 @@
     if (sync.dirty) { pushNow(); return; }
     const res = await api('GET', '/api/rev', null, 5000);
     if (!res) { setSync('offline'); return; }
+    if (res.status === 401) { askPin(poll); return; }
     if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) return;
     hasServer = true;
     if (res.data.rev === sync.rev) { setSync('saved'); return; }
@@ -759,7 +766,7 @@
       </div>`, (b) => {
       b.querySelector('[data-a=no]').onclick = closeModal;
       b.querySelector('[data-a=yes]').onclick = () => {
-        const text = I.summaryText(state.lang, s);
+        const text = I.summaryText(state.lang, L.computeState(state.group, state.meeting)); // fresh, in case a sync arrived
         const rec = L.closeMeeting(state.group, state.meeting, state.history);
         state.meeting = L.nextMeeting(); // its date is set when the next meeting starts
         state.removed.batches = [];

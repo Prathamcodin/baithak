@@ -267,3 +267,19 @@ test('nothing in a sentence is dropped silently', () => {
   assert.deepEqual(parse('Sunita 100 bachat Rekha', ms).issues, [{ kind: 'name_unused', memberId: 'm2' }]);
   assert.equal(parse('Sunita ki bachat batao', ms).command, 'balance');
 });
+
+test('review 3: minus, zero, crore, sau sau, paise, bhara, corrections, dates', () => {
+  const ms = group.members;
+  const p = (t) => parse(t, ms);
+  assert.deepEqual(p('Sunita -100 bachat').issues.map((i) => i.kind), ['negative']);
+  assert.deepEqual(p('Sunita minus 100 bachat').entries, []);
+  assert.deepEqual(p('Sunita 0 bachat').entries, []);
+  assert.equal(p('Sunita 10 crore loan').entries[0].amount, 100000000);
+  assert.notEqual(p('Sunita sau sau bachat').entries[0].amount, 10000);
+  assert.equal(p('Sunita 2500.50 loan').paise, true);
+  assert.deepEqual(p('Sunita 500 bhara').entries, [{ memberId: 'm1', type: 'repay', amount: 500 }]);
+  assert.deepEqual(p('Sunita ne 100 bachat bhari').entries, [{ memberId: 'm1', type: 'saving', amount: 100 }]);
+  assert.deepEqual(p('Sunita 100 bachat, nahi nahi 200').entries, [{ memberId: 'm1', type: 'saving', amount: 200 }]);
+  assert.deepEqual(p('aaj 30 tarikh Sunita 100 bachat').issues, []);
+  assert.equal(p('Rekha 560 kist byaaj milake').entries[0].withInterest, true);
+});

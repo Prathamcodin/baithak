@@ -13,6 +13,9 @@ const SMS_API_URL = process.env.SMS_API_URL || '';
 // Optional. When set, the ledger API and SMS need this PIN (sent by the app as X-Baithak-Pin).
 const ACCESS_PIN = process.env.ACCESS_PIN || '';
 const smsSent = []; // times of recent SMS, for the hourly limit
+const crypto = require('crypto');
+const pinFails = new Map(); // address -> recent wrong PIN times
+const samePin = (a, b) => { const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const MAX_BODY = 5 * 1024 * 1024;
 
 const TYPES = {
@@ -136,8 +139,14 @@ function createServer(opts) {
     const m = req.method;
     if (pathname === '/api/health') return sendJson(res, 200, { ok: true, storage: store.kind });
     if (pathname === '/api/config') return sendJson(res, 200, { smsConfigured: Boolean(SMS_API_KEY && SMS_API_URL), storage: store.kind, pinRequired: Boolean(pin) });
-    if (pin && ['/api/state', '/api/rev', '/api/sms'].includes(pathname) && req.headers['x-baithak-pin'] !== pin) {
-      return sendJson(res, 401, { error: 'PIN required.' });
+    if (pin && ['/api/state', '/api/rev', '/api/sms'].includes(pathname)) {
+      const who = req.socket.remoteAddress || '?';
+      const recent = (pinFails.get(who) || []).filter((t) => t > Date.now() - 600000);
+      if (recent.length >= 5) return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
+      if (!samePin(req.headers['x-baithak-pin'], pin)) {
+        if (req.headers['x-baithak-pin']) { recent.push(Date.now()); pinFails.set(who, recent); }
+        return sendJson(res, 401, { error: 'PIN required.' });
+      }
     }
     if (pathname === '/api/rev' && m === 'GET') return sendJson(res, 200, { rev: store.rev() });
     if (pathname === '/api/state' && m === 'GET') return sendJson(res, 200, { ...store.read(), storage: store.kind });

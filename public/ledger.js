@@ -93,10 +93,18 @@
           entries.push({ memberId: m.id, type: e.type, amount: e.amount });
         }
         note('info', 'all_applied', { type: e.type, v: e.amount });
+      } else if (e.withInterest) {
+        const r = before.rows[e.memberId];
+        const owed = Math.max(0, interestDue(group, r.loanBefore) - r.interest);
+        const int = Math.min(owed, e.amount);
+        if (int > 0) entries.push({ memberId: e.memberId, type: 'interest', amount: int });
+        if (e.amount - int > 0) entries.push({ memberId: e.memberId, type: 'repay', amount: e.amount - int });
+        note('info', 'split', { m: e.memberId, v: int, rest: e.amount - int });
       } else {
-        entries.push(e);
+        entries.push({ memberId: e.memberId, type: e.type, amount: e.amount });
       }
     }
+    if (parsed.paise) note('info', 'paise', {});
 
     for (const f of parsed.fuzzy) note('info', 'fuzzy', { heard: f.heard, m: f.memberId });
 
@@ -114,7 +122,8 @@
     // Money that cannot be booked against anyone is never recorded: a repayment with no loan,
     // the part of a repayment above what is owed, or a loan larger than the cash in hand.
     const kept = [];
-    for (const e of entries) {
+    const ordered = [...entries.filter((e) => e.type !== 'loan'), ...entries.filter((e) => e.type === 'loan')];
+    for (const e of ordered) {
       const m = e.memberId;
       const r = run[m];
       const due = Math.max(0, r.loanBefore - r.repay);
@@ -135,7 +144,7 @@
       }
       if (e.type === 'interest') {
         const expected = interestDue(group, r.loanBefore);
-        if (r.loanBefore === 0) note('warn', 'interest_noloan', { m });
+        if (r.loanBefore === 0) { note('warn', 'interest_noloan', { m, v: e.amount }); continue; }
         else if (e.amount !== expected) note('warn', 'interest_mismatch', { m, v: e.amount, expected });
       }
       if (e.type === 'loan') {
@@ -154,6 +163,7 @@
       if (issue.kind === 'no_amount') note('ask', 'ask_amount', { type: issue.type });
       if (issue.kind === 'ambiguous') note('ask', 'ask_which', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(' / ') });
       if (issue.kind === 'negated') note('ask', 'negated', {});
+      if (issue.kind === 'negative') note('ask', 'negative', {});
       if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });
       if (issue.kind === 'name_unused') note('ask', 'name_unused', { m });
     }

@@ -51,6 +51,13 @@
     'सगळ्यांनी', 'सर्वांनी', 'सगळे', 'सर्व', 'সবাই', 'সকলে', 'সবার', 'எல்லோரும்', 'எல்லாரும்', 'அனைவரும்',
     'எல்லோருக்கும்', 'அனைவருக்கும்', 'అందరూ', 'అందరు', 'అందరికీ'];
 
+  // "bhara" (paid) is a repayment only when nothing else says what the amount was: "Sunita 500 bhara"
+  const WEAK_REPAY = ['bhara', 'bhari', 'bhare', 'bhar', 'भरा', 'भरी', 'भरे'];
+  // "560 kist byaaj milake": one amount that includes the interest
+  const MIX = ['milake', 'milakar', 'milaake', 'including', 'sahit', 'samet', 'मिलाके', 'मिलाकर', 'सहित', 'समेत'];
+  const MINUS = ['minus', 'माइनस'];
+  const DATE_WORDS = ['tarikh', 'tareekh', 'tarik', 'date', 'saal', 'year', 'san', 'तारीख', 'तारिख', 'साल', 'सन'];
+
   // Asking about one member: "रेखा का हिसाब बताओ", "Rekha's balance", "ரேகாவின் கணக்கு".
   const QUERY = ['hisaab', 'hisab', 'hisaabkitaab', 'balance', 'baaki', 'baki', 'kitna', 'kitni', 'kitne', 'account', 'owe', 'owes',
     'हिसाब', 'बैलेंस', 'बाकी', 'कितना', 'कितनी', 'कितने', 'हिशोब', 'हिशेब', 'शिल्लक', 'किती',
@@ -101,6 +108,7 @@
     hazaar: 1000, hazar: 1000, hajar: 1000, thousand: 1000, हजार: 1000, হাজার: 1000, ஆயிரம்: 1000, ஆயிரத்து: 1000,
     వెయ్యి: 1000, వేలు: 1000, వేల: 1000,
     lakh: 100000, लाख: 100000, লাখ: 100000, লক্ষ: 100000, லட்சம்: 100000, లక్ష: 100000, లక్షలు: 100000,
+    crore: 10000000, karod: 10000000, करोड़: 10000000, करोड: 10000000, कोटी: 10000000, কোটি: 10000000, கோடி: 10000000, కోటి: 10000000,
   };
   const FRACTIONS = { dedh: 1.5, डेढ: 1.5, dhai: 2.5, dhaai: 2.5, ढाई: 2.5, दीड: 1.5, अडीच: 2.5, দেড়: 1.5, আড়াই: 2.5 };
   const MODIFIERS = { saade: 0.5, sade: 0.5, साढे: 0.5, साडे: 0.5, সাড়ে: 0.5, sawa: 0.25, sava: 0.25, सवा: 0.25, सव्वा: 0.25,
@@ -142,6 +150,7 @@
     t = t.replace(/(\d),(?=\d)/g, '$1'); // 1,200 -> 1200
     t = t.replace(/\b(\d+)\s*-\s*\1\b/g, '$1'); // "100-100" (100 each) -> 100
     t = t.replace(/₹\s*/g, ' ').replace(/(\d)(rs|रु)\b/gi, '$1 ');
+    t = t.replace(/(^|\s)[-−]\s*(?=\d)/g, '$1 minus '); // "-100" is a negative amount, not 100
     t = t.replace(/(\d)\.(\d)/g, '$1\u0001$2'); // keep decimal points
     t = t.replace(/[.,!?।॥;:"'“”‘’()\-–—/]/g, ' ');
     t = t.replace(/\u0001/g, '.');
@@ -186,6 +195,10 @@
   const FILLER_SET = toSet(FILLERS);
   const QUERY_SET = toSet(QUERY);
   const EXCEPT_SET = toSet(EXCEPT);
+  const WEAK_SET = toSet(WEAK_REPAY);
+  const MIX_SET = toSet(MIX);
+  const MINUS_SET = toSet(MINUS);
+  const DATE_SET = toSet(DATE_WORDS);
   const TOO_SET = toSet(TOO);
   const normMap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [normalizeWord(k), v]));
   const UNITS_N = normMap(UNITS);
@@ -358,6 +371,8 @@
         modifier = MOD_N[tok];
       } else if (tok in MULT_N) {
         const m = MULT_N[tok];
+        if (lastMult && m <= lastMult && current === 0 && total === 0) break;
+        if (lastMult && m <= lastMult && consumed && /^\D/.test(tokens[j - 1]) && (tokens[j - 1] in MULT_N)) break;
         if (current === 0) { current = 1 + modifier; modifier = 0; } // "sava sau" = 125
         lastMult = m;
         if (m >= 1000) {
@@ -382,7 +397,8 @@
       consumed = true;
       j++;
     }
-    return { value: Math.floor(total + current + 1e-9), next: j }; // whole rupees: "2500.50" is 2500
+    const exact = total + current;
+    return { value: Math.floor(exact + 1e-9), paise: Math.abs(exact - Math.round(exact)) > 1e-9, next: j }; // whole rupees: "2500.50" is 2500
   }
 
   // ---------- tokens ----------
@@ -394,7 +410,7 @@
       const nextTok = tokens[i + 1];
       if (isNumberToken(tok)) {
         const { value, next } = readNumber(tokens, i);
-        out.push({ kind: 'num', value, raw: tokens.slice(i, next).join(' ') });
+        out.push({ kind: 'num', value, paise: readNumber(tokens, i).paise, raw: tokens.slice(i, next).join(' ') });
         i = next - 1;
         continue;
       }
@@ -406,7 +422,11 @@
       if (NOT_SET.has(tok) && nextTok && PRESENT_SET.has(nextTok)) { out.push({ kind: 'att', present: false, raw: tok + ' ' + nextTok }); i++; continue; }
       if (PRESENT_SET.has(tok) && nextTok && NOT_SET.has(nextTok)) { out.push({ kind: 'att', present: false, raw: tok + ' ' + nextTok }); i++; continue; }
       const kw = QUERY_SET.has(tok) ? null : matchKeyword(tok);
-      if (QUERY_SET.has(tok)) out.push({ kind: 'query', raw: tok });
+      if (WEAK_SET.has(tok)) out.push({ kind: 'weak', raw: tok });
+      else if (MIX_SET.has(tok)) out.push({ kind: 'mix', raw: tok });
+      else if (MINUS_SET.has(tok)) out.push({ kind: 'minus', raw: tok });
+      else if (DATE_SET.has(tok)) out.push({ kind: 'date', raw: tok });
+      else if (QUERY_SET.has(tok)) out.push({ kind: 'query', raw: tok });
       else if (EXCEPT_SET.has(tok)) out.push({ kind: 'except', raw: tok });
       else if (TOO_SET.has(tok)) out.push({ kind: 'too', raw: tok });
       else if (kw) out.push({ kind: 'kw', type: kw, raw: tok });
@@ -475,6 +495,13 @@
       result.command = command;
       return result;
     }
+    // "aaj 30 tarikh", "san 2026": numbers next to date words are not amounts
+    items.forEach((x, i) => { if (x.kind === 'date') for (const k of [i - 1, i + 1]) if (items[k] && items[k].kind === 'num') items[k].kind = 'skip'; });
+    // "560 kist byaaj milake": one amount that includes the interest due
+    const mixed = items.some((x) => x.kind === 'mix');
+    if (mixed) items.forEach((x) => { if (x.kind === 'kw' && x.type === 'interest') x.kind = 'skip'; });
+    if (items.some((x) => x.kind === 'minus')) { result.issues.push({ kind: 'negative' }); return result; }
+    result.paise = items.some((x) => x.kind === 'num' && x.paise);
     // "loan 500 wapas", "loan chukaya": the loan is what is being repaid, not a new loan
     for (let i = 0; i < items.length; i++) {
       if (items[i].kind !== 'kw' || items[i].type !== 'loan') continue;
@@ -499,9 +526,11 @@
     const one = () => (targets.length === 1 ? targets[0] : null);
     const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; };
 
+    let correcting = false;
     const emit = (type, amount, raw) => {
+      if (!(amount > 0)) { result.issues.push({ kind: 'no_amount', memberId: one(), type }); used = true; return; } // "Sunita 0 bachat"
       if (!targets.length) { if (!sawAmbiguous) result.issues.push({ kind: 'no_name', type, amount, raw }); }
-      else for (const t of targets) result.entries.push({ memberId: t, type, amount });
+      else for (const t of targets) result.entries.push(mixed && type === 'repay' ? { memberId: t, type, amount, withInterest: true } : { memberId: t, type, amount });
       for (const d of deferred.splice(0)) for (const t of d.targets) result.entries.push({ memberId: t, type, amount: d.num.value });
       curEmits.push({ type, amount });
       used = true;
@@ -556,10 +585,26 @@
           break;
         case 'not':
           result.negated = true;
+          if (curEmits.length) correcting = true; // a number after "nahi" may correct the entry
+          break;
+        case 'weak':
+          if (pendingNum && !pendingKw && !pendingNum.beforeAnd) { emit('repay', pendingNum.value, pendingNum.raw); pendingNum = null; }
+          break;
+        case 'mix':
+        case 'date':
+        case 'minus':
           break;
         case 'skip':
           break;
         case 'num':
+          if (correcting) { // "Sunita 100 bachat, nahi nahi 200": the last amount is replaced
+            const last = curEmits[curEmits.length - 1];
+            for (const e of result.entries) if (targets.includes(e.memberId) && e.type === last.type) e.amount = item.value;
+            last.amount = item.value;
+            correcting = false;
+            result.negated = false;
+            break;
+          }
           if (pendingKw) {
             emit(pendingKw, item.value, item.raw);
             pendingKw = null;

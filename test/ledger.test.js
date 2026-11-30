@@ -328,3 +328,18 @@ test('"everyone except" leaves the exception out', () => {
   assert.equal(s.rows.m2.saving, 0, 'Rekha was excepted');
   assert.equal(s.totals.saving, 800);
 });
+
+test('review 3: no-loan interest dropped, loan check ignores word order, "milake" split', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  const b = say(g, mt, 'Sunita 500 kist 60 byaaj');
+  assert.deepEqual(b.entries, []);
+  assert.equal(L.computeState(g, mt).cash, 4200);
+  const m = say(g, mt, 'Rekha 560 kist byaaj milake');
+  assert.deepEqual(m.entries.map((e) => [e.type, e.amount]), [['interest', 60], ['repay', 500]]);
+  const g2 = fresh();
+  g2.openingCash = 1000;
+  const mt2 = L.newMeeting();
+  const o = say(g2, mt2, 'Meena ko 2000 loan, Sunita 1500 bachat');
+  assert.deepEqual(o.entries.map((e) => e.type).sort(), ['loan', 'saving'], 'the saving pays for the loan whatever the order');
+});
