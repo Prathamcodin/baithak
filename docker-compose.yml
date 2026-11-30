@@ -1,0 +1,18 @@
+services:
+  baithak:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DATA_DIR=/app/data
+      # Optional. The app starts and works fully without these.
+      - SMS_API_KEY=${SMS_API_KEY:-}
+      - SMS_API_URL=${SMS_API_URL:-}
+    volumes:
+      # The SQLite ledger survives restarts and rebuilds.
+      - baithak-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  baithak-data:

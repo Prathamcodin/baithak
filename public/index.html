@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Baithak · बैठक</title>
+  <meta name="description" content="Voice-first ledger for women's self-help group meetings, in six Indian languages" />
+  <meta name="theme-color" content="#ffb72b" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Baloo+Da+2:wght@500;700;800&family=Baloo+Thambi+2:wght@500;700;800&family=Baloo+Tammudu+2:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell" id="shell">
+    <aside class="sidebar" aria-label="Navigation">
+      <a class="brand" href="#/home">
+        <span class="logo" aria-hidden="true">बै</span>
+        <span class="brand-text"><b>Baithak</b><small id="brandTag"></small></span>
+      </a>
+      <nav class="side-nav" id="sideNav"></nav>
+      <div class="side-group" id="sideGroup"></div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="top-title">
+          <h1 id="pageTitle"></h1>
+          <p id="pageSub"></p>
+        </div>
+        <div class="top-actions">
+          <span class="sync" id="syncPill" role="status"></span>
+          <button class="chip-btn" id="langBtn" aria-label="Language"></button>
+          <button class="icon-btn" id="speakBtn" aria-label="Spoken replies"></button>
+          <button class="icon-btn" id="themeBtn" aria-label="Theme"></button>
+          <a class="icon-btn only-mobile" id="settingsBtn" href="#/settings" aria-label="Settings"></a>
+        </div>
+      </header>
+      <main class="view" id="view" tabindex="-1"></main>
+    </div>
+
+    <nav class="tabbar" id="tabBar" aria-label="Navigation"></nav>
+    <button class="fab" id="fab" aria-label="Speak"></button>
+  </div>
+
+  <div class="onboard" id="onboard" hidden></div>
+  <dialog id="modal" class="modal"><div class="modal-body" id="modalBody"></div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  
+  <script src="parser.js"></script>
+  <script src="ledger.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

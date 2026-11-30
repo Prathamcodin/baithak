@@ -1,0 +1,286 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { parse } = require('../public/parser.js');
+const L = require('../public/ledger.js');
+const DEMO = require('./fixtures.js');
+
+const fresh = () => JSON.parse(JSON.stringify(DEMO.group));
+const say = (group, meeting, text) => L.applyParsed(group, meeting, text, parse(text, group.members));
+const codes = (batch) => batch.notes.map((n) => n.code);
+
+test('balances and group cash update', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-11-30');
+  say(g, mt, 'Sunita 100 bachat. Rekha 500 kist, 60 byaaj. Meena ko 2000 loan');
+  const s = L.computeState(g, mt);
+  assert.equal(s.rows.m1.savingsAfter, 2500);
+  assert.equal(s.rows.m2.loanAfter, 2500);
+  assert.equal(s.rows.m3.loanAfter, 2000);
+  assert.equal(s.cash, 4200 + 100 + 500 + 60 - 2000);
+  assert.equal(s.savingsTotal, 23400 + 100);
+  assert.equal(s.loansTotal, 9500 - 500 + 2000);
+});
+
+test('correct interest gives no warning, wrong interest does', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  assert.deepEqual(codes(say(g, mt, 'Rekha 60 byaaj')), []);
+  const b = say(g, mt, 'Pushpa 20 byaaj');
+  assert.deepEqual(b.notes[0], { level: 'warn', code: 'interest_mismatch', p: { m: 'm6', v: 20, expected: 30 } });
+});
+
+test('repayment larger than the loan is caught', () => {
+  const b = say(fresh(), L.newMeeting(), 'Pushpa 2000 kist');
+  assert.deepEqual(b.notes[0].p, { m: 'm6', v: 2000, due: 1500 });
+  assert.equal(b.notes[0].code, 'repay_over');
+});
+
+test('loan larger than cash in hand is caught', () => {
+  const b = say(fresh(), L.newMeeting(), 'Geeta ko 9000 loan');
+  assert.ok(codes(b).includes('loan_cash'));
+});
+
+test('"everyone" skips absent members', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'Kamla nahi aayi');
+  say(g, mt, 'sab ne 100 bachat');
+  const s = L.computeState(g, mt);
+  assert.equal(s.totals.saving, 900);
+  assert.equal(s.rows.m5.saving, 0);
+});
+
+test('nothing understood is not stored and asks again', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  const b = say(g, mt, 'aaj mausam accha hai');
+  assert.equal(mt.batches.length, 0);
+  assert.deepEqual(codes(b), ['not_understood']);
+});
+
+test('flagged members come from the last warning', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'Pushpa 2000 kist');
+  assert.deepEqual([...L.flaggedMembers(mt)], ['m6']);
+});
+
+test('closing a meeting carries balances forward', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-11-30');
+  say(g, mt, 'sab ne 100 bachat');
+  say(g, mt, 'Anita 1000 kist 100 byaaj');
+  const history = [];
+  const rec = L.closeMeeting(g, mt, history);
+  assert.equal(g.members[7].loan, 4000);
+  assert.equal(g.members[0].savings, 2500);
+  assert.equal(g.openingCash, 4200 + 1000 + 1000 + 100);
+  assert.equal(rec.savingsTotal, 24400);
+  assert.equal(history[0], rec);
+});
+
+test('demo history is consistent with demo balances', () => {
+  const g = fresh();
+  const s = L.computeState(g, L.newMeeting());
+  const last = DEMO.history[0];
+  assert.equal(last.closingCash, g.openingCash);
+  assert.equal(last.savingsTotal, s.savingsTotal);
+  assert.equal(last.loansTotal, s.loansTotal);
+  for (const h of DEMO.history) {
+    const t = h.totals;
+    assert.equal(h.openingCash + t.saving + t.repay + t.interest + t.fine - t.loan, h.closingCash, h.date);
+  }
+});
+
+test('summary counts everyone not present as absent', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'Kamla nahi aayi');
+  say(g, mt, 'Sunita 100 bachat');
+  const t = L.computeState(g, mt).totals;
+  assert.equal(t.present, 1);
+  assert.equal(t.absent, 9); // 1 said absent + 8 never marked
+  assert.equal(t.markedAbsent, 1);
+});
+
+test('"everyone" gives one warning, not one per member', () => {
+  const g = fresh();
+  const b = say(g, L.newMeeting(), 'sab ne 200 bachat');
+  assert.deepEqual(b.notes.filter((n) => n.level === 'warn').map((n) => n.code), ['all_diff']);
+});
+
+test('"sab haazir" marks everyone present', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'sab haazir');
+  assert.equal(L.computeState(g, mt).totals.present, 10);
+});
+
+test('closing keeps the date, notes, every sentence and each member\'s line', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-11-30');
+  mt.notes = 'Bank visit on Monday';
+  say(g, mt, 'Kamla nahi aayi');
+  say(g, mt, 'Sunita 100 bachat');
+  const history = [];
+  const rec = L.closeMeeting(g, mt, history);
+  assert.equal(rec.id, mt.id);
+  assert.equal(rec.date, '2026-11-30');
+  assert.equal(rec.notes, 'Bank visit on Monday');
+  assert.deepEqual(rec.batches.map((b) => b.text), ['Kamla nahi aayi', 'Sunita 100 bachat']);
+  const rows = L.recordRows(rec);
+  assert.equal(rows.m1.saving, 100);
+  assert.equal(rows.m1.present, true);
+  assert.equal(rows.m1.savingsAfter, 2500);
+  assert.equal(rows.m5.present, false);
+  assert.equal(rows.m2.present, null);
+});
+
+test('the next meeting has no date until it starts', () => {
+  const next = L.nextMeeting();
+  assert.equal(next.started, false);
+  assert.equal(next.date, '');
+  const started = L.newMeeting('2026-12-28');
+  assert.equal(started.started, true);
+  assert.equal(started.date, '2026-12-28');
+  assert.notEqual(next.id, started.id);
+});
+
+test('register: a tick for every member who saved at each meeting', () => {
+  const g = fresh();
+  const history = [];
+  const oct = L.newMeeting('2026-10-30');
+  say(g, oct, 'sab ne 100 bachat');
+  L.closeMeeting(g, oct, history);
+  const nov = L.newMeeting('2026-11-30');
+  say(g, nov, 'Kamla nahi aayi');
+  say(g, nov, 'Sunita 100 bachat');
+  const reg = L.registerData(g, nov, history);
+  assert.deepEqual(reg.columns.map((c) => [c.date, c.live]), [['2026-10-30', false], ['2026-11-30', true]]);
+  const row = (id) => reg.rows.find((r) => r.id === id);
+  assert.deepEqual(row('m1').cells.map((c) => c.state), ['saved', 'saved']);
+  assert.deepEqual([row('m1').saved, row('m1').of, row('m1').total], [2, 2, 200]);
+  assert.deepEqual(row('m5').cells.map((c) => c.state), ['saved', 'absent']);
+  assert.deepEqual(row('m2').cells.map((c) => c.state), ['saved', 'unmarked']);
+  assert.deepEqual(reg.footer, [{ saved: 10, came: 10, amount: 1000 }, { saved: 1, came: 1, amount: 100 }]);
+});
+
+test('register: a member who joined later has empty cells before joining', () => {
+  const g = fresh();
+  const history = [];
+  const oct = L.newMeeting('2026-10-30');
+  say(g, oct, 'sab ne 100 bachat');
+  L.closeMeeting(g, oct, history);
+  g.members.push({ id: 'm11', name: 'Asha', names: {}, aliases: [], savings: 0, loan: 0 });
+  const reg = L.registerData(g, L.nextMeeting(), history);
+  const asha = reg.rows.find((r) => r.id === 'm11');
+  assert.deepEqual(asha.cells.map((c) => c.state), ['none', 'unmarked']);
+  assert.deepEqual([asha.saved, asha.of], [0, 0], 'neither the meeting before joining nor an unstarted one counts');
+  assert.equal(reg.columns[1].started, false);
+});
+
+test('register: meetings saved by older versions still show who saved', () => {
+  const old = { id: 'old', date: '2026-01-01', totals: {}, entries: [{ memberId: 'm1', type: 'saving', amount: 100 }, { memberId: 'm2', type: 'repay', amount: 500 }] };
+  const reg = L.registerData(fresh(), L.nextMeeting(), [old]);
+  assert.deepEqual(reg.rows.slice(0, 3).map((r) => r.cells[0].state), ['saved', 'came', 'none']);
+});
+
+test('removing one entry, or one whole sentence', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'Sunita 100 bachat. Rekha 500 kist');
+  say(g, mt, 'Meena 100 bachat');
+  assert.deepEqual(L.removeEntry(mt, 'm1', 'saving'), { memberId: 'm1', type: 'saving', amount: 100 });
+  assert.equal(L.removeEntry(mt, 'm1', 'saving'), null);
+  assert.equal(mt.batches.length, 2, 'the sentence still holds Rekha\'s repayment');
+  L.removeEntry(mt, 'm3', 'saving');
+  assert.equal(mt.batches.length, 1, 'an empty sentence is dropped');
+  const removed = L.removeBatch(mt, mt.batches[0].id);
+  assert.equal(removed.text, 'Sunita 100 bachat. Rekha 500 kist');
+  assert.equal(mt.batches.length, 0);
+  assert.equal(L.removeBatch(mt, 'missing'), null);
+});
+
+test('register columns are in date order even if meetings were closed out of order', () => {
+  const g = fresh();
+  const history = [];
+  const late = L.newMeeting('2026-11-30');
+  say(g, late, 'Sunita 100 bachat');
+  L.closeMeeting(g, late, history);
+  const early = L.newMeeting('2026-11-15');
+  say(g, early, 'Rekha 100 bachat');
+  L.closeMeeting(g, early, history);
+  const reg = L.registerData(g, L.nextMeeting(), history);
+  assert.deepEqual(reg.columns.filter((c) => !c.live).map((c) => c.date), ['2026-11-15', '2026-11-30']);
+});
+
+// Two copies of one ledger, as two phones would hold them after both changed it.
+function twoPhones() {
+  const g = fresh();
+  const mt = L.newMeeting('2026-11-30');
+  say(g, mt, 'Sunita 100 bachat');
+  const base = { group: g, meeting: mt, history: [], feed: [], removed: { batches: [], members: [] }, updatedAt: 1 };
+  return [JSON.parse(JSON.stringify(base)), JSON.parse(JSON.stringify(base))];
+}
+
+test('merge: sentences recorded on two phones at the same time are both kept', () => {
+  const [a, b] = twoPhones();
+  say(a.group, a.meeting, 'Rekha 100 bachat');
+  a.updatedAt = 2;
+  say(b.group, b.meeting, 'Meena 100 bachat');
+  b.updatedAt = 3;
+  const m = L.mergeLedgers(a, b);
+  // entries made in the same millisecond on two phones may come in either order
+  assert.deepEqual(m.meeting.batches.map((x) => x.text).sort(), ['Meena 100 bachat', 'Rekha 100 bachat', 'Sunita 100 bachat']);
+  assert.equal(m.meeting.batches[0].text, 'Sunita 100 bachat', 'the earlier sentence stays first');
+  assert.equal(L.computeState(m.group, m.meeting).totals.saving, 300);
+});
+
+test('merge: something removed on one phone does not come back from the other', () => {
+  const [a, b] = twoPhones();
+  const first = a.meeting.batches[0].id;
+  L.removeBatch(a.meeting, first);
+  a.removed.batches.push(first);
+  a.updatedAt = 2;
+  say(b.group, b.meeting, 'Meena 100 bachat');
+  b.updatedAt = 3;
+  const m = L.mergeLedgers(a, b);
+  assert.deepEqual(m.meeting.batches.map((x) => x.text), ['Meena 100 bachat']);
+  assert.deepEqual(m.removed.batches, [first]);
+});
+
+test('merge: members added on either phone are kept, removed ones stay removed with their entries', () => {
+  const [a, b] = twoPhones();
+  a.group.members.push({ id: 'm11', name: 'Asha', names: {}, aliases: [], savings: 0, loan: 0 });
+  a.updatedAt = 2;
+  b.group.members = b.group.members.filter((x) => x.id !== 'm1');
+  b.removed.members.push('m1');
+  b.updatedAt = 3;
+  const m = L.mergeLedgers(a, b);
+  const ids = m.group.members.map((x) => x.id);
+  assert.ok(ids.includes('m11'));
+  assert.ok(!ids.includes('m1'));
+  assert.equal(m.meeting.batches.length, 0, "Sunita's saving went with her");
+});
+
+test('merge: a phone that closed a meeting wins over one that did not', () => {
+  const [a, b] = twoPhones();
+  L.closeMeeting(a.group, a.meeting, a.history);
+  a.meeting = L.nextMeeting();
+  say(b.group, b.meeting, 'Meena 100 bachat');
+  b.updatedAt = 99;
+  assert.equal(L.mergeLedgers(a, b), a);
+  assert.equal(L.mergeLedgers(b, a), a);
+});
+
+test('merge: a meeting started on one phone stays started', () => {
+  const [a, b] = twoPhones();
+  b.meeting.started = false;
+  b.meeting.date = '';
+  b.meeting.batches = [];
+  b.updatedAt = 5;
+  const m = L.mergeLedgers(a, b);
+  assert.equal(m.meeting.started, true);
+  assert.equal(m.meeting.date, '2026-11-30');
+  assert.equal(m.meeting.batches.length, 1);
+});

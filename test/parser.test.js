@@ -1,0 +1,214 @@
+// Run with: npm test
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { parse, readNumber, normalizeText } = require('../public/parser.js');
+const { group } = require('./fixtures.js');
+
+const M = group.members;
+const p = (text) => parse(text, M);
+const entries = (text) => p(text).entries.map((e) => [e.memberId, e.type, e.amount]);
+const FULL = [
+  ['m1', 'saving', 100],
+  ['m2', 'repay', 500],
+  ['m2', 'interest', 60],
+  ['m3', 'loan', 2000],
+];
+
+test('Hinglish: savings, repayment, interest and loan in one sentence', () => {
+  assert.deepEqual(entries('Sunita 100 bachat. Rekha 500 kist, 60 byaaj. Meena ko 2000 loan.'), FULL);
+});
+
+test('Hindi in Devanagari, as Chrome hi-IN returns it', () => {
+  assert.deepEqual(entries('सुनीता 100 बचत रेखा 500 किस्त 60 ब्याज मीना को 2000 लोन'), FULL);
+});
+
+test('English', () => {
+  assert.deepEqual(entries('Sunita 100 saving, Rekha 500 repayment 60 interest, Meena 2000 loan'), FULL);
+});
+
+test('Marathi, with a case ending on the name', () => {
+  assert.deepEqual(entries('सुनीता 100 बचत रेखा 500 हप्ता 60 व्याज मीनाला 2000 कर्ज'), FULL);
+});
+
+test('Bengali', () => {
+  assert.deepEqual(entries('সুনীতা ১০০ সঞ্চয় রেখা ৫০০ কিস্তি ৬০ সুদ মীনাকে ২০০০ ঋণ'), FULL);
+});
+
+test('Tamil, with endings on names and keywords', () => {
+  assert.deepEqual(entries('சுனிதா 100 சேமிப்பு ரேகா 500 தவணை 60 வட்டி மீனாவுக்கு 2000 கடனாக'), FULL);
+});
+
+test('Telugu', () => {
+  assert.deepEqual(entries('సునీత 100 పొదుపు రేఖ 500 వాయిదా 60 వడ్డీ మీనాకు 2000 అప్పు'), FULL);
+});
+
+test('names typed once in English match speech in every script', () => {
+  const typed = ['Sunita', 'Rekha', 'Kamla', 'Lakshmi', 'Meena', 'Geeta'].map((name, i) => ({ id: 'x' + i, name, names: {}, aliases: [] }));
+  const who = (text) => {
+    const r = parse(text, typed);
+    return [...r.entries, ...r.attendance].map((e) => e.memberId);
+  };
+  assert.deepEqual(who('सुनीता 100 बचत'), ['x0']);
+  assert.deepEqual(who('রেখা 500 কিস্তি'), ['x1']);
+  assert.deepEqual(who('कमला नहीं आई'), ['x2']);
+  assert.deepEqual(who('லட்சுமி 100 சேமிப்பு'), ['x3']);
+  assert.deepEqual(who('மீனாவுக்கு 2000 கடன்'), ['x4']);
+  assert.deepEqual(who('మీనాకు 2000 అప్పు'), ['x4']);
+  assert.deepEqual(who('मीनाला 2000 कर्ज'), ['x4']);
+  assert.deepEqual(who('గీత 100 పొదుపు'), ['x5']);
+  assert.deepEqual(who('Sunita Devi 100 bachat'), ['x0']);
+});
+
+test('a two-word name matches by its first word, in any script', () => {
+  const ms = [{ id: 'k', name: 'Kamla Devi', names: {}, aliases: [] }, { id: 's', name: 'Sunita', names: {}, aliases: [] }];
+  assert.deepEqual(parse('कमला नहीं आई', ms).attendance, [{ memberId: 'k', present: false }]);
+  assert.deepEqual(parse('Kamla 100 bachat', ms).entries, [{ memberId: 'k', type: 'saving', amount: 100 }]);
+});
+
+test('keyword before amount works too', () => {
+  assert.deepEqual(entries('Geeta bachat 100, jurmana 10'), [
+    ['m4', 'saving', 100],
+    ['m4', 'fine', 10],
+  ]);
+});
+
+test('number words in several languages', () => {
+  const n = (s) => readNumber(normalizeText(s).split(' '), 0).value;
+  assert.equal(n('do hazaar'), 2000);
+  assert.equal(n('paanch sau pachaas'), 550);
+  assert.equal(n('dedh hazaar'), 1500);
+  assert.equal(n('ढाई हज़ार'), 2500);
+  assert.equal(n('साढ़े तीन सौ'), 350);
+  assert.equal(n('१,२००'), 1200);
+  assert.equal(n('two thousand five hundred'), 2500);
+  assert.equal(n('दोन हजार पाचशे'), 2500);
+  assert.equal(n('অড়াই'), 0); // not a number word: guards against false matches
+  assert.equal(n('আড়াই হাজার'), 2500);
+  assert.equal(n('இரண்டாயிரம்'), 2000);
+  assert.equal(n('రెండు వేల ఐదు వందలు'), 2500);
+});
+
+test('word numbers inside a sentence', () => {
+  assert.deepEqual(entries('मीना को दो हज़ार लोन, पुष्पा पाँच सौ किस्त'), [
+    ['m3', 'loan', 2000],
+    ['m6', 'repay', 500],
+  ]);
+});
+
+test('attendance in every language', () => {
+  const absent = (text) => p(text).attendance.map((a) => [a.memberId, a.present]);
+  assert.deepEqual(absent('Kamla nahi aayi, Radha gair haazir. Lakshmi haazir'), [['m5', false], ['m10', false], ['m9', true]]);
+  assert.deepEqual(absent('Kamla absent'), [['m5', false]]);
+  assert.deepEqual(absent('कमला आली नाही'), [['m5', false]]);
+  assert.deepEqual(absent('কমলা আসেনি'), [['m5', false]]);
+  assert.deepEqual(absent('கமலா வரவில்லை'), [['m5', false]]);
+  assert.deepEqual(absent('కమల రాలేదు'), [['m5', false]]);
+});
+
+test('"everyone" in every language', () => {
+  for (const s of ['sab ne 100 bachat', 'everyone 100 saving', 'सगळ्यांनी 100 बचत', 'সবাই 100 সঞ্চয়', 'எல்லோரும் 100 சேமிப்பு', 'అందరూ 100 పొదుపు']) {
+    assert.deepEqual(entries(s), [['ALL', 'saving', 100]], s);
+  }
+});
+
+test('commands in every language', () => {
+  for (const s of ['pichla hatao', 'undo', 'मागचे काढा', 'আগেরটা মুছে দাও', 'கடைசியை நீக்கு', 'చివరిది తీసేయి']) assert.equal(p(s).command, 'undo', s);
+  for (const s of ['हिसाब सुनाओ', 'summary', 'हिशोब सांगा', 'হিসাব শোনাও', 'கணக்கு சொல்லுங்கள்', 'లెక్క చెప్పు']) assert.equal(p(s).command, 'summary', s);
+  for (const s of ['baithak band karo', 'close meeting', 'সভা শেষ', 'கூட்டம் முடிந்தது', 'సమావేశం ముగించు']) assert.equal(p(s).command, 'close', s);
+});
+
+test('fuzzy name match is flagged', () => {
+  assert.equal(p('Rekhaa 500 kist').fuzzy.length, 0); // same sound, so not a guess
+  const r = p('Rekla 500 kist');
+  assert.deepEqual(r.entries, [{ memberId: 'm2', type: 'repay', amount: 500 }]);
+  assert.equal(r.fuzzy.length, 1);
+});
+
+test('amount without a type is reported, not guessed', () => {
+  const r = p('Anita 300');
+  assert.equal(r.entries.length, 0);
+  assert.equal(r.issues[0].kind, 'no_type');
+  assert.equal(r.issues[0].amount, 300);
+});
+
+test('amount without a name is reported', () => {
+  const r = p('500 kist');
+  assert.equal(r.entries.length, 0);
+  assert.equal(r.issues[0].kind, 'no_name');
+});
+
+test('two bare numbers stay separate', () => {
+  const r = p('Savitri 100 200 bachat');
+  assert.deepEqual(r.entries, [{ memberId: 'm7', type: 'saving', amount: 200 }]);
+  assert.equal(r.issues[0].amount, 100);
+});
+
+test('real Chrome-style Hindi transcripts', () => {
+  const ms = ['Sunita', 'Rekha', 'Meena', 'Geeta', 'Kamla Devi'].map((name, i) => ({ id: 'r' + i, name, names: {}, aliases: [] }));
+  const r = (t) => parse(t, ms);
+  const ent = (t) => r(t).entries.map((e) => [e.memberId, e.type, e.amount]);
+  assert.deepEqual(ent('सुनीता ने ₹100 जमा किए'), [['r0', 'saving', 100]]);
+  assert.deepEqual(ent('मीना को ₹2000 का लोन दिया'), [['r2', 'loan', 2000]]);
+  assert.deepEqual(ent('सभी ने 100-100 रुपये जमा किए'), [['ALL', 'saving', 100]]);
+  assert.equal(r('सभी ने 100-100 रुपये जमा किए').issues.length, 0);
+  assert.deepEqual(ent('सुनीता और रेखा 100 बचत'), [['r0', 'saving', 100], ['r1', 'saving', 100]]);
+  assert.deepEqual(ent('Rekha 500 kist aur 40 byaaj'), [['r1', 'repay', 500], ['r1', 'interest', 40]]);
+  assert.deepEqual(r('कमला छुट्टी पर है').attendance, [{ memberId: 'r4', present: false }]);
+  assert.deepEqual(r('कमला आज नहीं आई').attendance, [{ memberId: 'r4', present: false }]);
+  assert.deepEqual(r('सुनीता आ गई').attendance, [{ memberId: 'r0', present: true }]);
+  assert.equal(r('हिसाब बताओ').command, 'summary');
+  assert.equal(r('पिछली एंट्री हटाओ').command, 'undo');
+  // ambiguous: 500 before "और ब्याज" is asked about, never booked as interest
+  const amb = r('रेखा 500 और ब्याज 40');
+  assert.deepEqual(amb.entries.map((e) => [e.type, e.amount]), [['interest', 40]]);
+  assert.equal(amb.issues[0].kind, 'no_type');
+  assert.equal(amb.issues[0].amount, 500);
+});
+
+test('natural sentences in Marathi, Bengali, Tamil and Telugu', () => {
+  const ms = ['Sunita', 'Rekha', 'Meena', 'Geeta', 'Kamla Devi'].map((name, i) => ({ id: 'n' + i, name, names: {}, aliases: [] }));
+  const ent = (t) => parse(t, ms).entries.map((e) => [e.memberId, e.type, e.amount]);
+  const att = (t) => parse(t, ms).attendance.map((a) => [a.memberId, a.present]);
+  assert.deepEqual(ent('रेखाने 500 रुपयांचा हप्ता भरला'), [['n1', 'repay', 500]]);
+  assert.deepEqual(ent('মীনাকে ২০০০ টাকা ঋণ দেওয়া হল'), [['n2', 'loan', 2000]]);
+  assert.deepEqual(ent('மீனாவுக்கு 2000 ரூபாய் கடன் கொடுத்தோம்'), [['n2', 'loan', 2000]]);
+  assert.deepEqual(ent('సునీత 100 రూపాయలు పొదుపు కట్టింది'), [['n0', 'saving', 100]]);
+  assert.deepEqual(att('कमला आज आली नाही'), [['n4', false]]);
+  assert.deepEqual(att('কমলা আজ আসেনি'), [['n4', false]]);
+  assert.deepEqual(att('கமலா இன்று வரவில்லை'), [['n4', false]]);
+  assert.deepEqual(att('కమల ఈ రోజు రాలేదు'), [['n4', false]]);
+});
+
+test('names heard with punctuation are cleaned, and non-names rejected', () => {
+  const { cleanName, findMember } = require('../public/parser.js');
+  assert.equal(cleanName('Mohan.'), 'Mohan');
+  assert.equal(cleanName('मोहन।'), 'मोहन');
+  assert.equal(cleanName('mohan devi'), 'Mohan Devi');
+  assert.equal(cleanName('.'), '');
+  assert.equal(cleanName('123'), '');
+  const ms = [{ id: 'mo', name: 'Mohan', names: {}, aliases: [] }, { id: 'su', name: 'Sunita', names: {}, aliases: [] }];
+  assert.equal(findMember('मोहन', ms).id, 'mo');
+  assert.equal(findMember('Mohan.', ms).id, 'mo');
+  assert.equal(findMember('hello', ms), null);
+  // a name saved with a stray full stop by an older version still matches
+  assert.deepEqual(parse('मोहन 100 बचत', [{ id: 'old', name: 'Mohan.', names: {}, aliases: [] }]).entries, [{ memberId: 'old', type: 'saving', amount: 100 }]);
+});
+
+test('asking about one member is a balance question in every language, not an entry', () => {
+  const ms = group.members;
+  for (const text of ['रेखा का हिसाब बताओ', 'Rekha ka hisaab batao', "Rekha's balance", 'How much does Rekha owe', 'Rekha ka loan kitna baaki hai',
+    'रेखाचा हिशोब', 'রেখার হিসাব', 'ரேகாவின் கணக்கு', 'ரேகா கணக்கு சொல்லு', 'రేఖ లెక్క చెప్పు']) {
+    const r = parse(text, ms);
+    assert.equal(r.command, 'balance', text);
+    assert.equal(r.memberId, 'm2', text);
+    assert.equal(r.entries.length, 0, text);
+  }
+});
+
+test('without a name the same words still ask for the group summary, and amounts are still entries', () => {
+  const ms = group.members;
+  assert.equal(parse('हिसाब बताओ', ms).command, 'summary');
+  assert.equal(parse('లెక్క చెప్పు', ms).command, 'summary');
+  assert.deepEqual(parse('Rekha 500 kist', ms).entries, [{ memberId: 'm2', type: 'repay', amount: 500 }]);
+  assert.equal(parse('Rekha 500 baaki', ms).command, null);
+});
