@@ -45,10 +45,12 @@
       rows[m.id] = { id: m.id, attendance: null, saving: 0, repay: 0, interest: 0, loan: 0, fine: 0, withdraw: 0,
         savingsBefore: m.savings, loanBefore: m.loan, touched: false };
     }
+    // Lines for a member who is no longer in the group are skipped: they used to crash every page.
     for (const b of meeting.batches) {
-      for (const a of b.attendance) rows[a.memberId].attendance = a.present;
+      for (const a of b.attendance) if (rows[a.memberId]) rows[a.memberId].attendance = a.present;
       for (const e of b.entries) {
         const r = rows[e.memberId];
+        if (!r || !TYPES.includes(e.type)) continue;
         r[e.type] += e.amount;
         r.touched = true;
         if (r.attendance === null) r.attendance = true;

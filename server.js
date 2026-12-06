@@ -74,7 +74,9 @@ function send(res, status, headers, body) {
   res.end(body);
 }
 function sendJson(res, status, body) {
-  send(res, status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, JSON.stringify(body));
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  if (status === 413) headers.Connection = 'close'; // do not keep reading an oversized upload
+  send(res, status, headers, JSON.stringify(body));
 }
 
 // Collects the raw bytes first, so a Hindi letter split across two network chunks stays whole.
@@ -82,16 +84,22 @@ function readJson(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
+    let tooBig = false;
     req.on('data', (chunk) => {
+      if (tooBig) return;
       size += chunk.length;
       if (size > limit) {
+        // Answer 413 at once, but keep reading (and dropping) the rest: destroying the
+        // request here reset the connection, so the app never saw the 413.
+        tooBig = true;
+        chunks.length = 0;
         reject(Object.assign(new Error('Too large.'), { status: 413 }));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
+      if (tooBig) return;
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { reject(Object.assign(new Error('Bad JSON.'), { status: 400 })); }
     });
     req.on('error', reject);

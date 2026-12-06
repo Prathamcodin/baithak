@@ -221,3 +221,16 @@ test('http: /api/stt sends the audio to Wispr Flow with the members as dictionar
     server.close(); off.close(); fake.close(); store.close();
   }
 });
+
+test('http: an oversized save is answered with 413, not a dropped connection', async () => {
+  const store = openStore(tempDir());
+  const server = createServer({ store });
+  await new Promise((r) => server.listen(0, r));
+  try {
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/api/state`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(13 * 1024 * 1024) /* over MAX_BODY (12 MB) */ });
+    assert.equal(r.status, 413);
+  } finally {
+    server.close();
+    store.close();
+  }
+});

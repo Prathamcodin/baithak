@@ -243,13 +243,14 @@
       if (typeof m.phone !== 'string') m.phone = m.phone ? String(m.phone) : '';
       return true;
     });
-    if (dropped.size) {
-      for (const b of mt.batches) {
-        b.entries = b.entries.filter((e) => !dropped.has(e.memberId));
-        b.attendance = b.attendance.filter((a) => !dropped.has(a.memberId));
-      }
-      mt.batches = mt.batches.filter((b) => b.entries.length || b.attendance.length);
+    // Lines for members who are gone (dropped here, or removed on another device) are dropped too.
+    const known = new Set(st.group.members.map((m) => m.id));
+    for (const b of mt.batches) {
+      b.entries = (Array.isArray(b.entries) ? b.entries : []).filter((e) => e && known.has(e.memberId));
+      b.attendance = (Array.isArray(b.attendance) ? b.attendance : []).filter((a) => a && known.has(a.memberId));
+      if (!Array.isArray(b.notes)) b.notes = [];
     }
+    mt.batches = mt.batches.filter((b) => b.entries.length || b.attendance.length);
     if (!mt.id) mt.id = uid('mt');
     if (typeof mt.notes !== 'string') mt.notes = '';
     mt.started = mt.batches.length > 0 || mt.started === true;
@@ -1710,7 +1711,7 @@
     const last = state.history[0];
     const today = L.localDate();
     const count = last && last.members && last.members.length ? last.members.length : state.group.members.length;
-    return `<section class="card start-card">
+    return `<section class="card start-card" data-crowd-host>
       <div class="blank-icon">${icon('calendar')}</div>
       <h2>${esc(tt('start_new_meeting'))}</h2>
       <p class="hint">${esc(tt('start_meeting_sub'))}</p>
@@ -1721,6 +1722,7 @@
       ${last ? `<a class="row last-meeting" href="#/meetings/${encodeURIComponent(last.id)}"><span class="avatar" style="background:var(--teal-soft);color:var(--teal)">${icon('calendar')}</span>
         <div class="grow"><div class="title">${esc(tt('last_meeting'))}: ${esc(fmtDate(last.date))}</div>
         <div class="sub">${esc(tt('last_meeting_sub', { c: last.totals.present, t: count, s: R(last.totals.saving) }))}</div></div>${icon('arrow')}</a>` : ''}
+      <canvas class="crowd" data-crowd="hover" aria-hidden="true"></canvas>
     </section>`;
   }
 
@@ -1791,7 +1793,7 @@
           ${todayRegisterHtml(s)}
           ${stepsHtml(s)}
           <div class="card">
-            <div class="card-head"><h3>${esc(tt('activity'))}</h3><span class="pill">${esc(tt('entries_n', { n: state.meeting.batches.length }))}</span></div>
+            <div class="card-head"><h3>${esc(tt('activity'))}</h3><span class="pill">${esc((n => tt(n === 1 ? 'entries_1' : 'entries_n', { n }))(state.meeting.batches.reduce((n, b) => n + b.entries.length, 0)))}</span></div>
             <div class="feed" id="feed">${feedHtml(state.feed)}</div>
           </div>
           ${notesHtml(state.meeting.notes, `<button class="date-chip" id="dateBtn" title="${esc(tt('change_date'))}">${icon('calendar')}<span>${esc(fmtDate(state.meeting.date))}</span>${icon('edit')}</button>`)}
@@ -2575,7 +2577,8 @@
         <div class="ob-feats"><span>${icon('mic')}${esc(tt('feat_1'))}</span><span>${icon('shield')}${esc(tt('feat_2'))}</span><span>${icon('sound')}${esc(tt('feat_3'))}</span></div>
         ${dots}
         <div class="ob-actions"><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div>
-        <div class="ob-sample"><button class="btn glass" id="obSample">${icon('spark')}${esc(tt('try_sample'))}</button><small>${esc(tt('try_sample_sub'))}</small></div>`;
+        <div class="ob-sample"><button class="btn glass" id="obSample">${icon('spark')}${esc(tt('try_sample'))}</button><small>${esc(tt('try_sample_sub'))}</small></div>
+        <canvas class="crowd ob-crowd" data-crowd="walk" aria-hidden="true"></canvas>`;
     } else if (step === 1) {
       body = `
         <h1>${esc(tt('setup_group_title'))}</h1>
@@ -2607,7 +2610,7 @@
         <div class="ob-actions"><button class="btn glass lg" id="obBack">${icon('left')}${esc(tt('back'))}</button><button class="btn primary lg" id="obNext" ${g.members.length ? '' : 'disabled'}>${esc(tt('finish'))} ${icon('arrow')}</button></div>`;
     }
     ob.innerHTML = `<div class="ob-card">${body}</div>`;
-    const go = (n) => { state.setupStep = n; save(); renderOnboarding(); };
+    const go = (n) => { state.setupStep = n; save(); renderOnboarding(); if (window.BaithakCrowd) window.BaithakCrowd.scan(); };
     ob.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { state.lang = b.dataset.lang; loadFonts(state.lang); save(); renderOnboarding(); render(); }; });
     const keepGroup = (form) => {
       const f = new FormData(form);
@@ -2738,6 +2741,7 @@
     animateCounts(view, entering);
     feedSeen = state.feed.length;
     renderOnboarding();
+    if (window.BaithakCrowd) window.BaithakCrowd.scan();
   }
 
   // Fonts: the Latin and Devanagari faces, and the faces of the chosen language's script, asked for

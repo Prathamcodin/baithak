@@ -461,3 +461,14 @@ test('cash count: a saving that was paid but not said, at most 3 causes', () => 
   say(g3, mt3, 'Sunita 100 bachat');
   assert.equal(L.cashCheck(g3, mt3, 4400).causes.length, 3); // nine could have saved: only three are named
 });
+
+test('a line for a member who left the group never crashes the maths', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-12-06');
+  const id = g.members[0].id;
+  mt.batches.push({ id: 'bx', text: '', notes: [], entries: [{ memberId: 'gone', type: 'saving', amount: 100 }, { memberId: id, type: 'saving', amount: 100 }],
+    attendance: [{ memberId: 'gone', present: true }] });
+  const s = L.computeState(g, mt);
+  assert.equal(s.totals.saving, 100);
+  assert.equal(s.rows[id].saving, 100);
+});

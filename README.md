@@ -51,7 +51,7 @@ Without Docker:
 
 ```bash
 npm start      # or: npm run dev   (restarts by itself when server code changes)
-npm test   # 121 tests: parser, ledger, register, interest, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security
+npm test   # 123 tests: parser, ledger, register, interest, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security
 npm run eval   # the accuracy sets: 118 sentences in six languages (see "Measured, not claimed")
 npm run test:browser   # 16 browser tests on a phone-sized Chromium (first: npm ci && npx playwright install chromium)
 ```
@@ -140,7 +140,7 @@ Bookkeepers often get the meeting's numbers as a WhatsApp voice note. With Wispr
 
 | Layer | What | Run |
 |---|---|---|
-| Unit tests | 121 tests: parser, ledger, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
+| Unit tests | 123 tests: parser, ledger, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
 | Accuracy sets | 118 sentences in six languages, scored entry by entry (above) | `npm run eval` |
 | Browser tests | 16 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
 | CI | GitHub Actions runs all three on every push, and checks that `docker compose up` starts and answers on a fresh clone | [`.github/workflows/test.yml`](.github/workflows/test.yml) |
@@ -264,3 +264,7 @@ For Docker or `npm start` (all settings go in `.env`; see `.env.example`):
   - `POST /api/sms` (`{memberId, lang}`) sends that member's balance slip by SMS if `SMS_API_KEY` and `SMS_API_URL` are set; otherwise the app shows "SMS key not set" and offers WhatsApp.
 
 `test/fixtures.js` holds a sample group used only by the automated tests.
+
+## Credits
+
+The walking crowd on the Meeting and Welcome screens (`public/crowd.js`) is adapted from [Skiper UI](https://skiper-ui.com) "Skiper 39", inspired by [Zadvorsky's CodePen](https://codepen.io/zadvorsky/pen/xxwbBQV) and [Open Peeps](https://www.openpeeps.com/). The figures are drawn in code.
