@@ -59,6 +59,12 @@
     register: '<rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M9 9v11.5"/><path d="m12.5 15 1.8 1.8 3.4-3.6"/>',
   };
   const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  // Nav icons that can draw themselves in when their page opens (idea from Skiper UI "Animated icons", skiper99).
+  const drawIcon = (name) => icon(name).replace(/<(path|circle|rect)\b/g, '<$1 pathLength="1"');
+  // Speaker with three level bars: dots when replies are off, bars when on, bouncing while a reply plays
+  // (idea from Skiper UI "Music toggle btn", skiper25).
+  const speakerIcon = () => '<svg class="i spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/>'
+    + '<path class="spk-b" d="M15 9.5v5"/><path class="spk-b" d="M18 7v10"/><path class="spk-b" d="M21 10v4"/></svg>';
   const AVATAR = ['#0b7a6c', '#6c4cf1', '#c2255c', '#c2410c', '#2563eb', '#15803d', '#c0359b', '#b45309', '#0e7490', '#7c3aed']; // white initials at 4.5:1 or more
   const NOTE_ICON = { warn: 'alert', ask: 'help', info: 'info', ok: 'checkc' };
 
@@ -723,15 +729,28 @@
       countPrev[key] = to;
       const { fmt, total } = el.dataset;
       if (from === to || reduceMotion) { el.textContent = fmtCount(to, fmt, total); return; }
-      el.textContent = fmtCount(from, fmt, total);
-      const start = performance.now();
-      const step = (now) => {
-        const p = Math.min(1, (now - start) / 900);
-        el.textContent = fmtCount(from + (to - from) * (1 - Math.pow(1 - p, 3)), fmt, total);
-        if (p < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
+      rollDigits(el, fmtCount(from, fmt, total), fmtCount(to, fmt, total));
     });
+  }
+  // Odometer: every digit rolls on its own 0–9 strip, the ones place first (Skiper UI "Animated number", skiper37).
+  // Only transform moves, so it stays smooth on cheap phones. A hidden copy of the digit keeps width and baseline,
+  // screen readers get the final number once, and the plain text comes back when the roll ends.
+  function rollDigits(el, fromStr, toStr) {
+    const shift = toStr.length - fromStr.length;
+    const strip = '<span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>';
+    let longest = 0;
+    const cols = [...toStr].map((ch, i) => {
+      if (!/\d/.test(ch)) return `<span class="roll-ch">${esc(ch)}</span>`;
+      const was = fromStr[i - shift];
+      const delay = (toStr.length - 1 - i) * 55;
+      longest = Math.max(longest, delay);
+      return `<span class="roll-col"><span class="roll-ghost">${ch}</span><span class="roll-strip" data-to="${ch}" style="--d:${/\d/.test(was || '') ? was : 0};transition-delay:${delay}ms">${strip}</span></span>`;
+    }).join('');
+    el.innerHTML = `<span class="sr-only">${esc(toStr)}</span><span class="roll" aria-hidden="true">${cols}</span>`;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      el.querySelectorAll('.roll-strip').forEach((s) => s.style.setProperty('--d', s.dataset.to));
+    }));
+    setTimeout(() => { if (el.isConnected && el.querySelector('.roll')) el.textContent = toStr; }, 1000 + longest + 60);
   }
 
   // ---------- speaking ----------
@@ -775,6 +794,7 @@
   function setOrb(mode) {
     if (mode === 'idle' && wisprBusy) mode = 'busy';
     orbMode = mode;
+    document.documentElement.classList.toggle('is-speaking', mode === 'speaking');
     const orb = $('orb');
     if (orb) {
       orb.classList.toggle('listening', mode === 'listening');
@@ -1030,7 +1050,10 @@
   // Clear, actionable messages when the microphone cannot be used.
   function micError(code, inMeeting) {
     if (code === 'aborted') return;
-    const key = { 'not-allowed': 'mic_blocked', 'service-not-allowed': 'mic_blocked', 'audio-capture': 'mic_nomic', network: 'mic_network',
+    // 'network' means the browser could not reach its speech service. When the device is online that
+    // is the browser (Brave, Arc and other Chromium builds without Google's voice service), not the internet.
+    const network = navigator.onLine === false ? 'mic_network' : 'mic_service';
+    const key = { 'not-allowed': 'mic_blocked', 'service-not-allowed': 'mic_blocked', 'audio-capture': 'mic_nomic', network,
       'language-not-supported': 'lang_unsupported' }[code] || 'mic_nospeech';
     if (key === 'mic_blocked') {
       openModal(`<div><h3>${esc(tt('mic_help_title'))}</h3><p class="hint" style="margin-top:8px;font-size:14px;line-height:1.6">${esc(tt('mic_help'))}</p></div>
@@ -1290,10 +1313,37 @@
     speak(text);
   }
 
+  // A meeting started by mistake (or with nothing said yet) can be left: it goes back to "not started".
+  function cancelMeeting() {
+    for (const b of state.meeting.batches) remember('batches', b.id); // so another phone's copy does not bring them back
+    state.meeting = { ...L.nextMeeting(), id: state.meeting.id };
+    state.feed = [];
+    feedSeen = 0;
+    lastTouched = new Set();
+    save();
+    render();
+    toast(tt('meeting_cancelled'));
+  }
+  // Only an empty meeting can be cancelled: once money is recorded, it is never deleted in one tap.
+  // Mistakes are fixed one sentence at a time (Undo, or the x on a sentence), which stays visible.
+  function confirmCancel() {
+    if (state.meeting.batches.length) return undefined;
+    if (!state.meeting.notes.trim()) return cancelMeeting(); // nothing to lose: no question
+    openModal(`
+      <div><h3>${esc(tt('cancel_meeting_q'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('cancel_meeting_desc'))}</p></div>
+      <div class="modal-actions">
+        <button class="btn ghost" data-a="no">${esc(tt('keep_meeting'))}</button>
+        <button class="btn primary" data-a="yes">${icon('x')}${esc(tt('cancel_meeting'))}</button>
+      </div>`, (b) => {
+      b.querySelector('[data-a=no]').onclick = closeModal;
+      b.querySelector('[data-a=yes]').onclick = () => { closeModal(); cancelMeeting(); };
+    });
+    return undefined;
+  }
   // Closing starts with counting the cash box: the count is checked against the books, and a
   // difference comes with the entries most likely to explain it. The count goes into the notes.
   function confirmClose() {
-    if (!state.meeting.batches.length) return toast(tt('no_entries_yet'));
+    if (!state.meeting.batches.length) return confirmCancel(); // nothing to close: offer to cancel instead
     pendingConfirm = null;
     const s = L.computeState(state.group, state.meeting);
     const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
@@ -1406,7 +1456,7 @@
     return `<div class="tags">${shown.join('')}</div>`;
   }
   function feedHtml(items) {
-    if (!items.length) return `<div class="empty"><div class="big">🎙️</div>${esc(tt('feed_empty'))}</div>`;
+    if (!items.length) return `<div class="empty"><div class="big">${icon('mic')}</div>${esc(tt('feed_empty'))}</div>`;
     const start = state.feed.length - items.length;
     const alive = new Set(state.meeting.batches.map((b) => b.id));
     return items.map((f, i) => {
@@ -1449,7 +1499,7 @@
   // Every step-th label from the newest one back, so labels never run into each other.
   const labelStep = (count, room) => Math.max(1, Math.ceil(64 / Math.max(1, room / Math.max(1, count))));
   function lineChart(points, width) {
-    if (points.length < 2) return `<div class="empty"><div class="big">📈</div>${esc(tt('chart_empty'))}</div>`;
+    if (points.length < 2) return `<div class="empty"><div class="big">${icon('chart')}</div>${esc(tt('chart_empty'))}</div>`;
     const W = Math.max(260, Math.min(760, Math.round(width || 600)));
     const H = W < 420 ? 200 : 230, PL = 64, PR = 16, PT = 28, PB = 30;
     const id = 'g' + chartId++;
@@ -1515,7 +1565,7 @@
     const loans = g.members.filter((m) => s.rows[m.id].loanAfter > 0).sort((a, b) => s.rows[b.id].loanAfter - s.rows[a.id].loanAfter);
     const maxLoan = Math.max(1, ...loans.map((m) => s.rows[m.id].loanAfter));
     return {
-      title: `${tt('greeting')} 👋`,
+      title: tt('greeting'),
       sub: tt('home_sub'),
       html: `${(() => {
         const { changed } = witnessCheck(true);
@@ -1785,7 +1835,9 @@
           <div class="says">${I.samples(state.lang, state.group, s).filter(Boolean).map((p) => `<button class="say" data-say="${esc(p)}">${esc(p)}</button>`).join('')}</div>
           <div class="studio-actions">
             <button class="btn glass" data-cmd="summary">${icon('sound')}<span>${esc(tt('read_summary'))}</span></button>
-            <button class="btn glass" data-cmd="undo" ${state.meeting.batches.length ? '' : 'disabled'}>${icon('undo')}<span>${esc(tt('undo'))}</span></button>
+            ${state.meeting.batches.length
+    ? `<button class="btn glass" data-cmd="undo">${icon('undo')}<span>${esc(tt('undo'))}</span></button>`
+    : `<button class="btn glass" id="cancelMeeting">${icon('x')}<span>${esc(tt('cancel_meeting'))}</span></button>`}
             ${config.wispr && hasServer !== false ? `<label class="btn glass note-btn" title="${esc(tt('note_hint'))}">${icon('wave')}<span>${esc(tt('note_btn'))}</span><input type="file" id="noteFile" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.amr,.webm" hidden></label>` : ''}
           </div>
         </div>
@@ -1815,6 +1867,7 @@
         v.querySelectorAll('[data-confirm]').forEach((b) => { b.onclick = () => answerConfirm(b.dataset.confirm === 'yes'); });
         $('dateBtn').onclick = openDatePicker;
         if ($('noteFile')) $('noteFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importVoiceNote(f); };
+        if ($('cancelMeeting')) $('cancelMeeting').onclick = confirmCancel;
         bindNotes(state.meeting);
         const feed = $('feed');
         feed.scrollTop = feed.scrollHeight;
@@ -1876,7 +1929,7 @@
         <div class="seg" id="memberTabs">${tabs.map(([key, label]) => `<button data-f="${key}" class="${memberFilter === key ? 'on' : ''}">${esc(tt(label))}<span class="count">${counts[key]}</span></button>`).join('')}</div>
         <button class="btn primary" id="addMemberBtn">${icon('users')}${esc(tt('add_member'))}</button>
       </div>
-      <div class="mgrid" id="mgrid">${state.group.members.length ? memberGridHtml() : `<div class="empty"><div class="big">👥</div>${esc(tt('no_members_yet'))}</div>`}</div>`,
+      <div class="mgrid" id="mgrid">${state.group.members.length ? memberGridHtml() : `<div class="empty"><div class="big">${icon('users')}</div>${esc(tt('no_members_yet'))}</div>`}</div>`,
       bind() {
         $('addMemberBtn').onclick = openAddMember;
         $('memberSearch').oninput = (e) => { memberQuery = e.target.value; $('mgrid').innerHTML = memberGridHtml(); };
@@ -2085,7 +2138,7 @@
         <div class="card"><div class="card-head"><h3>${esc(tt('savings_growth'))}</h3></div>${chartSlot('line', savingsSeries(s))}</div>
         <div class="card"><div class="card-head"><h3>${esc(tt('money_in_out'))}</h3>
           <div class="legend"><span><i style="background:var(--money)"></i>${esc(tt('money_in'))}</span><span><i style="background:var(--loan)"></i>${esc(tt('money_out'))}</span></div></div>
-          ${bars.length ? chartSlot('bar', bars) : `<div class="empty"><div class="big">📊</div>${esc(tt('chart_empty'))}</div>`}</div>
+          ${bars.length ? chartSlot('bar', bars) : `<div class="empty"><div class="big">${icon('chart')}</div>${esc(tt('chart_empty'))}</div>`}</div>
       </section>
       <section class="card mt">
         <div class="card-head"><h3>${esc(tt('past_meetings'))}</h3><div class="head-acts"><a class="btn ghost sm" href="#/bankfile">${icon('shield')}${esc(tt('bf_btn'))}</a><a class="btn ghost sm" href="#/register">${icon('register')}${esc(tt('nav_register'))}</a><button class="btn ghost sm" id="csvBtn">${icon('list')}${esc(tt('download_csv'))}</button></div></div>
@@ -2688,25 +2741,37 @@
     return { page: page || 'home', id };
   }
   let lastRouteKey = '';
+  let lastNav = '';
   function renderShell(page) {
     const nav = page === 'meetings' || page === 'bankfile' ? 'reports' : page;
     document.documentElement.lang = state.lang;
     $('brandTag').textContent = tt('tagline');
     const liveCount = state.meeting.batches.length;
-    $('sideNav').innerHTML = NAV.map(([key, ic, label]) => `<a class="nav-item${nav === key ? ' active' : ''}" href="#/${key}">${icon(ic)}<span>${esc(tt(label))}</span>${key === 'meeting' && liveCount ? `<span class="badge">${liveCount}</span>` : ''}</a>`).join('');
+    // The icon of the page just opened draws itself in once; later re-renders of the same page leave it still.
+    const on = (key) => (nav === key ? (nav !== lastNav ? ' active pop' : ' active') : '');
+    // Desktop labels roll up to a second copy on hover (Skiper UI "Text roll navigation", skiper58). The whole word
+    // rolls, not letter by letter, so Indic letters that join stay joined.
+    const roll = (text) => `<span class="roll-txt"><span>${text}</span><span aria-hidden="true">${text}</span></span>`;
+    $('sideNav').innerHTML = NAV.map(([key, ic, label]) => `<a class="nav-item${on(key)}" href="#/${key}">${drawIcon(ic)}${roll(esc(tt(label)))}${key === 'meeting' && liveCount ? `<span class="badge">${liveCount}</span>` : ''}</a>`).join('');
     $('tabBar').innerHTML = TABS.map((t) => NAV.find((n) => n[0] === t)).map(([key, ic, label]) => key === 'meeting'
-      ? `<a class="tab center${nav === key ? ' active' : ''}" href="#/meeting" data-center="1"><span class="bubble-mic">${icon('mic')}</span><span>${esc(tt(label))}</span></a>`
-      : `<a class="tab${nav === key ? ' active' : ''}" href="#/${key}">${icon(ic)}<span>${esc(tt(label))}</span></a>`).join('');
+      ? `<a class="tab center${on(key)}" href="#/meeting" data-center="1"><span class="bubble-mic">${drawIcon('mic')}</span><span>${esc(tt(label))}</span></a>`
+      : `<a class="tab${on(key)}" href="#/${key}">${drawIcon(ic)}<span>${esc(tt(label))}</span></a>`).join('');
+    lastNav = nav;
     $('tabBar').querySelector('[data-center]').onclick = (e) => { if (route().page === 'meeting') { e.preventDefault(); toggleMic(); } };
     const g = state.group;
     $('sideGroup').hidden = !g.name;
     $('sideGroup').innerHTML = `<b>${esc(g.name)}</b><span>${esc(g.village)}</span><div class="avatars">${g.members.slice(0, 6).map((m) => `<i style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</i>`).join('')}${g.members.length > 6 ? `<i style="background:var(--ink);color:var(--bg)">+${g.members.length - 6}</i>` : ''}</div>`;
     $('langBtn').innerHTML = `${icon('globe')}<span class="lbl">${esc(I.langInfo(state.lang).native)}</span>`;
-    $('speakBtn').innerHTML = icon(state.speak ? 'sound' : 'mute');
+    $('speakBtn').innerHTML = speakerIcon();
     $('speakBtn').setAttribute('aria-pressed', String(state.speak));
-    $('themeBtn').innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon');
+    $('speakBtn').dataset.tip = tt(state.speak ? 'replies_on' : 'replies_off');
+    const dark = document.documentElement.dataset.theme === 'dark';
+    $('themeBtn').innerHTML = icon(dark ? 'sun' : 'moon');
+    $('themeBtn').setAttribute('aria-label', tt(dark ? 'theme_light' : 'theme_dark'));
+    $('themeBtn').dataset.tip = tt(dark ? 'theme_light' : 'theme_dark');
     $('settingsBtn').innerHTML = icon('settings');
     $('settingsBtn').setAttribute('aria-label', tt('nav_settings'));
+    $('settingsBtn').dataset.tip = tt('nav_settings');
     $('settingsBtn').classList.toggle('on', nav === 'settings');
     paintSync();
     $('fab').innerHTML = icon('mic');
@@ -2748,12 +2813,12 @@
   // without holding up the first paint (until they arrive the phone's own fonts are used). The
   // service worker keeps them, so later visits have them at once.
   const FONT_FAMILIES = {
-    base: ['Plus+Jakarta+Sans:wght@400;500;600;700;800', 'Baloo+2:wght@500;600;700;800'],
-    hi: ['Noto+Sans+Devanagari:wght@400;500;600;700'],
-    mr: ['Noto+Sans+Devanagari:wght@400;500;600;700'],
-    bn: ['Baloo+Da+2:wght@500;700;800', 'Noto+Sans+Bengali:wght@400;500;600;700'],
-    ta: ['Baloo+Thambi+2:wght@500;700;800', 'Noto+Sans+Tamil:wght@400;500;600;700'],
-    te: ['Baloo+Tammudu+2:wght@500;700;800', 'Noto+Sans+Telugu:wght@400;500;600;700'],
+    base: ['Anek+Latin:wght@500..800', 'Hind:wght@400;500;600;700'],
+    hi: ['Anek+Devanagari:wght@500..800'],
+    mr: ['Anek+Devanagari:wght@500..800'],
+    bn: ['Anek+Bangla:wght@500..800', 'Hind+Siliguri:wght@400;500;600;700'],
+    ta: ['Anek+Tamil:wght@500..800', 'Hind+Madurai:wght@400;500;600;700'],
+    te: ['Anek+Telugu:wght@500..800', 'Hind+Guntur:wght@400;500;600;700'],
   };
   const fontsAsked = new Set();
   function loadFonts(lang) {
@@ -2784,7 +2849,20 @@
   // ---------- global controls ----------
   $('langBtn').onclick = openLangPicker;
   $('speakBtn').onclick = () => { state.speak = !state.speak; if (!state.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
-  $('themeBtn').onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); render(); };
+  // Theme switch spreads out as a circle from the button (Skiper UI "Theme toggle btn", skiper26), using the
+  // browser's View Transitions. Browsers without them, and reduced motion, just switch.
+  $('themeBtn').onclick = () => {
+    const apply = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); render(); };
+    if (!document.startViewTransition || reduceMotion) return apply();
+    const r = $('themeBtn').getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    document.startViewTransition(apply).ready.then(() => {
+      document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+        { duration: 560, easing: 'cubic-bezier(.2, .8, .2, 1)', pseudoElement: '::view-transition-new(root)' });
+    }).catch(() => {});
+  };
   $('fab').onclick = toggleMic;
   window.addEventListener('hashchange', () => { if (route().page !== 'members') lastTouched = new Set(); render(); });
   document.addEventListener('keydown', (e) => {

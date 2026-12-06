@@ -47,8 +47,8 @@
   --shadow-sm: 3px 3px 0 var(--hard);
   --shadow-lg: 7px 7px 0 var(--hard);
   --side: 264px;
-  --display: "Baloo 2", "Baloo Da 2", "Baloo Thambi 2", "Baloo Tammudu 2", "Plus Jakarta Sans", "Nirmala UI", system-ui, sans-serif;
-  --font: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Nirmala UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Anek Latin", "Anek Devanagari", "Anek Bangla", "Anek Tamil", "Anek Telugu", "Nirmala UI", system-ui, sans-serif;
+  --font: "Hind", "Hind Siliguri", "Hind Madurai", "Hind Guntur", "Nirmala UI", system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -261,8 +261,11 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 @keyframes blink { 50% { opacity: .2; } }
 :root[data-theme="dark"] .pill.yes { color: #5ee6a1; }
 :root[data-theme="dark"] .pill.no { color: #ff8a8c; }
+/* money and counts keep a steady width while they count up (Anek and Hind both have tabular figures) */
+[data-count], .reg-table td, .num { font-variant-numeric: tabular-nums; }
 .empty { text-align: center; color: var(--muted); padding: 30px 16px; font-size: 14.5px; font-weight: 600; }
-.empty .big { font-size: 36px; margin-bottom: 6px; }
+.empty .big { width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 16px; display: grid; place-items: center; background: var(--marigold-soft); color: var(--ink); border: var(--b); box-shadow: var(--shadow-sm); transform: rotate(-4deg); }
+.empty .big svg.i { width: 26px; height: 26px; }
 
 /* tags and notes */
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -316,15 +319,18 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .mic:hover .mic-core { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--hard); }
 .mic:active .mic-core { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--hard); }
 .mic-core svg.i { width: 54px; height: 54px; stroke-width: 2.4; }
-.mic-bars { display: none; align-items: center; justify-content: center; gap: 6px; }
+.mic-core > .ic-mic, .mic-core > .mic-bars { grid-area: 1 / 1; transition: opacity .28s cubic-bezier(.2, .8, .2, 1), transform .38s cubic-bezier(.34, 1.4, .64, 1), filter .28s; }
+.mic-core > .ic-mic { display: grid; }
+.mic-bars { display: flex; align-items: center; justify-content: center; gap: 6px; opacity: 0; transform: scale(.4); filter: blur(4px); }
 .mic-bars i { width: 8px; height: 16px; border-radius: 6px; background: currentColor; border: 1.5px solid var(--line); animation: wave 1s ease-in-out infinite; }
 .mic-bars i:nth-child(2) { animation-delay: .12s; } .mic-bars i:nth-child(3) { animation-delay: .24s; }
 .mic-bars i:nth-child(4) { animation-delay: .36s; } .mic-bars i:nth-child(5) { animation-delay: .48s; }
 @keyframes wave { 0%, 100% { height: 14px; } 50% { height: 50px; } }
 .mic.listening .mic-core { background: #fff; color: var(--leaf); }
 .mic.speaking .mic-core { background: var(--pink); color: #fff; }
-.mic.listening .ic-mic, .mic.speaking .ic-mic { display: none; }
-.mic.listening .mic-bars, .mic.speaking .mic-bars { display: flex; }
+.mic.listening .ic-mic, .mic.speaking .ic-mic { opacity: 0; transform: scale(.4) rotate(-20deg); filter: blur(4px); }
+.mic.listening .mic-bars, .mic.speaking .mic-bars { opacity: 1; transform: none; filter: none; }
+.mic:not(.listening):not(.speaking) .mic-bars i { animation-play-state: paused; }
 .mic.listening .mic-ring { border-style: solid; border-color: rgba(255, 255, 255, .7); animation: ripple 1.4s ease-out infinite; }
 .mic.listening .mic-ring.r2 { animation-delay: .45s; }
 .mic.listening .mic-ring.r3 { animation-delay: .9s; }
@@ -833,8 +839,86 @@ table.reg { border-collapse: separate; border-spacing: 0; min-width: 100%; }
 @media (max-height: 820px) {
   .onboard::before, .onboard::after { display: none; }
 }
+/* =====================================================================
+   Motion details, ideas adapted from free Skiper UI components (skiper-ui.com), rebuilt without React
+   ===================================================================== */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Animated number (skiper37): each digit rolls on a 0–9 strip */
+.roll { display: inline-flex; white-space: nowrap; }
+.roll-col { position: relative; display: inline-block; clip-path: inset(0); }
+.roll-ghost { visibility: hidden; }
+.roll-strip {
+  position: absolute; left: 0; top: 0; width: 100%; display: flex; flex-direction: column; text-align: center;
+  transform: translateY(calc(var(--d) * -10%)); transition: transform 1s cubic-bezier(.16, 1, .3, 1);
+}
+
+/* Music toggle (skiper25): speaker bars are dots when off, levels when on, and bounce while a reply plays */
+.spk .spk-b { transform-box: fill-box; transform-origin: center; transition: transform .35s cubic-bezier(.34, 1.4, .64, 1); }
+#speakBtn[aria-pressed="false"] .spk-b { transform: scaleY(0); }
+.is-speaking #speakBtn[aria-pressed="true"] .spk-b { animation: spk-level .7s ease-in-out infinite alternate; }
+.is-speaking #speakBtn .spk-b:nth-of-type(2) { animation-delay: -.25s; }
+.is-speaking #speakBtn .spk-b:nth-of-type(3) { animation-delay: -.5s; }
+@keyframes spk-level { from { transform: scaleY(.3); } to { transform: scaleY(1.15); } }
+
+/* Theme toggle (skiper26): the new theme spreads from the button; the default cross-fade is switched off */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 2; }
+#themeBtn svg.i { transition: transform .5s cubic-bezier(.34, 1.4, .64, 1); }
+#themeBtn:hover svg.i { transform: rotate(-18deg); }
+
+/* Custom tooltip (skiper101): labels for the icon-only buttons; hover after a short pause, or keyboard focus */
+/* the buttons sit above the top bar's blur strip, so a tooltip hanging into it stays sharp */
+.top-actions { position: relative; z-index: 2; }
+.top-actions [data-tip] { position: relative; }
+.top-actions [data-tip]::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 10px); right: 0; z-index: 60; pointer-events: none; white-space: nowrap;
+  padding: 6px 10px; border-radius: 10px; background: var(--ink); color: var(--bg); border: 1.5px solid var(--line);
+  font: 700 13px var(--display); box-shadow: 3px 3px 0 var(--hard);
+  opacity: 0; transform: translateY(-4px) scale(.94); transform-origin: top right; transition: opacity .12s, transform .12s;
+}
+@media (hover: hover) and (pointer: fine) {
+  .top-actions [data-tip]:hover::after { opacity: 1; transform: none; transition: opacity .18s .45s, transform .26s .45s cubic-bezier(.34, 1.4, .64, 1); }
+}
+.top-actions [data-tip]:focus-visible::after { opacity: 1; transform: none; }
+
+/* Smooth caret input (skiper106): our caret replaces the browser's while it is shown */
+.s-caret-field { caret-color: transparent; }
+.s-caret {
+  position: fixed; left: 0; top: 0; z-index: 1000; width: 2px; border-radius: 2px; pointer-events: none; opacity: 0;
+  transition: transform .14s cubic-bezier(.2, .8, .2, 1);
+}
+.s-caret.jump { transition: none; }
+.s-caret.on { opacity: 1; animation: s-blink 1.06s steps(1) .5s infinite; }
+@keyframes s-blink { 50% { opacity: 0; } }
+
+/* Progressive blur (skiper41): pages soften as they slide under the top bar instead of being cut at a line */
+.topbar::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 22px; pointer-events: none;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent); mask-image: linear-gradient(to bottom, #000, transparent);
+}
+
+/* Text roll navigation (skiper58): the label rolls up to a copy of itself */
+.roll-txt { display: inline-grid; overflow: hidden; padding-block: .12em; margin-block: -.12em; }
+.roll-txt > span { grid-area: 1 / 1; transition: transform .38s cubic-bezier(.2, .8, .2, 1); }
+.roll-txt > span + span { transform: translateY(110%); }
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:hover .roll-txt > span:first-child { transform: translateY(-110%); }
+  .nav-item:hover .roll-txt > span + span { transform: none; }
+}
+
+/* Animated icons (skiper99): the icon of the page you open draws itself in */
+.pop svg.i > * { stroke-dasharray: 1; animation: icon-draw .6s cubic-bezier(.65, 0, .35, 1) both; }
+.pop svg.i > :nth-child(2) { animation-delay: .08s; }
+.pop svg.i > :nth-child(3) { animation-delay: .16s; }
+.pop svg.i { animation: icon-pop .45s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes icon-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes icon-pop { from { transform: scale(.8); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
 /* Which speech engine is listening: shown when the server has a Wispr Flow key */
