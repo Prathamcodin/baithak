@@ -920,3 +920,13 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
   .bankfile .hint, .bf-kv span, .bf-table th, .bf-lines small { color: #333 !important; }
   .bankfile .seal-code { background: none !important; color: #000 !important; }
 }
+
+/* whose entry was it: member buttons under the question; spellings learned for a member */
+.pick-row { margin-top: 10px; }
+.pick-row small { display: block; color: var(--muted); margin-bottom: 6px; }
+.pick-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.aka { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.aka small { color: var(--muted); }
+.aka .tag { display: inline-flex; align-items: center; gap: 4px; }
+.aka-x { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; display: inline-grid; }
+.aka-x .i { width: 14px; height: 14px; }

@@ -350,3 +350,28 @@ test('found by the accuracy sets (eval/): name said last, Tamil thousands, lauta
   assert.deepEqual(p("Sunita didn't come today").attendance, [{ memberId: 'm1', present: false }]);
   assert.deepEqual(p('Sunita did not come').attendance, [{ memberId: 'm1', present: false }]);
 });
+
+test('names that sound alike are asked about, never guessed (found testing "Soumy" with Chrome speech)', () => {
+  const mk = (id, name, extra) => ({ id, name, names: {}, aliases: [], ...extra });
+  const G = [mk('a', 'Prat'), mk('b', 'Soumy'), mk('c', 'Ramesh'), mk('e', 'Dhanyavad Pratham'), mk('f', 'Somi Ka Lover Saumya')];
+  // speech wrote "Saumya": a later word of one member's name that sounds like what another member is called
+  for (const said of ['Saumya ne do hazar rupay JAMA kiye.', 'सौम्या ने 2000 जमा किए']) {
+    const r = parse(said, G);
+    assert.deepEqual(r.entries, [], said);
+    const amb = r.issues.find((x) => x.kind === 'ambiguous');
+    assert.deepEqual([...amb.ids].sort(), ['b', 'f'], said);
+    assert.deepEqual(amb.pending, [{ type: 'saving', amount: 2000 }], `${said}: the amount waits for the answer`);
+  }
+  // the name each member is called by still goes straight to them
+  assert.deepEqual(parse('Soumy ne 2000 rupee jama kiye', G).entries.map((e) => e.memberId), ['b']);
+  assert.deepEqual(parse('Somi ne 500 bachat', G).entries.map((e) => e.memberId), ['f']);
+  assert.deepEqual(parse('Pratham 100 bachat', G).entries.map((e) => e.memberId), ['e']); // Pratham does not sound like Prat
+  // a word that matched no one is asked about; once kept as her spelling, it is hers
+  const lost = parse('Swami ne do hazar rupay JAMA kiye.', G);
+  assert.deepEqual([lost.entries, lost.issues.map((x) => x.kind), lost.unknown], [[], ['no_name'], ['swami']]);
+  const learned = G.map((m) => (m.id === 'b' ? { ...m, aliases: ['swami'] } : m));
+  assert.deepEqual(parse('Swami ne 100 jama kiye', learned).entries.map((e) => [e.memberId, e.type, e.amount]), [['b', 'saving', 100]]);
+  // two members with the same first name: the amount waits too
+  const twins = [mk('x', 'Sunita Devi'), mk('y', 'Sunita Bai')];
+  assert.deepEqual(parse('Sunita 100 bachat', twins).issues.find((i) => i.kind === 'ambiguous').pending, [{ type: 'saving', amount: 100 }]);
+});

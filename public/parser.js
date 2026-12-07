@@ -317,56 +317,76 @@
     return dp[b.length];
   }
 
+  // The consonants of a name in Latin letters ("Saumya", "Soumy", "Somi", "सौम्या" are all "sm"): used only
+  // to decide when two members' names sound too alike to choose between without asking.
+  const outline = (w) => romanize(String(w)).toLowerCase().replace(/[^a-z]/g, '').replace(/[aeiouyhw]/g, '').replace(/(.)\1+/g, '$1');
+
   function buildNameIndex(members) {
     const exact = new Map();
     const all = [];
     const full = new Map(); // "sunita devi" -> id, so "Sunita Devi" and "Sab Devi" are read whole
     const ambiguous = new Map(); // "sunita" -> [ids] when two members share it
+    const first = new Set(); // "key|id": the word a member is called by (the first word of a name or spelling)
     for (const m of members) {
       // "Kamla Devi" is also reachable as "Kamla": speech arrives one word at a time.
       const names = [m.name, ...Object.values(m.names || {}), ...(m.aliases || [])].filter(Boolean).map((n) => cleanName(n) || n);
       for (const n of names) { const k = normalizeText(n); if (k.includes(' ')) full.set(k, m.id); }
+      for (const n of names) { const w = normalizeWord(n).split(/\s+/).filter(Boolean)[0]; if (w) first.add(w + '|' + m.id); }
       const words = names.flatMap((n) => normalizeWord(n).split(/\s+/)).filter((w) => w.length >= 2 && !FILLER_SET.has(w));
       const spellings = [...names, ...words];
       for (const alias of spellings) {
         const key = normalizeWord(alias || '');
         if (key && exact.has(key) && exact.get(key) !== m.id) {
           ambiguous.set(key, [...new Set([...(ambiguous.get(key) || [exact.get(key)]), m.id])]);
-          all.push({ key, stem: stem(key), pkey: phoneticKey(key), id: m.id });
+          all.push({ key, stem: stem(key), pkey: phoneticKey(key), skel: outline(key), rlen: romanize(key).length, id: m.id });
           continue;
         }
         if (!key || exact.has(key)) continue;
         exact.set(key, m.id);
-        all.push({ key, stem: stem(key), pkey: phoneticKey(key), id: m.id });
+        all.push({ key, stem: stem(key), pkey: phoneticKey(key), skel: outline(key), rlen: romanize(key).length, id: m.id });
       }
     }
-    return { exact, all, full, ambiguous };
+    return { exact, all, full, ambiguous, first };
   }
 
   function matchName(token, index) {
+    const hit = matchNameRaw(token, index);
+    if (!hit || !hit.id || !hit.key || index.first.has(hit.key + '|' + hit.id)) return hit && { ...hit, key: undefined };
+    // Matched through a later word of one member's name ("Saumya" in "Somi Ka Lover Saumya"), and another
+    // member is called by a name that sounds the same ("Soumy"): spoken, the two are one, and the spelling
+    // speech happens to return must not decide who gets the money. Asked about instead.
+    const sk = outline(token);
+    const len = romanize(token).length;
+    const others = sk.length >= 2 ? [...new Set(index.all.filter((x) => x.id !== hit.id && x.skel === sk && Math.abs(x.rlen - len) <= 2
+      && index.first.has(x.key + '|' + x.id)).map((x) => x.id))] : [];
+    return others.length ? { ambiguous: [hit.id, ...others] } : { id: hit.id, fuzzy: hit.fuzzy };
+  }
+
+  function matchNameRaw(token, index) {
     if (index.ambiguous.has(token)) return { ambiguous: index.ambiguous.get(token) };
-    if (index.exact.has(token)) return { id: index.exact.get(token), fuzzy: false };
+    if (index.exact.has(token)) return { id: index.exact.get(token), fuzzy: false, key: token };
     // Name with an ending attached: मीनाला, মীনাকে, மீனாவுக்கு, మీనాకు, Meenaji.
     let best = null;
-    for (const { stem: s, id } of index.all) {
+    for (const { stem: s, id, key } of index.all) {
       if (!token.startsWith(s) || (best && s.length <= best.len)) continue;
       const rest = token.slice(s.length);
       const ok = isLatin(s) ? s.length >= 4 && LATIN_SUFFIXES.has(rest) : s.length >= 3 && rest.length <= 6;
-      if (ok) best = { id, len: s.length };
+      if (ok) best = { id, len: s.length, key };
     }
-    if (best) return { id: best.id, fuzzy: false };
+    if (best) return { id: best.id, fuzzy: false, key: best.key };
     // Same name in another script, or with an ending: compare sounds.
     const pk = phoneticKey(token);
     if (pk.length >= 2) {
       let pbest = null;
-      const same = [...new Set(index.all.filter((x) => x.pkey && x.pkey === pk).map((x) => x.id))];
-      if (same.length > 1) return { ambiguous: same };
-      if (same.length === 1) return { id: same[0], fuzzy: false };
-      for (const { pkey, id } of index.all) {
+      const same = index.all.filter((x) => x.pkey && x.pkey === pk);
+      const ids = [...new Set(same.map((x) => x.id))];
+      if (ids.length > 1) return { ambiguous: ids };
+      if (ids.length === 1) return { id: ids[0], fuzzy: false, key: (same.find((x) => index.first.has(x.key + '|' + x.id)) || same[0]).key };
+      for (const { pkey, id, key } of index.all) {
         if (!pkey) continue;
-        if (pkey.length >= 3 && pk.startsWith(pkey) && pk.length - pkey.length <= 5 && (!pbest || pkey.length > pbest.len)) pbest = { id, len: pkey.length };
+        if (pkey.length >= 3 && pk.startsWith(pkey) && pk.length - pkey.length <= 5 && (!pbest || pkey.length > pbest.len)) pbest = { id, len: pkey.length, key };
       }
-      if (pbest) return { id: pbest.id, fuzzy: false };
+      if (pbest) return { id: pbest.id, fuzzy: false, key: pbest.key };
     }
     let near = null;
     // A near miss must at least start with the same sound: "Rekla" is Rekha, but "Sita" is not Geeta.
@@ -374,14 +394,14 @@
       if (key[0] !== token[0] && (!pkey || pkey[0] !== pk[0])) continue;
       if (token.length >= 4 && Math.abs(key.length - token.length) <= 1) {
         const d = levenshtein(token, key);
-        if (d <= 1 && (!near || d < near.d)) near = { id, d };
+        if (d <= 1 && (!near || d < near.d)) near = { id, d, key };
       }
       if (pk.length >= 4 && pkey) {
         const d = levenshtein(pk, pkey);
-        if (d <= (pk.length >= 6 ? 2 : 1) && (!near || d < near.d)) near = { id, d };
+        if (d <= (pk.length >= 6 ? 2 : 1) && (!near || d < near.d)) near = { id, d, key };
       }
     }
-    return near ? { id: near.id, fuzzy: true } : null;
+    return near ? { id: near.id, fuzzy: true, key: near.key } : null;
   }
 
   // ---------- numbers ----------
@@ -626,7 +646,13 @@
     let corrected = null;
     const emit = (type, amount, raw) => {
       if (!(amount > 0)) { result.issues.push({ kind: 'no_amount', memberId: one(), type }); used = true; return; } // "Sunita 0 bachat"
-      if (!targets.length) { if (!sawAmbiguous) result.issues.push({ kind: 'no_name', type, amount, raw }); }
+      if (!targets.length) {
+        if (!sawAmbiguous) result.issues.push({ kind: 'no_name', type, amount, raw });
+        else { // "Saumya 2000 jama": kept with the question about which member, so a tap can record it
+          const amb = result.issues.filter((x) => x.kind === 'ambiguous').pop();
+          if (amb) (amb.pending = amb.pending || []).push({ type, amount });
+        }
+      }
       else if (adjacent && targets.length > 1 && (type === 'loan' || type === 'withdraw')) {
         // Money going out is never shared out on a guess: each name is said with its own amount.
         result.issues.push({ kind: 'multi_out', ids: targets.slice(), type, amount });

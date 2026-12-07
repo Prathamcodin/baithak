@@ -1103,11 +1103,44 @@
     pendingConfirm = asking ? batch.id : null;
     if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
     if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
-    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, notes });
+    pendingPick = pickFor(text, parsed);
+    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, notes, ...(pendingPick ? { pick: pendingPick.id } : {}) });
     speak(I.readBack(state.lang, state.group, batch) + (asking ? ' ' + tt('n_confirm_q') : ''));
     save();
     render();
   }
+  // Baithak asked whose entry it was ("Swami" matched no one; "Saumya" sounds like two members): the
+  // members it could be are shown as buttons under the question, and the entry waits for a tap.
+  let pendingPick = null;
+  function clearPick() {
+    pendingPick = null;
+    for (const f of state.feed) if (f.pick) delete f.pick;
+  }
+  function pickFor(text, parsed) {
+    const amb = parsed.issues.filter((x) => x.kind === 'ambiguous' && x.pending && x.pending.length);
+    const lost = parsed.issues.filter((x) => x.kind === 'no_name' && x.type && x.type !== 'attendance' && x.amount > 0);
+    if (amb.length === 1 && !lost.length) return { id: uid('pk'), text, options: amb[0].ids, entries: amb[0].pending, heard: '' };
+    if (amb.length || !lost.length) return null;
+    const words = (parsed.unknown || []).filter((w) => /^\D{3,}$/.test(w));
+    if (lost.length > 1 && words.length !== 1) return null; // amounts with no name at all: asked about, not guessed
+    return { id: uid('pk'), text, options: state.group.members.map((m) => m.id), entries: lost.map((x) => ({ type: x.type, amount: x.amount })), heard: words.length === 1 ? words[0] : '' };
+  }
+  function pickMember(id, said) {
+    const pk = pendingPick;
+    clearPick();
+    const m = memberOf(id);
+    if (!pk || !m || !pk.options.includes(id)) return;
+    pushFeed({ role: 'user', text: said || nm(m) });
+    // A name speech got wrong ("Swami" for Soumy) is kept as another way of saying hers, unless it already
+    // means someone. Her page lists these and can forget one.
+    if (pk.heard && !P.findMember(pk.heard, state.group.members) && !(m.aliases || []).includes(pk.heard) && (m.aliases || []).length < 20) {
+      m.aliases = [...(m.aliases || []), pk.heard];
+      pushFeed({ role: 'app', notes: [{ level: 'info', code: 'learned', p: { heard: pk.heard, m: id } }] });
+    }
+    record(`${pk.text} → ${nm(m)}`, { command: null, entries: pk.entries.map((e) => ({ memberId: id, type: e.type, amount: e.amount })),
+      attendance: [], issues: [], fuzzy: [], unknown: [], exclude: [], paise: false }, true);
+  }
+
   function answerConfirm(yes) {
     const id = pendingConfirm;
     pendingConfirm = null;
@@ -1130,6 +1163,15 @@
   }
 
   function handleText(input, alts) {
+    if (pendingPick) {
+      // "Soumy" said on its own answers "whose was it?"; anything else is a new entry
+      for (const t of [input, ...(alts || [])]) {
+        const words = String(t || '').trim().split(/\s+/).filter(Boolean);
+        const who = words.length && words.length <= 3 ? P.findMember(t, state.group.members) : null;
+        if (who && !who.fuzzy && pendingPick.options.includes(who.id) && !P.parse(t, state.group.members).entries.length) { pickMember(who.id, String(input).trim()); return; }
+      }
+      clearPick();
+    }
     if (pendingConfirm) {
       const answer = [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
       if (answer) { pushFeed({ role: 'user', text: String(input).trim() }); answerConfirm(answer === 'yes'); return; }
@@ -1294,6 +1336,7 @@
   function confirmClose() {
     if (!state.meeting.batches.length) return toast(tt('no_entries_yet'));
     pendingConfirm = null;
+    clearPick();
     const s = L.computeState(state.group, state.meeting);
     const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
     openModal(`
@@ -1415,7 +1458,9 @@
       const rm = f.batchId && alive.has(f.batchId) ? `<button class="rm" data-rm-batch="${esc(f.batchId)}" title="${esc(tt('remove_entry'))}" aria-label="${esc(tt('remove_entry'))}">${icon('x')}</button>` : '';
       const ask = f.batchId && f.batchId === pendingConfirm && alive.has(f.batchId)
         ? `<div class="confirm-row"><button class="btn primary sm" data-confirm="yes">${icon('check')}${esc(tt('confirm_yes'))}</button><button class="btn ghost sm" data-confirm="no">${icon('x')}${esc(tt('confirm_no'))}</button></div>` : '';
-      return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}${ask}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
+      const pick = pendingPick && f.pick === pendingPick.id
+        ? `<div class="pick-row"><small>${esc(tt('pick_who'))}</small><div class="pick-btns">${pendingPick.options.map(memberOf).filter(Boolean).map((m) => `<button class="btn ghost sm" data-pick="${esc(m.id)}">${esc(nm(m))}</button>`).join('')}</div></div>` : '';
+      return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}${ask}${pick}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
     }).join('');
   }
   function statHtml(tone, ico, label, valueHtml, sub, dark) {
@@ -1811,6 +1856,7 @@
         v.querySelectorAll('[data-tick]').forEach((b) => { b.onclick = () => tapTick(b.dataset.tick); });
         v.querySelectorAll('[data-rm-batch]').forEach((b) => { b.onclick = () => removeBatchById(b.dataset.rmBatch); });
         v.querySelectorAll('[data-confirm]').forEach((b) => { b.onclick = () => answerConfirm(b.dataset.confirm === 'yes'); });
+        v.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => pickMember(b.dataset.pick); });
         $('dateBtn').onclick = openDatePicker;
         if ($('noteFile')) $('noteFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importVoiceNote(f); };
         bindNotes(state.meeting);
@@ -1916,7 +1962,8 @@
       <section class="card profile-card">
         <div class="profile">
           <span class="avatar lg" style="background:${avatarColor(id)}">${esc(nm(m)[0])}</span>
-          <div><h2>${esc(nm(m))}</h2><div class="names">${esc(otherNames)}</div><div style="margin-top:8px">${statusPill(r.attendance)}</div></div>
+          <div><h2>${esc(nm(m))}</h2><div class="names">${esc(otherNames)}</div><div style="margin-top:8px">${statusPill(r.attendance)}</div>
+            ${(m.aliases || []).length ? `<div class="aka"><small>${esc(tt('also_heard'))}</small>${m.aliases.map((a) => `<span class="tag">${esc(a)}<button type="button" class="aka-x" data-rm-alias="${esc(a)}" title="${esc(tt('forget_alias'))}" aria-label="${esc(tt('forget_alias'))}: ${esc(a)}">${icon('x')}</button></span>`).join('')}</div>` : ''}</div>
           <div class="acts"><button class="btn dark" id="listenBtn">${icon('sound')}${esc(tt('listen_balance'))}</button></div>
         </div>
       </section>
@@ -2020,6 +2067,7 @@
           b.querySelector('[data-a=yes]').onclick = () => { closeModal(); removeMember(id); location.hash = '#/members'; };
         });
         $('listenBtn').onclick = () => speak(I.slipSpeech(state.lang, m, r));
+        v.querySelectorAll('[data-rm-alias]').forEach((b) => { b.onclick = () => { m.aliases = (m.aliases || []).filter((a) => a !== b.dataset.rmAlias); save(); render(); }; });
         v.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => quick(id, b.dataset.q, Number(b.dataset.v || 0)); });
         v.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => removeOne(id, b.dataset.rm); });
         const phoneNow = () => {
