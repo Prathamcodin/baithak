@@ -73,3 +73,29 @@ test('check messages and read-back render in every language', () => {
     assert.ok(spoken.includes(I.nameOf(g.members[5], code)), `${code}: ${spoken}`);
   }
 });
+
+test('review 4: "try saying" examples are ones the ledger accepts right now', () => {
+  const { parse } = require('../public/parser.js');
+  const L = require('../public/ledger.js');
+  const DEMO = require('./fixtures.js');
+  for (const lang of ['hi', 'en', 'mr', 'bn', 'ta', 'te']) {
+    const g = JSON.parse(JSON.stringify(DEMO.group));
+    g.openingCash = 900; // not enough for a 2000 loan
+    const mt = L.newMeeting();
+    const ex = I.samples(lang, g, L.computeState(g, mt));
+    assert.equal(ex.length, 7);
+    // tried in the order shown: absent, everyone saves, loan, repayment
+    for (const t of ex.slice(0, 2)) assert.deepEqual(L.applyParsed(g, mt, t, parse(t, g.members)).notes.filter((n) => n.level === 'warn' || n.level === 'ask'), [], `${lang}: ${t}`);
+    const loan =L.applyParsed(g, mt, ex[2], parse(ex[2], g.members));
+    assert.equal(loan.entries.length, 1, `${lang}: ${ex[2]}`);
+    assert.ok(loan.entries[0].amount <= 900);
+    const repay = L.applyParsed(g, mt, ex[3], parse(ex[3], g.members));
+    assert.deepEqual(repay.notes.filter((n) => n.level !== 'info'), [], `${lang}: ${ex[3]}`);
+  }
+  const none = JSON.parse(JSON.stringify(DEMO.group));
+  none.members.forEach((m) => { m.loan = 0; });
+  none.openingCash = 0;
+  const ex = I.samples('en', none, L.computeState(none, L.newMeeting()));
+  assert.equal(ex[2], null, 'no cash: no loan example');
+  assert.equal(ex[3], null, 'no loans: no repayment example');
+});

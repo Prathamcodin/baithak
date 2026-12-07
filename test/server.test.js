@@ -1,0 +1,213 @@
+// The server's protections: who it answers, PIN lockout, speech and SMS limits, and caching of the app files.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { clientKey, hostAllowed, wavSeconds } = require('../server.js');
+const { wav, sampleState, call, JSON_TYPE, start, fakeService } = require('./helpers.js');
+
+test('without a PIN the ledger answers only at local names, addresses and ALLOWED_HOSTS', async () => {
+  const s = await start({ allowedHosts: ['baithak.example.org', '.trycloudflare.com'] });
+  const at = (host, method = 'GET', urlPath = '/api/rev') => call(s.port, method, urlPath, { headers: { Host: host, ...JSON_TYPE }, body: method === 'GET' ? undefined : {} });
+  try {
+    for (const host of [`localhost:${s.port}`, `127.0.0.1:${s.port}`, `[::1]:${s.port}`, 'phone.localhost', '192.168.1.20:3000', 'baithak.example.org', 'demo-1.trycloudflare.com']) {
+      assert.equal((await at(host)).status, 200, host);
+    }
+    for (const host of ['evil.example', 'baithak.example.org.evil.example', 'notlocalhost', 'evil.example:3000']) {
+      const r = await at(host);
+      assert.equal(r.status, 403, host);
+      assert.match(r.json.error, /ACCESS_PIN|ALLOWED_HOSTS/);
+    }
+    assert.equal((await at('evil.example', 'POST', '/api/stt')).status, 403, 'speech too');
+    assert.equal((await at('evil.example', 'GET', '/')).status, 200, 'the app files themselves are public');
+  } finally { s.close(); }
+
+  // with a PIN, the PIN is the protection, at any name (a tunnel address, for example)
+  const p = await start({ pin: '246810' });
+  try {
+    assert.equal((await call(p.port, 'GET', '/api/rev', { headers: { Host: 'demo.ngrok.app' } })).status, 401);
+    assert.equal((await call(p.port, 'GET', '/api/rev', { headers: { Host: 'demo.ngrok.app', 'X-Baithak-Pin': '246810' } })).status, 200);
+  } finally { p.close(); }
+});
+
+test('host names: local names and addresses pass, other names only when listed', () => {
+  assert.equal(hostAllowed('localhost', []), true);
+  assert.equal(hostAllowed('10.0.0.5', []), true);
+  assert.equal(hostAllowed('[fe80::1]', []), true);
+  assert.equal(hostAllowed('', []), false);
+  assert.equal(hostAllowed('baithak.example.org', []), false);
+  assert.equal(hostAllowed('example.org', ['.example.org']), true, 'a leading dot allows the name and every name under it');
+  assert.equal(hostAllowed('a.b.example.org', ['.example.org']), true);
+  assert.equal(hostAllowed('badexample.org', ['.example.org']), false);
+});
+
+test('changes must be JSON and come from the app\'s own page', async () => {
+  const s = await start({});
+  s.store.write(0, sampleState());
+  const pull = (headers, body = { have: {} }) => call(s.port, 'POST', '/api/pull', { headers: { ...JSON_TYPE, ...headers }, body });
+  try {
+    assert.equal((await pull({ 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await call(s.port, 'PUT', '/api/state', { headers: { 'Content-Type': 'text/plain' }, body: { baseRev: 1, state: sampleState() } })).status, 415);
+    assert.equal((await pull({ Origin: 'https://evil.example' })).status, 403);
+    assert.equal((await pull({ Origin: 'null' })).status, 403);
+    assert.equal((await pull({ 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    assert.equal((await pull({ 'Sec-Fetch-Site': 'same-site' })).status, 403, 'a sister site is still another site');
+    assert.equal((await pull({ Origin: `http://127.0.0.1:${s.port}`, 'Sec-Fetch-Site': 'same-origin' })).status, 200);
+    assert.equal((await pull({})).status, 200, 'no Origin: not a request from another site in a browser');
+    assert.equal((await pull({}, '{"have": ')).status, 400, 'broken JSON');
+  } finally { s.close(); }
+});
+
+test('wrong PINs lock out only the phone that sent them', async () => {
+  const s = await start({ pin: '246810', trustProxy: true });
+  const get = (ip, pin) => call(s.port, 'GET', '/api/rev', { headers: { 'X-Forwarded-For': ip, ...(pin === undefined ? {} : { 'X-Baithak-Pin': pin }) } });
+  try {
+    for (let i = 0; i < 5; i++) assert.equal((await get('203.0.113.5', '000000')).status, 401);
+    const locked = await get('203.0.113.5', '246810');
+    assert.equal(locked.status, 429, 'after 5 wrong PINs even the right one waits');
+    assert.match(locked.json.error, /10 minutes/);
+    assert.equal((await get('203.0.113.6', '246810')).status, 200, 'another phone is not locked out');
+    for (let i = 0; i < 8; i++) assert.equal((await get('198.51.100.7')).status, 401, 'no PIN at all');
+    assert.equal((await get('198.51.100.7', '246810')).status, 200, 'asking without a PIN is not a wrong guess');
+  } finally { s.close(); }
+});
+
+test('limits count per phone: IPv4, IPv6 per /64, and the proxy\'s address only with TRUST_PROXY', () => {
+  const req = (addr, fwd) => ({ socket: { remoteAddress: addr }, headers: fwd ? { 'x-forwarded-for': fwd } : {} });
+  assert.equal(clientKey(req('::ffff:192.168.1.5')), '192.168.1.5');
+  assert.equal(clientKey(req('2001:db8:1:2:3:4:5:6')), '2001:db8:1:2::/64');
+  assert.equal(clientKey(req('2001:db8:1:2:aaaa::1')), '2001:db8:1:2::/64', 'one /64 is one home or phone');
+  assert.equal(clientKey(req('2001:0db8:0001:0002::9')), '2001:db8:1:2::/64', 'however it is written');
+  assert.equal(clientKey(req('2001:db8::1')), '2001:db8:0:0::/64');
+  assert.equal(clientKey(req('fe80::1%eth0')), 'fe80:0:0:0::/64');
+  assert.equal(clientKey(req('10.0.0.2', '1.2.3.4, 198.51.100.9'), true), '198.51.100.9', 'the address the proxy saw');
+  assert.equal(clientKey(req('10.0.0.2', '1.2.3.4'), false), '10.0.0.2', 'without TRUST_PROXY the header is ignored');
+});
+
+test('speech: only a real 16 kHz mono WAV is accepted', () => {
+  const buf = (seconds, rate, channels) => Buffer.from(wav(seconds, rate, channels), 'base64');
+  assert.equal(wavSeconds(buf(1)), 1);
+  assert.equal(wavSeconds(buf(1, 8000)), -1, 'another sample rate');
+  assert.equal(wavSeconds(buf(1, 16000, 2)), -1, 'stereo');
+  assert.equal(wavSeconds(Buffer.from('RIFF')), -1, 'a 4-byte "WAV"');
+  assert.equal(wavSeconds(Buffer.from('RIFF0000WAVEdata', 'latin1')), -1, 'no format');
+  const eightBit = buf(1);
+  eightBit.writeUInt16LE(8, 34);
+  assert.equal(wavSeconds(eightBit), -1, '8-bit');
+  assert.equal(wavSeconds(buf(1).subarray(0, 44 + 16000)), 0.5, 'only the sound that actually came is counted');
+});
+
+test('speech: bad audio never reaches Wispr Flow, and the per-phone and daily limits hold', async () => {
+  const mode = { fail: false };
+  const wispr = await fakeService(() => (mode.fail ? [500, {}] : [200, { text: 'सुनीता 100 बचत', detected_language: 'hi', total_time: 300 }]));
+  const s = await start({ wisprKey: 'test-key', wisprUrl: wispr.url, wisprDailyLimit: 3 });
+  s.store.write(0, sampleState());
+  const stt = (body, headers) => call(s.port, 'POST', '/api/stt', { headers: { ...JSON_TYPE, ...headers }, body });
+  try {
+    assert.equal((await stt({ audio: wav(0.5) }, { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal((await stt({ audio: 'UklGRg==' })).status, 400, 'a 4-byte "WAV"');
+    assert.equal((await stt({ audio: wav(0.1) })).status, 400, 'too short');
+    assert.equal((await stt({ audio: wav(61) })).status, 400, 'over a minute');
+    assert.equal((await stt({ audio: wav(1, 44100) })).status, 400, 'not 16 kHz');
+    assert.equal(wispr.seen.length, 0, 'none of those were sent on');
+    for (let i = 0; i < 3; i++) assert.equal((await stt({ audio: wav(0.5), lang: 'ta' })).status, 200);
+    assert.deepEqual(wispr.seen[0].body.language, ['ta', 'en']);
+    const capped = await stt({ audio: wav(0.5) });
+    assert.equal(capped.status, 429);
+    assert.equal(capped.json.daily, true, 'the app switches to the browser for the rest of the day');
+    assert.equal(wispr.seen.length, 3);
+  } finally { s.close(); }
+
+  const t = await start({ wisprKey: 'test-key', wisprUrl: wispr.url, wisprDailyLimit: 100, trustProxy: true });
+  const from = (ip) => call(t.port, 'POST', '/api/stt', { headers: { ...JSON_TYPE, 'X-Forwarded-For': ip }, body: { audio: wav(0.5) } });
+  try {
+    for (let i = 0; i < 15; i++) assert.equal((await from('203.0.113.5')).status, 200);
+    const busy = await from('203.0.113.5');
+    assert.equal(busy.status, 429, '15 a minute from one phone');
+    assert.equal(busy.json.daily, undefined);
+    assert.equal((await from('203.0.113.6')).status, 200, 'other phones go on working');
+    mode.fail = true;
+    const down = await from('203.0.113.7');
+    assert.equal(down.status, 502, 'a Wispr Flow error is passed on, and the app retries or uses the browser');
+    assert.match(down.json.error, /Wispr Flow error 500/);
+  } finally { t.close(); }
+
+  const u = await start({ wisprKey: 'test-key', wisprUrl: 'http://127.0.0.1:9/api' });
+  try {
+    const r = await call(u.port, 'POST', '/api/stt', { headers: JSON_TYPE, body: { audio: wav(0.5) } });
+    assert.equal(r.status, 502, 'Wispr Flow cannot be reached');
+  } finally { u.close(); wispr.close(); }
+});
+
+test('SMS: the server writes the slip from the ledger and sends it only to the member\'s saved number', async () => {
+  const gateway = await fakeService(() => [200, { ok: true }]);
+  const s = await start({ smsKey: 'sms-key', smsUrl: gateway.url });
+  s.store.write(0, sampleState());
+  const sms = (body) => call(s.port, 'POST', '/api/sms', { headers: JSON_TYPE, body });
+  try {
+    const r = await sms({ memberId: 'a1', lang: 'en', to: '+910000000000', message: 'Your OTP is 1234', text: 'Your OTP is 1234' });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.sent, true);
+    assert.equal(gateway.seen.length, 1);
+    const sent = gateway.seen[0];
+    assert.equal(sent.auth, 'Bearer sms-key');
+    assert.equal(sent.body.to, '+919876543210', 'the number saved for her, not one in the request');
+    assert.equal(sent.body.message, r.json.text);
+    assert.doesNotMatch(sent.body.message, /OTP/);
+    assert.match(sent.body.message, /Sunita/);
+    assert.match(sent.body.message, /₹2,600/, 'her savings after today\'s ₹100');
+
+    assert.equal((await sms({ memberId: 'a2' })).status, 400, 'no number saved');
+    assert.equal((await sms({ memberId: 'ghost' })).status, 404);
+    assert.equal((await sms({ memberId: 'a1' })).status, 200);
+    assert.equal((await sms({ memberId: 'a1' })).status, 200);
+    const fourth = await sms({ memberId: 'a1' });
+    assert.equal(fourth.status, 429, 'at most 3 slips an hour to one member');
+    assert.equal(gateway.seen.length, 3);
+  } finally { s.close(); gateway.close(); }
+
+  const off = await start({});
+  try {
+    const r = await call(off.port, 'POST', '/api/sms', { headers: JSON_TYPE, body: { memberId: 'a1' } });
+    assert.equal(r.status, 503, 'no gateway set: the app shows the slip to share instead');
+  } finally { off.close(); }
+});
+
+test('pull: the app gets only the meetings it lacks; a stale save is refused with what it needs', async () => {
+  const s = await start({});
+  const first = s.store.write(0, sampleState());
+  const pull = (have) => call(s.port, 'POST', '/api/pull', { headers: JSON_TYPE, body: { have } });
+  try {
+    let r = await pull(first.sigs);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.state.history, [{ id: 'mt2', stub: true, sig: first.sigs.mt2 }, { id: 'mt1', stub: true, sig: first.sigs.mt1 }]);
+    assert.deepEqual(r.json.sigs, first.sigs);
+    assert.equal(r.json.storage, s.store.kind);
+    r = await pull({ mt2: first.sigs.mt2 });
+    assert.equal(r.json.state.history[1].notes, 'पहली बैठक', 'a meeting it lacks comes in full');
+    r = await pull([]);
+    assert.equal(r.json.state.history[0].date, '2026-10-30', 'nothing usable in "have": everything in full');
+
+    const stale = sampleState();
+    stale.history = [{ id: 'mt2', stub: true, sig: 'old' }, { id: 'mt1', stub: true, sig: first.sigs.mt1 }];
+    r = await call(s.port, 'PUT', '/api/state', { headers: JSON_TYPE, body: { baseRev: 1, state: stale } });
+    assert.equal(r.status, 409);
+    assert.equal(r.json.state.history[0].date, '2026-10-30');
+    assert.equal(r.json.state.history[1].stub, true);
+  } finally { s.close(); }
+});
+
+test('app files: an ETag lets the browser and the service worker skip unchanged files', async () => {
+  const s = await start({});
+  try {
+    const first = await call(s.port, 'GET', '/app.js');
+    assert.equal(first.status, 200);
+    assert.match(first.headers.etag, /^W\/"[0-9a-f]+-[0-9a-f]+"$/);
+    assert.equal(first.headers['cache-control'], 'no-cache');
+    assert.match(first.headers['content-security-policy'], /frame-ancestors 'none'/);
+    assert.equal(first.headers['x-content-type-options'], 'nosniff');
+    const again = await call(s.port, 'GET', '/app.js', { headers: { 'If-None-Match': first.headers.etag } });
+    assert.equal(again.status, 304);
+    assert.equal(again.text, '');
+    assert.equal((await call(s.port, 'GET', '/app.js', { headers: { 'If-None-Match': 'W/"0-0"' } })).status, 200);
+    assert.equal((await call(s.port, 'GET', '/no-such-file.js')).status, 404);
+  } finally { s.close(); }
+});

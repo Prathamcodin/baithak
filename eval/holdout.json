@@ -1,0 +1,517 @@
+{
+ "about": "Unseen set: written after the fixes for sentences.json and scored once before any change. First run: 39/48. 7 of the 9 misses were wrong expected answers in this file: six loans of 5,000 when the test group's cash box holds 4,200, and a repayment from Radha, who has no loan. Baithak rightly asks about both instead of recording them, so those now expect ask:true. The other 2 were real parser bugs, since fixed: \"didn't come\" was not read as absent, and in \"byaaj saath rupaye\" the word saath (sixty) was read as 'with', which split Rekha's repayment.",
+ "sentences": [
+  {
+   "lang": "hi",
+   "text": "Geeta ne aaj do sau rupaye bachat ke diye",
+   "entries": [
+    [
+     "m4",
+     "saving",
+     200
+    ]
+   ]
+  },
+  {
+   "lang": "hi",
+   "text": "Rekha ka byaaj saath rupaye aur kist ek hazaar",
+   "entries": [
+    [
+     "m2",
+     "interest",
+     60
+    ],
+    [
+     "m2",
+     "repay",
+     1000
+    ]
+   ]
+  },
+  {
+   "lang": "hi",
+   "text": "Lakshmi ko paanch hazaar ka karza",
+   "entries": [],
+   "why_ask": "loan larger than the cash in hand",
+   "ask": true
+  },
+  {
+   "lang": "hi",
+   "text": "राधा ने तीन सौ रुपये की किस्त भरी",
+   "entries": [],
+   "why_ask": "repayment from a member with no loan",
+   "ask": true
+  },
+  {
+   "lang": "hi",
+   "text": "Savitri aaj absent hai",
+   "entries": [],
+   "absent": [
+    "m7"
+   ]
+  },
+  {
+   "lang": "hi",
+   "text": "सुनीता पचास रुपये जुर्माना",
+   "entries": [
+    [
+     "m1",
+     "fine",
+     50
+    ]
+   ]
+  },
+  {
+   "lang": "hi",
+   "text": "Anita 100 bachat aur 1000 kist",
+   "entries": [
+    [
+     "m8",
+     "saving",
+     100
+    ],
+    [
+     "m8",
+     "repay",
+     1000
+    ]
+   ]
+  },
+  {
+   "lang": "hi",
+   "text": "Meena 500",
+   "entries": [],
+   "ask": true
+  },
+  {
+   "lang": "mr",
+   "text": "राधाने दोनशे रुपये बचत केली",
+   "entries": [
+    [
+     "m10",
+     "saving",
+     200
+    ]
+   ]
+  },
+  {
+   "lang": "mr",
+   "text": "पुष्पाला पाच हजार कर्ज मंजूर",
+   "entries": [],
+   "why_ask": "loan larger than the cash in hand",
+   "ask": true
+  },
+  {
+   "lang": "mr",
+   "text": "अनिताने शंभर व्याज भरले",
+   "entries": [
+    [
+     "m8",
+     "interest",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "mr",
+   "text": "सुनीता आज गैरहजर आहे",
+   "entries": [],
+   "absent": [
+    "m1"
+   ]
+  },
+  {
+   "lang": "mr",
+   "text": "गीताने पन्नास रुपये दंड भरला",
+   "entries": [
+    [
+     "m4",
+     "fine",
+     50
+    ]
+   ]
+  },
+  {
+   "lang": "mr",
+   "text": "रेखाने एक हजार हप्ता आणि साठ रुपये व्याज भरले",
+   "entries": [
+    [
+     "m2",
+     "repay",
+     1000
+    ],
+    [
+     "m2",
+     "interest",
+     60
+    ]
+   ]
+  },
+  {
+   "lang": "mr",
+   "text": "कमला शंभर बचत",
+   "entries": [
+    [
+     "m5",
+     "saving",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "mr",
+   "text": "मीना शंभर बचत आणि लक्ष्मी शंभर बचत",
+   "entries": [
+    [
+     "m3",
+     "saving",
+     100
+    ],
+    [
+     "m9",
+     "saving",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "bn",
+   "text": "রাধা দুশো টাকা সঞ্চয় করেছে",
+   "entries": [
+    [
+     "m10",
+     "saving",
+     200
+    ]
+   ]
+  },
+  {
+   "lang": "bn",
+   "text": "পুষ্পাকে পাঁচ হাজার টাকা ঋণ",
+   "entries": [],
+   "why_ask": "loan larger than the cash in hand",
+   "ask": true
+  },
+  {
+   "lang": "bn",
+   "text": "অনিতা একশো টাকা সুদ দিল",
+   "entries": [
+    [
+     "m8",
+     "interest",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "bn",
+   "text": "সুনীতা আজ অনুপস্থিত",
+   "entries": [],
+   "absent": [
+    "m1"
+   ]
+  },
+  {
+   "lang": "bn",
+   "text": "গীতা পঞ্চাশ টাকা জরিমানা দিল",
+   "entries": [
+    [
+     "m4",
+     "fine",
+     50
+    ]
+   ]
+  },
+  {
+   "lang": "bn",
+   "text": "রেখা এক হাজার কিস্তি আর ষাট টাকা সুদ",
+   "entries": [
+    [
+     "m2",
+     "repay",
+     1000
+    ],
+    [
+     "m2",
+     "interest",
+     60
+    ]
+   ]
+  },
+  {
+   "lang": "bn",
+   "text": "কমলা একশো সঞ্চয়",
+   "entries": [
+    [
+     "m5",
+     "saving",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "bn",
+   "text": "মীনা দেড় হাজার ঋণ নিল",
+   "entries": [
+    [
+     "m3",
+     "loan",
+     1500
+    ]
+   ]
+  },
+  {
+   "lang": "ta",
+   "text": "ராதா இருநூறு ரூபாய் சேமிப்பு",
+   "entries": [
+    [
+     "m10",
+     "saving",
+     200
+    ]
+   ]
+  },
+  {
+   "lang": "ta",
+   "text": "புஷ்பாவுக்கு ஐயாயிரம் கடன் கொடுத்தோம்",
+   "entries": [],
+   "why_ask": "loan larger than the cash in hand",
+   "ask": true
+  },
+  {
+   "lang": "ta",
+   "text": "அனிதா நூறு ரூபாய் வட்டி கட்டினார்",
+   "entries": [
+    [
+     "m8",
+     "interest",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "ta",
+   "text": "சுனிதா இன்று வரவில்லை",
+   "entries": [],
+   "absent": [
+    "m1"
+   ]
+  },
+  {
+   "lang": "ta",
+   "text": "கீதா ஐம்பது ரூபாய் அபராதம்",
+   "entries": [
+    [
+     "m4",
+     "fine",
+     50
+    ]
+   ]
+  },
+  {
+   "lang": "ta",
+   "text": "ரேகா ஆயிரம் தவணை அறுபது வட்டி",
+   "entries": [
+    [
+     "m2",
+     "repay",
+     1000
+    ],
+    [
+     "m2",
+     "interest",
+     60
+    ]
+   ]
+  },
+  {
+   "lang": "ta",
+   "text": "கமலா நூறு சேமிப்பு",
+   "entries": [
+    [
+     "m5",
+     "saving",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "ta",
+   "text": "மீனாவுக்கு மூவாயிரத்து ஐநூறு கடன்",
+   "entries": [
+    [
+     "m3",
+     "loan",
+     3500
+    ]
+   ]
+  },
+  {
+   "lang": "te",
+   "text": "రాధ రెండు వందలు పొదుపు చేసింది",
+   "entries": [
+    [
+     "m10",
+     "saving",
+     200
+    ]
+   ]
+  },
+  {
+   "lang": "te",
+   "text": "పుష్పకు ఐదు వేలు అప్పు ఇచ్చాము",
+   "entries": [],
+   "why_ask": "loan larger than the cash in hand",
+   "ask": true
+  },
+  {
+   "lang": "te",
+   "text": "అనిత వంద రూపాయలు వడ్డీ కట్టింది",
+   "entries": [
+    [
+     "m8",
+     "interest",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "te",
+   "text": "సునీత ఈరోజు రాలేదు",
+   "entries": [],
+   "absent": [
+    "m1"
+   ]
+  },
+  {
+   "lang": "te",
+   "text": "గీతకు యాభై రూపాయలు జరిమానా",
+   "entries": [
+    [
+     "m4",
+     "fine",
+     50
+    ]
+   ]
+  },
+  {
+   "lang": "te",
+   "text": "రేఖ వెయ్యి వాయిదా అరవై వడ్డీ",
+   "entries": [
+    [
+     "m2",
+     "repay",
+     1000
+    ],
+    [
+     "m2",
+     "interest",
+     60
+    ]
+   ]
+  },
+  {
+   "lang": "te",
+   "text": "కమల వంద పొదుపు",
+   "entries": [
+    [
+     "m5",
+     "saving",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "te",
+   "text": "మీనాకు మూడు వేల ఐదు వందలు అప్పు",
+   "entries": [
+    [
+     "m3",
+     "loan",
+     3500
+    ]
+   ]
+  },
+  {
+   "lang": "en",
+   "text": "Radha saved two hundred rupees",
+   "entries": [
+    [
+     "m10",
+     "saving",
+     200
+    ]
+   ]
+  },
+  {
+   "lang": "en",
+   "text": "Pushpa gets a loan of five thousand",
+   "entries": [],
+   "why_ask": "loan larger than the cash in hand",
+   "ask": true
+  },
+  {
+   "lang": "en",
+   "text": "Anita paid 100 interest",
+   "entries": [
+    [
+     "m8",
+     "interest",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "en",
+   "text": "Sunita didn't come today",
+   "entries": [],
+   "absent": [
+    "m1"
+   ]
+  },
+  {
+   "lang": "en",
+   "text": "Fine of 50 for Geeta",
+   "entries": [
+    [
+     "m4",
+     "fine",
+     50
+    ]
+   ]
+  },
+  {
+   "lang": "en",
+   "text": "Rekha repaid 1000 and paid 60 interest",
+   "entries": [
+    [
+     "m2",
+     "repay",
+     1000
+    ],
+    [
+     "m2",
+     "interest",
+     60
+    ]
+   ]
+  },
+  {
+   "lang": "en",
+   "text": "Kamla saving 100",
+   "entries": [
+    [
+     "m5",
+     "saving",
+     100
+    ]
+   ]
+  },
+  {
+   "lang": "en",
+   "text": "Meena 500",
+   "entries": [],
+   "ask": true
+  }
+ ]
+}

@@ -343,3 +343,121 @@ test('review 3: no-loan interest dropped, loan check ignores word order, "milake
   const o = say(g2, mt2, 'Meena ko 2000 loan, Sunita 1500 bachat');
   assert.deepEqual(o.entries.map((e) => e.type).sort(), ['loan', 'saving'], 'the saving pays for the loan whatever the order');
 });
+
+test('finale: savings withdrawal lowers savings and cash, with checks', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  const b = say(g, mt, 'Sunita ne 500 nikale');
+  assert.deepEqual(b.entries, [{ memberId: 'm1', type: 'withdraw', amount: 500 }]);
+  let s = L.computeState(g, mt);
+  assert.equal(s.rows.m1.savingsAfter, 2400 - 500);
+  assert.equal(s.cash, 4200 - 500);
+  assert.equal(s.totals.withdraw, 500);
+  // more than she has saved: not recorded
+  const over = say(g, mt, 'Sunita bachat 5000 wapas');
+  assert.deepEqual(over.entries, []);
+  assert.ok(codes(over).includes('withdraw_over'));
+  // more than the cash in hand: not recorded
+  g.openingCash = 100;
+  const cash = say(g, L.newMeeting(), 'Geeta ne 500 nikale');
+  assert.ok(codes(cash).includes('withdraw_cash'));
+  // a member with a loan can withdraw, with a warning
+  const loan = say(fresh(), L.newMeeting(), 'Rekha ne 200 nikale');
+  assert.equal(loan.entries.length, 1);
+  assert.ok(codes(loan).includes('withdraw_loan'));
+  // the closed record keeps it
+  const g2 = fresh();
+  const mt2 = L.newMeeting('2026-12-13');
+  say(g2, mt2, 'Meena ne 300 nikale');
+  const rec = L.closeMeeting(g2, mt2, []);
+  assert.equal(rec.members.find((r) => r.id === 'm3').withdraw, 300);
+  assert.equal(g2.members.find((m) => m.id === 'm3').savings, 2000);
+  assert.equal(rec.closingCash, 4200 - 300);
+});
+
+test('finale: a loan said with its own amount before a repayment is kept', () => {
+  const g = fresh();
+  const b = say(g, L.newMeeting(), 'Rekha 2000 loan 500 kist');
+  assert.deepEqual(b.entries.map((e) => [e.type, e.amount]).sort(), [['loan', 2000], ['repay', 500]]);
+});
+
+test('review 4: interest twice, absence after money, repaying a loan given today', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'Rekha 560 kist byaaj milake');
+  const twice = say(g, mt, 'Rekha 60 byaaj');
+  assert.ok(codes(twice).includes('interest_dup'), 'a second interest payment is flagged');
+  assert.ok(!codes(twice).includes('interest_mismatch'));
+  say(g, mt, 'Sunita 100 bachat');
+  assert.ok(codes(say(g, mt, 'Sunita absent')).includes('absent_has_entry'));
+  assert.ok(!codes(say(g, mt, 'Geeta absent')).includes('absent_has_entry'), 'no money, no warning');
+  say(g, mt, 'Meena 2000 loan');
+  assert.deepEqual(codes(say(g, mt, 'Meena 500 kist')), ['repay_newloan']);
+  assert.deepEqual(codes(say(g, mt, 'Meena 40 byaaj')), ['interest_newloan']);
+  assert.deepEqual(codes(say(g, mt, 'Kamla 500 kist byaaj milake')), ['repay_noloan'], 'no confusing "split" note without a loan');
+});
+
+test('review 5: clearer refusals and safe undo', () => {
+  const { parse } = require('../public/parser.js');
+  const DEMO = require('./fixtures.js');
+  const g = JSON.parse(JSON.stringify(DEMO.group));
+  const mt = L.newMeeting();
+  const say = (t) => L.applyParsed(g, mt, t, parse(t, g.members));
+  assert.deepEqual(say('Meena 2000 loan 500 kist').notes.map((n) => n.code), ['repay_newloan'], 'loan said in the same sentence');
+  say('Pushpa 1500 kist');
+  assert.deepEqual(say('Pushpa 500 kist').notes.map((n) => n.code), ['repay_done'], 'already repaid in full today');
+
+  const g2 = JSON.parse(JSON.stringify(DEMO.group));
+  const m2 = L.newMeeting();
+  const s = L.applyParsed(g2, m2, 'x', parse('Sunita 100 bachat', g2.members));
+  L.applyParsed(g2, m2, 'x', parse('Sunita 2500 bachat nikali', g2.members));
+  assert.ok(L.removalBreaks(g2, m2, (m) => L.removeBatch(m, s.id)), 'the withdrawal used this saving');
+  assert.ok(L.removalBreaks(g2, m2, (m) => L.removeEntry(m, 'm1', 'saving')));
+  assert.equal(m2.batches.length, 2, 'the check changes nothing');
+  assert.ok(!L.removalBreaks(g2, m2, (m) => m.batches.pop()), 'the newest sentence can always go');
+});
+
+test('cash count: a match needs no causes', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'Sunita 100 bachat. Rekha 500 kist');
+  const r = L.cashCheck(g, mt, 4800);
+  assert.deepEqual([r.expected, r.counted, r.diff, r.causes], [4800, 4800, 0, []]);
+});
+
+test('cash count: names the entry that explains the gap', () => {
+  const causes = (text, counted) => {
+    const g = fresh();
+    const mt = L.newMeeting();
+    for (const t of [].concat(text)) say(g, mt, t);
+    return L.cashCheck(g, mt, counted).causes.map((c) => [c.code, c.p.m, c.p.v, c.p.real]);
+  };
+  // 4200 + 500 + 100 = 4800 in the books
+  assert.deepEqual(causes('Rekha 500 kist. Sunita 100 bachat', 4300), [['cash_not_paid', 'm2', 500, undefined]]);
+  // the loan was written down but not handed over: 2000 more cash than the books say
+  assert.deepEqual(causes('Meena ko 2000 loan', 4200), [['cash_not_given', 'm3', 2000, undefined]]);
+  // one saving said again later (twice in one sentence is already merged)
+  assert.deepEqual(causes(['Sunita 100 bachat', 'Sunita 100 bachat'], 4300), [['cash_twice', 'm1', 100, undefined]]);
+  // an extra zero (1000 instead of 100) and a missing one (50 instead of 500)
+  assert.deepEqual(causes('Geeta 1000 bachat', 4300), [['cash_zero', 'm4', 1000, 100]]);
+  assert.deepEqual(causes('Pushpa 50 kist', 4700), [['cash_zero', 'm6', 50, 500]]);
+  // no entry fits: nothing to suggest
+  assert.deepEqual(causes('Rekha 500 kist', 4690), []);
+});
+
+test('cash count: a saving that was paid but not said, at most 3 causes', () => {
+  const g = fresh();
+  const mt = L.newMeeting();
+  say(g, mt, 'Sunita, Rekha, Meena, Geeta, Kamla, Pushpa, Savitri, Anita, Lakshmi 100 bachat. Radha absent');
+  const r = L.cashCheck(g, mt, 5200); // 4200 + 900 in the books, Radha absent: no one left who did not save
+  assert.equal(r.diff, 100);
+  assert.deepEqual(r.causes, []);
+  const g2 = fresh();
+  const mt2 = L.newMeeting();
+  say(g2, mt2, 'Sunita, Rekha, Meena, Geeta, Kamla, Pushpa, Savitri, Anita, Lakshmi 100 bachat');
+  assert.deepEqual(L.cashCheck(g2, mt2, 5200).causes.map((c) => [c.code, c.p.m]), [['cash_unsaid', 'm10']]);
+  const g3 = fresh();
+  const mt3 = L.newMeeting();
+  say(g3, mt3, 'Sunita 100 bachat');
+  assert.equal(L.cashCheck(g3, mt3, 4400).causes.length, 3); // nine could have saved: only three are named
+});

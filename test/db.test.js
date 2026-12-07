@@ -1,67 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { openStore, normalize } = require('../db.js');
 const { createServer } = require('../server.js');
 
-const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'baithak-'));
-
-// A ledger with every kind of record: names in Indian scripts, an open meeting,
-// a closed meeting with its register, and an old-style closed meeting.
-function sampleState() {
-  return {
-    v: 5,
-    updatedAt: 1764480000000,
-    onboarded: true,
-    setupStep: 0,
-    lang: 'hi', // device setting: never stored on the server
-    group: {
-      name: 'जय माँ दुर्गा महिला समूह', village: 'सीहोर', monthlySaving: 100, interestRatePct: 2.5, meetingFrequency: 'weekly', openingCash: 4300,
-      members: [
-        { id: 'a1', name: 'सुनीता', names: { hi: 'सुनीता', en: 'Sunita' }, aliases: ['suneeta'], phone: '9876543210', savings: 2500, loan: 0 },
-        { id: 'a2', name: 'Rekha Devi', names: {}, aliases: [], phone: '', savings: 2400, loan: 2500 },
-        { id: 'a3', name: 'মীনা', names: {}, aliases: [], savings: 100, loan: 0 },
-      ],
-    },
-    meeting: {
-      id: 'mt3', date: '2026-11-30', notes: 'पानी की टंकी पर चर्चा', started: true, startedAt: '2026-11-30T10:00:00.000Z',
-      batches: [
-        { id: 'b1', text: 'सुनीता 100 बचत', at: '2026-11-30T10:01:00.000Z', entries: [{ memberId: 'a1', type: 'saving', amount: 100 }], attendance: [], notes: [] },
-        { id: 'b2', text: 'मीना नहीं आई', at: '2026-11-30T10:02:00.000Z', entries: [], attendance: [{ memberId: 'a3', present: false }],
-          notes: [{ level: 'warn', code: 'saving_diff', p: { m: 'a1', v: 50, fixed: 100 } }] },
-      ],
-    },
-    history: [
-      {
-        id: 'mt2', date: '2026-10-30', notes: '', closedAt: '2026-10-30T12:00:00.000Z',
-        openingCash: 3600, closingCash: 4300, savingsTotal: 5000, loansTotal: 2500,
-        totals: { saving: 200, repay: 500, interest: 0, loan: 0, fine: 0, present: 2, absent: 1, markedAbsent: 1 },
-        batches: [{ id: 'b0', text: 'Rekha 500 kist', at: '', entries: [{ memberId: 'a2', type: 'repay', amount: 500 }], attendance: [{ memberId: 'a2', present: true }], notes: [] }],
-        members: [
-          { id: 'a1', name: 'सुनीता', present: true, saving: 100, repay: 0, interest: 0, loan: 0, fine: 0, savingsAfter: 2500, loanAfter: 0 },
-          { id: 'a2', name: 'Rekha Devi', present: true, saving: 100, repay: 500, interest: 0, loan: 0, fine: 0, savingsAfter: 2400, loanAfter: 2500 },
-          { id: 'a3', name: 'মীনা', present: null, saving: 0, repay: 0, interest: 0, loan: 0, fine: 0, savingsAfter: 0, loanAfter: 0 },
-        ],
-      },
-      {
-        id: 'mt1', date: '2026-09-30', notes: 'पहली बैठक', closedAt: '',
-        openingCash: 0, closingCash: 3600, savingsTotal: 4800, loansTotal: 3000,
-        totals: { saving: 300, repay: 0, interest: 0, loan: 0, fine: 0, present: 3, absent: 0 },
-        entries: [{ memberId: 'a1', type: 'saving', amount: 100 }, { memberId: 'a2', type: 'saving', amount: 100 }],
-      },
-    ],
-    feed: [{ role: 'user', text: 'सुनीता 100 बचत', time: '10:01' }],
-    removed: { batches: ['bOld'], members: ['a9'] },
-  };
-}
+const { tempDir, wav, sampleState } = require('./helpers.js');
 
 for (const kind of ['sqlite', 'json']) {
   test(`${kind}: a full ledger comes back exactly as saved`, () => {
     const store = openStore(tempDir(), { kind });
     assert.equal(store.kind, kind);
-    assert.deepEqual(store.read(), { rev: 0, updatedAt: '', state: null });
+    assert.deepEqual(store.read(), { rev: 0, updatedAt: '', state: null, sigs: {} });
     const saved = store.write(0, sampleState());
     assert.equal(saved.ok, true);
     assert.equal(saved.rev, 1);
@@ -137,7 +86,7 @@ test('http: state API saves, refuses stale saves and serves the app', async () =
   const put = (baseRev, state) => fetch(base + '/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev, state }) });
   try {
     let r = await fetch(base + '/api/state');
-    assert.deepEqual(await r.json(), { rev: 0, updatedAt: '', state: null, storage: 'sqlite' });
+    assert.deepEqual(await r.json(), { rev: 0, updatedAt: '', state: null, sigs: {}, storage: 'sqlite' });
     r = await put(0, sampleState());
     assert.equal(r.status, 200);
     assert.equal((await r.json()).rev, 1);
@@ -199,4 +148,76 @@ test('http: with ACCESS_PIN set, the ledger API needs the PIN', async () => {
     assert.equal((await fetch(base + '/')).status, 200, 'the app itself still opens');
     assert.equal((await (await fetch(base + '/api/config')).json()).pinRequired, true);
   } finally { server.close(); store.close(); }
+});
+
+test('finale: an older database is upgraded for withdrawals and keeps its rows', (t) => {
+  const store = openStore(tempDir());
+  if (store.kind !== 'sqlite') { store.close(); return t.skip('needs node:sqlite'); }
+  const file = store.file;
+  store.close();
+  // Recreate the old shape: entries limited to five types, register without the withdraw column.
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(file);
+  db.exec(`DROP TABLE entries; DROP TABLE register;
+    CREATE TABLE entries (id INTEGER PRIMARY KEY, meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+      batch_id INTEGER REFERENCES batches(id) ON DELETE CASCADE, position INTEGER NOT NULL, member_id TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('saving', 'repay', 'interest', 'loan', 'fine')), amount REAL NOT NULL);
+    CREATE TABLE register (meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, member_id TEXT NOT NULL,
+      position INTEGER NOT NULL, name TEXT NOT NULL, present INTEGER, saving REAL NOT NULL, repay REAL NOT NULL,
+      interest REAL NOT NULL, loan REAL NOT NULL, fine REAL NOT NULL, savings_after REAL NOT NULL, loan_after REAL NOT NULL,
+      PRIMARY KEY (meeting_id, member_id));
+    INSERT INTO meetings (id, status, position, date) VALUES ('old', 'open', 0, '2026-11-30');
+    INSERT INTO batches (id, meeting_id, position, uid, text) VALUES (1, 'old', 0, 'b1', 'x');
+    INSERT INTO entries (meeting_id, batch_id, position, member_id, type, amount) VALUES ('old', 1, 0, 'a1', 'saving', 100);`);
+  db.close();
+  const up = openStore(path.dirname(file));
+  const kept = up.db.prepare('SELECT type, amount FROM entries').all().map((r) => ({ ...r }));
+  assert.deepEqual(kept, [{ type: 'saving', amount: 100 }]);
+  const s = sampleState();
+  s.meeting.batches[0].entries.push({ memberId: 'a1', type: 'withdraw', amount: 50 });
+  s.history[0].members = [{ id: 'a1', name: 'सुनीता', present: true, saving: 100, repay: 0, interest: 0, loan: 0, fine: 0, withdraw: 30, savingsAfter: 2400, loanAfter: 0 }];
+  assert.equal(up.write(up.rev(), s).ok, true);
+  const back = up.read().state;
+  assert.deepEqual(back.meeting.batches[0].entries.at(-1), { memberId: 'a1', type: 'withdraw', amount: 50 });
+  assert.equal(back.history[0].members[0].withdraw, 30);
+  up.close();
+});
+
+test('http: /api/stt sends the audio to Wispr Flow with the members as dictionary words', async () => {
+  const http = require('http');
+  let seen = null;
+  const fake = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      seen = { auth: req.headers.authorization, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) };
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'x', text: 'सुनीता 100 बचत', detected_language: 'hi', total_time: 400 }));
+    });
+  });
+  await new Promise((r) => fake.listen(0, r));
+  const store = openStore(tempDir());
+  store.write(0, sampleState());
+  const wisprUrl = `http://127.0.0.1:${fake.address().port}/api`;
+  const server = createServer({ store, wisprKey: 'test-key', wisprUrl });
+  const off = createServer({ store, wisprKey: '' });
+  await new Promise((r) => server.listen(0, r));
+  await new Promise((r) => off.listen(0, r));
+  const post = (port, body) => fetch(`http://127.0.0.1:${port}/api/stt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await (await fetch(`http://127.0.0.1:${server.address().port}/api/config`)).json()).wispr, true);
+    assert.equal((await (await fetch(`http://127.0.0.1:${off.address().port}/api/config`)).json()).wispr, false);
+    assert.equal((await post(off.address().port, { audio: 'UklGRg==', lang: 'hi' })).status, 503, 'no key: the app uses the browser instead');
+    assert.equal((await post(server.address().port, { audio: '<not base64>' })).status, 400);
+    const audio = wav(0.5);
+    const r = await post(server.address().port, { audio, lang: 'hi' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { text: 'सुनीता 100 बचत', language: 'hi', ms: 400 });
+    assert.equal(seen.auth, 'Bearer test-key');
+    assert.equal(seen.body.audio, audio);
+    assert.deepEqual(seen.body.language, ['hi', 'en']);
+    for (const w of ['सुनीता', 'Sunita', 'suneeta', 'Rekha Devi', 'bachat']) assert.ok(seen.body.context.dictionary_context.includes(w), w);
+  } finally {
+    server.close(); off.close(); fake.close(); store.close();
+  }
 });

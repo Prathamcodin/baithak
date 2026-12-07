@@ -283,3 +283,70 @@ test('review 3: minus, zero, crore, sau sau, paise, bhara, corrections, dates', 
   assert.deepEqual(p('aaj 30 tarikh Sunita 100 bachat').issues, []);
   assert.equal(p('Rekha 560 kist byaaj milake').entries[0].withInterest, true);
 });
+
+test('finale: withdrawals and loan-then-repayment', () => {
+  const p = (t) => parse(t, group.members);
+  const w = (amount) => [{ memberId: 'm1', type: 'withdraw', amount }];
+  assert.deepEqual(p('Sunita ne 500 nikale').entries, w(500));
+  assert.deepEqual(p('सुनीता ने 500 निकाले').entries, w(500));
+  assert.deepEqual(p('Sunita bachat 500 wapas').entries, w(500));
+  assert.deepEqual(p('Sunita 500 bachat nikali').entries, w(500));
+  assert.deepEqual(p('Sunita withdrew 300 from savings').entries, w(300));
+  assert.deepEqual(p('Sunita withdrew 300 from savings').issues, []);
+  assert.deepEqual(p('Sunita 100 bachat 500 wapas').entries.map((e) => e.type), ['saving', 'repay']);
+  assert.deepEqual(p('Rekha loan 500 wapas').entries, [{ memberId: 'm2', type: 'repay', amount: 500 }]);
+  assert.deepEqual(p('Rekha 500 loan wapas').entries, [{ memberId: 'm2', type: 'repay', amount: 500 }]);
+  assert.deepEqual(p('Meena 2000 loan 500 kist').entries, [{ memberId: 'm3', type: 'loan', amount: 2000 }, { memberId: 'm3', type: 'repay', amount: 500 }]);
+});
+
+test('review 5: everyday phrasing', () => {
+  const { group } = require('./fixtures.js');
+  const ents = (t) => parse(t, group.members).entries.map((e) => `${e.memberId}:${e.type}:${e.amount}${e.withInterest ? '+i' : ''}`).join(' ');
+  const r = parse('sabne 100 bachat jama ki', group.members);
+  assert.deepEqual(r.issues, [], 'bachat jama is one word for saving');
+  assert.equal(ents('Pushpa 2k kist'), 'm6:repay:2000');
+  assert.equal(ents('Savitri 1.5k loan'), 'm7:loan:1500');
+  assert.equal(ents('Sunita Meena Geeta 100 bachat'), 'm1:saving:100 m3:saving:100 m4:saving:100');
+  assert.equal(ents('Rekha 500 nahi 600 kist'), 'm2:repay:600');
+  assert.equal(ents('Meena 100 bachat nahi nahi 200 bachat'), 'm3:saving:200');
+  assert.equal(ents('Anita returned 1000 with interest'), 'm8:repay:1000+i');
+  assert.equal(ents('Anita 500 kist byaj ke saath'), 'm8:repay:500+i');
+  assert.equal(ents('Meena borrowed 2000'), 'm3:loan:2000');
+  assert.equal(ents('Lakshmi deposited 200'), 'm9:saving:200');
+  assert.equal(ents('Sunita took out 200 from savings'), 'm1:withdraw:200');
+  assert.equal(ents('Kamla took out a loan of 1000'), 'm5:loan:1000');
+  assert.equal(parse('எல்லோரும் வந்தனர்', group.members).attendance[0].memberId, 'ALL');
+  assert.equal(ents('Kamla 2kg'), '', '"kg" is not thousand');
+});
+
+test('amountOf reads the first amount said', () => {
+  const { amountOf } = require('../public/parser.js');
+  assert.equal(amountOf('4200'), 4200);
+  assert.equal(amountOf('do hazaar ek sau rupaye'), 2100);
+  assert.equal(amountOf('ढाई हज़ार'), 2500);
+  assert.equal(amountOf('இரண்டாயிரம்'), 2000);
+  assert.equal(amountOf('kitna hai'), null);
+});
+
+test('yesNo hears a short yes or no in each language', () => {
+  const { yesNo } = require('../public/parser.js');
+  for (const t of ['haan', 'haan ji', 'sahi hai', 'हाँ', 'ठीक है', 'हो', 'হ্যাঁ', 'ஆமாம்', 'అవును', 'yes', 'ok'])
+    assert.equal(yesNo(t), 'yes', t);
+  for (const t of ['nahi', 'galat hai', 'sahi nahi hai', 'नहीं', 'नाही', 'না', 'இல்லை', 'కాదు', 'no'])
+    assert.equal(yesNo(t), 'no', t);
+  for (const t of ['', 'Sunita 100 bachat', 'hai', 'haan Sunita 100 bachat', 'haan haan haan haan haan haan'])
+    assert.equal(yesNo(t), null, t);
+});
+
+test('found by the accuracy sets (eval/): name said last, Tamil thousands, lauta, saath = 60, did not come', () => {
+  assert.deepEqual(entries('ढाई हज़ार का लोन गीता को'), [['m4', 'loan', 2500]]);
+  assert.deepEqual(entries('500 loan Sunita ko'), [['m1', 'loan', 500]]);
+  assert.ok(!entries('500 bachat Sunita ko, Rekha 100 bachat').some((e) => e[2] === 500)); // two names: the 500 is asked about, not given
+  assert.deepEqual(entries('லட்சுமிக்கு இரண்டாயிரத்து ஐநூறு கடன்'), [['m9', 'loan', 2500]]);
+  assert.deepEqual(entries('मीनाவுக்கு மூவாயிரத்து ஐநூறு கடன்'.replace('मीना', 'மீனா')), [['m3', 'loan', 3500]]);
+  assert.deepEqual(entries('पुष्पा ने डेढ़ हज़ार लौटा दिए'), [['m6', 'repay', 1500]]);
+  assert.deepEqual(entries('Rekha ka byaaj saath rupaye aur kist ek hazaar'), [['m2', 'interest', 60], ['m2', 'repay', 1000]]);
+  assert.equal(p('Rekha 560 byaj ke saath').entries[0].withInterest, true); // "ke saath" still means "with"
+  assert.deepEqual(p("Sunita didn't come today").attendance, [{ memberId: 'm1', present: false }]);
+  assert.deepEqual(p('Sunita did not come').attendance, [{ memberId: 'm1', present: false }]);
+});

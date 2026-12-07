@@ -3,3 +3,7 @@ node_modules/
 *.log
 .DS_Store
 data/
+# browser test output
+test-results/
+playwright-report/
+blob-report/
