@@ -20,6 +20,7 @@
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+    org: '<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5M10 12h4"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -2450,7 +2451,11 @@
       title: tt('nav_settings'),
       sub: I.LANGS.map((l) => l.native).join(' · '),
       html: `
-      <section class="card">
+      <section class="card ngo-entry">
+        <div class="grow"><h3>${esc(tt('ngo_settings_title'))}</h3><p class="hint">${esc(tt('ngo_settings_sub'))}</p></div>
+        <a class="btn dark sm" href="#/ngo">${icon('org')}${esc(tt('ngo_open'))}</a>
+      </section>
+      <section class="card mt">
         <div class="card-head"><div><h3>${esc(tt('language'))}</h3><p class="hint">${esc(tt('language_sub'))}</p></div>${icon('globe')}</div>
         <div class="tiles">${I.LANGS.map((l) => `<button class="tile${l.code === state.lang ? ' on' : ''}" data-lang="${l.code}"><span class="tick">${icon('check')}</span><b>${esc(l.native)}</b><small>${esc(l.english)} · ${esc(l.speech)}</small></button>`).join('')}</div>
       </section>
@@ -2614,7 +2619,7 @@
 
   function renderOnboarding() {
     const ob = $('onboard');
-    if (state.onboarded) { ob.hidden = true; ob.innerHTML = ''; return; }
+    if (state.onboarded || route().page === 'ngo') { ob.hidden = true; ob.innerHTML = ''; return; } // the NGO view needs no group of its own
     ob.hidden = false;
     if (pinJoin) { renderJoin(ob); return; }
     const step = state.setupStep || 0;
@@ -2631,6 +2636,7 @@
         ${dots}
         <div class="ob-actions"><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div>
         <div class="ob-sample"><button class="btn glass" id="obSample">${icon('spark')}${esc(tt('try_sample'))}</button><small>${esc(tt('try_sample_sub'))}</small></div>
+        <a class="ob-ngo" href="#/ngo">${icon('org')}<span>${esc(tt('ngo_settings_title'))} ${esc(tt('ngo_open'))}</span></a>
         <canvas class="crowd ob-crowd" data-crowd="walk" aria-hidden="true"></canvas>`;
     } else if (step === 1) {
       body = `
@@ -2732,9 +2738,342 @@
     };
   }
 
+  // ---------- NGO view: many groups, graded the LokOS way ----------
+  // Sample groups (BaithakNgo.demoGroups), this phone's own group, and groups the NGO added.
+  // Kept on this device: groups added here and visit notes. Linking group phones to the list is not built yet.
+  const NG = window.BaithakNgo;
+  const NGO_KEY = 'baithak.ngo';
+  function ngoLoad() {
+    try {
+      const v = JSON.parse(localStorage.getItem(NGO_KEY));
+      if (v && Array.isArray(v.added) && v.notes && typeof v.notes === 'object') return v;
+    } catch (e) { /* ignore */ }
+    return { added: [], notes: {} };
+  }
+  let ngoStore = ngoLoad();
+  function ngoSave() {
+    try { localStorage.setItem(NGO_KEY, JSON.stringify(ngoStore)); return true; } catch (e) { return false; }
+  }
+  let ngoDemo = null;
+  const ngoShort = (d) => fmtDate(d, { day: 'numeric', month: 'short' });
+  const ngoName = (g) => (g.state.group.names && g.state.group.names[state.lang]) || g.name;
+  const ngoBand = (g) => (g.grade.state === 'new' ? 'new' : g.grade.grade.startsWith('A') ? 'A' : g.grade.grade.startsWith('B') ? 'B' : 'C');
+  const GRADE_CLS = { 'A+': 'ap', A: 'a', 'B+': 'bp', B: 'b', C: 'c' };
+  const ngoGrade = (g, big) => (g.grade.state === 'new'
+    ? `<span class="grade g-new${big ? ' big' : ''}">${esc(tt('ngo_new'))}</span>`
+    : `<span class="grade g-${GRADE_CLS[g.grade.grade]}${big ? ' big' : ''}" title="${esc(g.grade.pct + '%')}">${esc(g.grade.grade)}</span>`);
+
+  function ngoEnrich(g, today) {
+    const { group, meeting, history } = g.state;
+    const s = L.computeState(group, meeting.started ? meeting : L.newMeeting(today));
+    const last = [meeting.started ? meeting.date : '', history[0] ? history[0].date : ''].filter(Boolean).sort().pop() || '';
+    return {
+      ...g,
+      grade: NG.grade(L, group, meeting, history, today),
+      alerts: NG.alerts(L, group, meeting, history, today),
+      last,
+      fig: { members: group.members.length, savings: Math.round(s.savingsTotal), loans: Math.round(s.loansTotal || 0), cash: Math.round(Math.max(0, s.cash)) },
+    };
+  }
+  function ngoList() {
+    const today = L.localDate();
+    if (!ngoDemo || ngoDemo.day !== today) ngoDemo = { day: today, list: NG.demoGroups(P, L, today) };
+    const out = [];
+    if (state.group.name && state.group.members.length) {
+      out.push({ id: 'mine', name: state.group.name, village: state.group.village, kind: 'mine', state: { group: state.group, meeting: state.meeting, history: state.history } });
+    }
+    for (const a of ngoStore.added) {
+      out.push({ id: a.id, name: a.name, village: a.village, kind: 'added', added: a, state: {
+        group: { name: a.name, village: a.village, monthlySaving: 100, interestRatePct: 1, meetingFrequency: 'monthly', openingCash: 0, loanMultiple: 3, members: [] },
+        meeting: L.nextMeeting(), history: [] } });
+    }
+    for (const d of ngoDemo.list) out.push({ ...d, kind: 'sample' });
+    return out.map((g) => ngoEnrich(g, today));
+  }
+  function ngoAlertText(a) {
+    const p = a.p;
+    switch (a.code) {
+      case 'no_meeting': return tt('ngo_a_no_meeting', { d: p.d });
+      case 'open_meeting': return tt('ngo_a_open_meeting', { date: ngoShort(p.date) });
+      case 'overdue': return tt('ngo_a_overdue', { n: p.n, v: R(p.v) });
+      case 'attendance': return tt('ngo_a_attendance', { p: p.p, date: ngoShort(p.date) });
+      case 'savings': return tt('ngo_a_savings', { n: p.n, date: ngoShort(p.date) });
+      case 'idle': return tt('ngo_a_idle', { v: R(p.v), p: p.p });
+      case 'new': return tt('ngo_a_new');
+      default: return tt('ngo_a_no_data');
+    }
+  }
+  function ngoLast(g) {
+    if (!g.last) return tt('ngo_no_meeting_yet');
+    const d = Math.round((Date.parse(L.localDate() + 'T00:00:00Z') - Date.parse(g.last + 'T00:00:00Z')) / 86400000);
+    return d <= 0 ? tt('ngo_today') : tt('ngo_days_ago', { n: d });
+  }
+  const ngoTag = (g) => `<span class="ngo-tag">${esc(tt({ sample: 'ngo_tag_sample', mine: 'ngo_tag_mine', added: 'ngo_tag_added' }[g.kind]))}</span>`;
+  // Worst first: urgent alerts, then the lowest score.
+  const ngoUrgency = (g) => (g.alerts.some((a) => a.level === 'urgent') ? 0 : g.alerts.some((a) => a.level === 'watch') ? 1 : 2) * 1000 + (g.grade.pct === null ? 500 : g.grade.pct);
+
+  function ngoPage() {
+    const list = ngoList();
+    const visit = list.filter((g) => g.alerts.some((a) => a.level !== 'info')).sort((a, b) => ngoUrgency(a) - ngoUrgency(b));
+    const sum = (f) => list.reduce((n, g) => n + g.fig[f], 0);
+    const mix = ['A+', 'A', 'B+', 'B', 'C'].map((k) => ({ k, n: list.filter((g) => g.grade.grade === k).length, cls: GRADE_CLS[k] }));
+    mix.push({ k: tt('ngo_new'), n: list.filter((g) => g.grade.state === 'new').length, cls: 'new' });
+    const graded = mix.reduce((n, m) => n + m.n, 0) || 1;
+    const visitRow = (g) => {
+      const shown = g.alerts.filter((a) => a.level !== 'info');
+      const top = shown[0];
+      return `<a class="ngo-visit-row" href="#/ngo/${encodeURIComponent(g.id)}">
+        ${ngoGrade(g)}
+        <span class="grow"><span class="title">${esc(ngoName(g))}</span><span class="sub">${esc(g.village)}</span>
+          <span class="ngo-alert ${top.level}"><b>${esc(tt(top.level === 'urgent' ? 'ngo_urgent' : 'ngo_watch'))}</b> ${esc(ngoAlertText(top))}${shown.length > 1 ? ` <i>${esc(tt('ngo_more', { n: shown.length - 1 }))}</i>` : ''}</span></span>
+        ${icon('arrow')}</a>`;
+    };
+    const row = (g) => `<a class="ngo-row" href="#/ngo/${encodeURIComponent(g.id)}" data-q="${esc((ngoName(g) + ' ' + g.name + ' ' + g.village).toLowerCase())}" data-band="${ngoBand(g)}">
+      <span class="c-name"><span class="title">${esc(ngoName(g))} ${ngoTag(g)}</span><span class="sub">${esc(g.village)}</span></span>
+      <span class="c-n" data-l="${esc(tt('ngo_members'))}">${g.fig.members}</span>
+      <span class="c-n" data-l="${esc(tt('ngo_savings'))}">${R(g.fig.savings)}</span>
+      <span class="c-n" data-l="${esc(tt('ngo_loans_out'))}">${R(g.fig.loans)}</span>
+      <span class="c-last" data-l="${esc(tt('ngo_col_last'))}">${esc(ngoLast(g))}</span>
+      <span class="c-grade">${ngoGrade(g)}<small>${g.grade.pct === null ? '—' : g.grade.pct + '%'}</small></span>
+      <span class="c-meta">${esc(`${g.fig.members} ${tt('ngo_members')} · ${R(g.fig.savings)} · ${ngoLast(g)}`)}</span></a>`;
+    const chips = [['all', tt('ngo_filter_all')], ['A', 'A+ · A'], ['B', 'B+ · B'], ['C', 'C'], ['new', tt('ngo_new')]];
+    return {
+      title: tt('nav_ngo'),
+      sub: tt('ngo_sub', { n: list.length }),
+      html: `
+      <div class="ngo-actions"><button class="btn primary" id="ngoAddBtn">${icon('users')}${esc(tt('ngo_add'))}</button><a class="btn ghost" href="#/ngo/report">${icon('list')}${esc(tt('ngo_report'))}</a></div>
+      ${list.some((g) => g.kind === 'sample') ? `<p class="ngo-note">${icon('info')}<span>${esc(tt('ngo_demo_note'))}</span></p>` : ''}
+      <section class="card ngo-strip">
+        <div><span>${esc(tt('ngo_groups'))}</span><b>${list.length}</b></div>
+        <div><span>${esc(tt('ngo_members'))}</span><b>${sum('members')}</b></div>
+        <div><span>${esc(tt('ngo_savings'))}</span><b>${R(sum('savings'))}</b></div>
+        <div><span>${esc(tt('ngo_loans_out'))}</span><b>${R(sum('loans'))}</b></div>
+        <div class="${visit.length ? 'is-bad' : ''}"><span>${esc(tt('ngo_need_visit'))}</span><b>${visit.length}</b></div>
+      </section>
+      <section class="ngo-cols mt">
+        <div class="card ngo-visit">
+          <div class="card-head"><h3>${esc(tt('ngo_visit_title'))}</h3><span class="pill">${visit.length}</span></div>
+          ${visit.length ? `<div class="ngo-visit-list">${visit.map(visitRow).join('')}</div>` : `<div class="ngo-empty">${icon('checkc')}<span>${esc(tt('ngo_visit_none'))}</span></div>`}
+        </div>
+        <div class="card ngo-mix">
+          <div class="card-head"><h3>${esc(tt('ngo_rep_mix'))}</h3></div>
+          <div class="mix-bar" role="img" aria-label="${esc(mix.filter((m) => m.n).map((m) => `${m.k}: ${m.n}`).join(', '))}">${mix.filter((m) => m.n).map((m) => `<i class="g-${m.cls}" style="flex:${m.n / graded}"></i>`).join('')}</div>
+          <ul class="mix-list">${mix.map((m) => `<li><span class="grade g-${m.cls}">${esc(m.k)}</span><b>${m.n}</b></li>`).join('')}</ul>
+          <p class="hint">${esc(tt('ngo_grade_sub', { from: ngoShort(list[0] ? list[0].grade.from : L.localDate()), to: ngoShort(L.localDate()) }))}</p>
+        </div>
+      </section>
+      <section class="card mt ngo-all">
+        <div class="card-head"><h3>${esc(tt('ngo_all'))}</h3><span class="hint" id="ngoCount" aria-live="polite">${esc(tt('ngo_showing', { n: list.length, t: list.length }))}</span></div>
+        <div class="ngo-tools">
+          <label class="ngo-search">${icon('search')}<input id="ngoQ" type="search" placeholder="${esc(tt('ngo_search'))}" aria-label="${esc(tt('ngo_search'))}" autocomplete="off"></label>
+          <div class="ngo-chips" role="group" aria-label="${esc(tt('ngo_col_grade'))}">${chips.map(([k, l], i) => `<button class="chip-btn${i ? '' : ' on'}" data-f="${k}" aria-pressed="${i ? 'false' : 'true'}">${esc(l)}</button>`).join('')}</div>
+        </div>
+        <div class="ngo-table" role="table">
+          <div class="ngo-row head" role="row"><span>${esc(tt('ngo_col_group'))}</span><span class="c-n">${esc(tt('ngo_members'))}</span><span class="c-n">${esc(tt('ngo_savings'))}</span><span class="c-n">${esc(tt('ngo_loans_out'))}</span><span class="c-last">${esc(tt('ngo_col_last'))}</span><span class="c-grade">${esc(tt('ngo_col_grade'))}</span></div>
+          ${list.slice().sort((a, b) => ngoUrgency(a) - ngoUrgency(b)).map(row).join('')}
+        </div>
+        <div class="ngo-empty" id="ngoNone" hidden>${icon('search')}<span>${esc(tt('ngo_none_match'))}</span></div>
+      </section>`,
+      bind() {
+        let f = 'all';
+        const apply = () => {
+          const q = $('ngoQ').value.trim().toLowerCase();
+          let n = 0;
+          document.querySelectorAll('.ngo-row[data-band]').forEach((r) => {
+            const ok = (f === 'all' || r.dataset.band === f) && (!q || r.dataset.q.includes(q));
+            r.hidden = !ok;
+            if (ok) n++;
+          });
+          $('ngoCount').textContent = tt('ngo_showing', { n, t: list.length });
+          $('ngoNone').hidden = n > 0;
+        };
+        $('ngoQ').oninput = apply;
+        document.querySelectorAll('.ngo-chips [data-f]').forEach((b) => {
+          b.onclick = () => {
+            f = b.dataset.f;
+            document.querySelectorAll('.ngo-chips [data-f]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+            apply();
+          };
+        });
+        $('ngoAddBtn').onclick = ngoAddGroup;
+      },
+    };
+  }
+
+  function ngoGroupPage(id) {
+    const back = `<a class="back" href="#/ngo">${icon('left')}${esc(tt('back'))}</a>`;
+    const g = ngoList().find((x) => x.id === id);
+    if (!g) return { title: tt('nav_ngo'), sub: '', html: `${back}<section class="card"><div class="ngo-empty">${icon('alert')}<span>${esc(tt('ngo_not_found'))}</span></div></section>` };
+    const { group, history } = g.state;
+    const gr = g.grade;
+    const seen = (x) => {
+      const p = x.p;
+      if (x.marks === null) return tt('ngo_s_na');
+      if (x.key === 'meetings') return tt('ngo_s_meetings', { n: p.n, t: p.t });
+      if (x.key === 'attendance') return tt('ngo_s_attendance', { n: p.n, t: p.t });
+      if (x.key === 'savings' || x.key === 'interest') return tt('ngo_s_money', { v: R(p.v), t: R(p.t) });
+      if (x.key === 'books') return p.open ? tt('ngo_s_books_open', { date: ngoShort(p.date) }) : x.value ? tt('ngo_s_books_ok', { date: ngoShort(p.date) }) : tt('ngo_s_books_late', { date: ngoShort(p.date) });
+      if (x.key === 'principal') return tt('ngo_s_principal', { n: p.n, t: p.t });
+      return tt('ngo_s_idle', { p: p.pct });
+    };
+    const measure = (x) => `<div class="m-row${x.marks === null ? ' na' : x.value < 60 ? ' low' : ''}">
+      <span class="m-name">${esc(tt('ngo_m_' + x.key))}<small>${esc(seen(x))}</small></span>
+      <span class="m-bar" aria-hidden="true"><i style="width:${x.marks === null ? 0 : x.value}%"></i></span>
+      <span class="m-marks">${x.marks === null ? '—' : `${x.marks}<small> / ${x.max}</small>`}</span></div>`;
+    const recent = history.slice(0, 3);
+    const memberRow = (m) => {
+      const s = L.computeState(group, L.newMeeting(L.localDate())).rows[m.id];
+      const came = recent.filter((h) => { const r = (h.members || []).find((x) => x.id === m.id); return r && r.present; }).length;
+      return `<div class="ngo-mrow"><span class="title">${esc(nm(m))}</span><span class="c-n" data-l="${esc(tt('ngo_col_saved'))}">${R(s.savingsAfter)}</span><span class="c-n${s.loanAfter > 0 ? '' : ' dim'}" data-l="${esc(tt('ngo_col_loan'))}">${s.loanAfter > 0 ? R(s.loanAfter) : '—'}</span><span class="c-n" data-l="${esc(tt('ngo_col_came'))}">${recent.length ? `${came}<small> / ${recent.length}</small>` : '—'}</span></div>`;
+    };
+    const meetingRow = (h) => {
+      const n = (h.members && h.members.length) || group.members.length;
+      return `<div class="row"><span class="avatar" style="background:var(--bg-2);color:var(--ink-2)">${icon('calendar')}</span><div class="grow"><div class="title">${esc(fmtDate(h.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+        <div class="sub">${esc(tt('ngo_meeting_line', { p: h.totals.present, n, s: R(h.totals.saving), r: R(h.totals.repay), l: R(h.totals.loan) }))}</div></div></div>`;
+    };
+    const notes = ngoStore.notes[id] || [];
+    const added = g.added;
+    return {
+      title: ngoName(g),
+      sub: g.village,
+      html: `${back}
+      <section class="card ngo-head">
+        <div class="ngo-head-main">${ngoGrade(g, true)}<div><h2>${esc(ngoName(g))} ${ngoTag(g)}</h2><p class="hint">${esc(g.village)}</p>
+          <p class="ngo-score">${gr.state === 'new' ? esc(tt('ngo_new_note', { n: history.length })) : esc(tt('ngo_score', { p: gr.pct, m: gr.marks, t: gr.max }))}</p></div></div>
+        ${g.kind === 'mine' ? `<a class="btn ghost sm" href="#/home">${icon('home')}${esc(tt('ngo_open_app'))}</a>` : ''}
+      </section>
+      ${g.alerts.length ? `<section class="ngo-alerts mt">${g.alerts.map((a) => `<div class="ngo-alert-card ${a.level}">${icon(a.level === 'info' ? 'info' : 'alert')}<span>${a.level === 'info' ? '' : `<b>${esc(tt(a.level === 'urgent' ? 'ngo_urgent' : 'ngo_watch'))}</b> `}${esc(ngoAlertText(a))}</span></div>`).join('')}</section>` : ''}
+      ${added ? `<section class="card mt ngo-join"><div class="card-head"><h3>${esc(tt('ngo_join_title'))}</h3></div>
+        <div class="join-codes"><div><span>${esc(tt('ngo_code'))}</span><b>${esc(added.code)}</b></div><div><span>${esc(tt('ngo_pin'))}</span><b>${esc(added.pin)}</b></div></div>
+        <p class="hint">${esc(tt('ngo_join_sub'))}</p></section>` : ''}
+      <section class="card ngo-strip mt">
+        <div><span>${esc(tt('ngo_members'))}</span><b>${g.fig.members}</b></div>
+        <div><span>${esc(tt('ngo_savings'))}</span><b>${R(g.fig.savings)}</b></div>
+        <div><span>${esc(tt('ngo_loans_out'))}</span><b>${R(g.fig.loans)}</b></div>
+        <div><span>${esc(tt('ngo_cash'))}</span><b>${R(g.fig.cash)}</b></div>
+        <div><span>${esc(tt('ngo_col_last'))}</span><b class="sm">${esc(g.last ? ngoShort(g.last) : '—')}</b></div>
+      </section>
+      ${gr.state === 'graded' ? `<section class="card mt"><div class="card-head"><div><h3>${esc(tt('ngo_grade_title'))}</h3><p class="hint">${esc(tt('ngo_grade_sub', { from: ngoShort(gr.from), to: ngoShort(gr.to) }))}</p></div></div>
+        <div class="m-list">${gr.items.map(measure).join('')}</div>
+        <p class="ngo-missing">${icon('info')}<span>${esc(tt('ngo_missing', { t: gr.max }))}</span></p></section>` : ''}
+      ${group.members.length ? `<section class="ngo-cols mt">
+        <div class="card"><div class="card-head"><h3>${esc(tt('ngo_members'))}</h3><span class="pill">${group.members.length}</span></div>
+          <div class="ngo-mtable"><div class="ngo-mrow head"><span>${esc(tt('ngo_members'))}</span><span class="c-n">${esc(tt('ngo_col_saved'))}</span><span class="c-n">${esc(tt('ngo_col_loan'))}</span><span class="c-n">${esc(tt('ngo_col_came'))}</span></div>${group.members.map(memberRow).join('')}</div></div>
+        <div class="card"><div class="card-head"><h3>${esc(tt('ngo_meetings_title'))}</h3></div>
+          ${history.length ? `<div class="rows">${history.slice(0, 6).map(meetingRow).join('')}</div>` : `<div class="ngo-empty">${icon('calendar')}<span>${esc(tt('ngo_a_no_data'))}</span></div>`}</div>
+      </section>` : ''}
+      <section class="card mt ngo-notes">
+        <div class="card-head"><h3>${esc(tt('ngo_notes_title'))}</h3>${icon('note')}</div>
+        <form id="ngoNoteForm" novalidate><label class="sr-only" for="ngoNote">${esc(tt('ngo_notes_title'))}</label>
+          <textarea id="ngoNote" rows="3" maxlength="2000" placeholder="${esc(tt('ngo_notes_ph'))}"></textarea>
+          <p class="field-err" id="ngoNoteErr" role="alert" hidden></p>
+          <div class="btn-row"><button class="btn dark sm" type="submit">${icon('check')}${esc(tt('ngo_notes_save'))}</button></div></form>
+        ${notes.length ? `<ul class="ngo-note-list">${notes.map((n) => `<li><time>${esc(fmtDate(n.at.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' }))}</time><p>${esc(n.text)}</p></li>`).join('')}</ul>` : `<p class="hint">${esc(tt('ngo_notes_none'))}</p>`}
+      </section>`,
+      bind() {
+        $('ngoNoteForm').onsubmit = (e) => {
+          e.preventDefault();
+          const text = $('ngoNote').value.trim();
+          if (!text) { $('ngoNoteErr').textContent = tt('ngo_notes_empty'); $('ngoNoteErr').hidden = false; $('ngoNote').focus(); return; }
+          ngoStore.notes[id] = [{ at: new Date().toISOString(), text }, ...(ngoStore.notes[id] || [])].slice(0, 100);
+          if (!ngoSave()) { $('ngoNoteErr').textContent = tt('ngo_save_failed'); $('ngoNoteErr').hidden = false; return; }
+          toast(tt('ngo_notes_saved'));
+          render();
+        };
+      },
+    };
+  }
+
+  function ngoReportRows(list) {
+    return list.slice().sort((a, b) => ngoUrgency(a) - ngoUrgency(b)).map((g) => {
+      const it = (k) => g.grade.items.find((x) => x.key === k);
+      const v = (k) => { const x = it(k); return x && x.value !== null ? x.value : null; };
+      const top = g.alerts[0];
+      return { g, name: ngoName(g), village: String(g.village || '').split(',')[0], members: g.fig.members, meet: it('meetings') ? `${it('meetings').p.n}/${it('meetings').p.t}` : '—',
+        att: v('attendance'), sav: v('savings'), rep: v('principal'), score: g.grade.pct, grade: g.grade.grade || tt('ngo_new'), issue: top ? ngoAlertText(top) : tt('ngo_nothing') };
+    });
+  }
+  function ngoReportPage() {
+    const list = ngoList();
+    const rows = ngoReportRows(list);
+    const pc = (n) => (n === null || n === undefined ? '—' : n + '%');
+    const from = list[0] ? list[0].grade.from : L.localDate();
+    const mix = ['A+', 'A', 'B+', 'B', 'C'].map((k) => `<li><span class="grade g-${GRADE_CLS[k]}">${k}</span><b>${list.filter((g) => g.grade.grade === k).length}</b></li>`).join('')
+      + `<li><span class="grade g-new">${esc(tt('ngo_new'))}</span><b>${list.filter((g) => g.grade.state === 'new').length}</b></li>`;
+    return {
+      title: tt('ngo_report'),
+      sub: tt('ngo_rep_sub', { n: list.length, from: ngoShort(from), to: ngoShort(L.localDate()) }),
+      html: `<a class="back bf-noprint" href="#/ngo">${icon('left')}${esc(tt('back'))}</a>
+      <div class="ngo-actions bf-noprint"><button class="btn dark" id="ngoPrint">${icon('shield')}${esc(tt('bf_print'))}</button><button class="btn ghost" id="ngoCsv">${icon('list')}${esc(tt('ngo_csv'))}</button></div>
+      <section class="card ngo-report">
+        <div class="card-head"><div><h2>${esc(tt('ngo_report'))}</h2><p class="hint">${esc(tt('ngo_rep_sub', { n: list.length, from: fmtDate(from, { day: 'numeric', month: 'long', year: 'numeric' }), to: fmtDate(L.localDate(), { day: 'numeric', month: 'long', year: 'numeric' }) }))}</p></div></div>
+        <ul class="mix-list">${mix}</ul>
+        <div class="rep-scroll"><table class="rep-table">
+          <thead><tr><th>${esc(tt('ngo_col_group'))}</th><th class="n">${esc(tt('ngo_members'))}</th><th class="n">${esc(tt('ngo_col_meet3'))}</th><th class="n">${esc(tt('ngo_m_attendance'))}</th><th class="n">${esc(tt('ngo_savings'))}</th><th class="n">${esc(tt('ngo_col_rep'))}</th><th class="n">${esc(tt('ngo_col_score'))}</th><th>${esc(tt('ngo_col_grade'))}</th><th>${esc(tt('ngo_col_issue'))}</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td><b>${esc(r.name)}</b><small>${esc(r.village)}</small></td><td class="n">${r.members}</td><td class="n">${esc(r.meet)}</td><td class="n">${pc(r.att)}</td><td class="n">${pc(r.sav)}</td><td class="n">${pc(r.rep)}</td><td class="n">${pc(r.score)}</td><td>${ngoGrade(r.g)}</td><td class="issue">${esc(r.issue)}</td></tr>`).join('')}</tbody>
+        </table></div>
+        <p class="hint rep-foot">${esc(tt('ngo_rep_foot'))}</p>
+      </section>`,
+      bind() {
+        $('ngoPrint').onclick = () => window.print();
+        $('ngoCsv').onclick = () => {
+          const q = (v) => `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`;
+          const head = [tt('ngo_col_group'), tt('ngo_col_village'), tt('ngo_members'), tt('ngo_col_meet3'), tt('ngo_m_attendance') + ' %', tt('ngo_savings') + ' %', tt('ngo_col_rep') + ' %', tt('ngo_col_score') + ' %', tt('ngo_col_grade'), tt('ngo_col_issue')];
+          const lines = [head, ...rows.map((r) => [r.name, r.village, r.members, r.meet, r.att, r.sav, r.rep, r.score, r.grade, r.issue])].map((l) => l.map(q).join(','));
+          const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `baithak-grading-${L.localDate()}.csv`;
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        };
+      },
+    };
+  }
+
+  // Adding a group: a name and village, and a code and PIN for its bookkeeper.
+  function ngoAddGroup() {
+    openModal(`
+      <form id="ngoAddForm" novalidate>
+        <h3>${esc(tt('ngo_add_title'))}</h3>
+        <label class="field">${esc(tt('ngo_f_name'))}<input id="ngoFName" maxlength="80" autocomplete="off" required></label>
+        <label class="field">${esc(tt('ngo_f_village'))}<input id="ngoFVillage" maxlength="80" autocomplete="off" required></label>
+        <label class="field">${esc(tt('ngo_f_leader'))}<input id="ngoFLeader" maxlength="60" autocomplete="off"></label>
+        <label class="field">${esc(tt('ngo_f_phone'))}<input id="ngoFPhone" type="tel" inputmode="numeric" maxlength="14" autocomplete="off"></label>
+        <p class="field-err" id="ngoFErr" role="alert" hidden></p>
+        <div class="modal-actions"><button type="button" class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button type="submit" class="btn primary">${esc(tt('ngo_add'))}</button></div>
+      </form>`, (b) => {
+      b.querySelector('[data-a=no]').onclick = closeModal;
+      $('ngoFName').focus();
+      $('ngoAddForm').onsubmit = (e) => {
+        e.preventDefault();
+        const name = $('ngoFName').value.trim().replace(/\s+/g, ' ');
+        const village = $('ngoFVillage').value.trim().replace(/\s+/g, ' ');
+        const phone = $('ngoFPhone').value.replace(/[\s-]/g, '').replace(/^\+?91/, '');
+        const fail = (key, el) => { $('ngoFErr').textContent = tt(key); $('ngoFErr').hidden = false; el.setAttribute('aria-invalid', 'true'); el.focus(); };
+        b.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+        if (!name) return fail('ngo_err_name', $('ngoFName'));
+        if (!village) return fail('ngo_err_village', $('ngoFVillage'));
+        if (phone && !/^[6-9]\d{9}$/.test(phone)) return fail('ngo_err_phone', $('ngoFPhone'));
+        const same = (a, c) => a.toLowerCase() === c.toLowerCase();
+        if (ngoStore.added.some((g) => same(g.name, name) && same(g.village, village))) return fail('ngo_err_dup', $('ngoFName'));
+        const pick = (n, set) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => set[x % set.length]).join('');
+        const added = { id: 'g' + pick(8, 'abcdefghijkmnpqrstuvwxyz23456789'), name, village, leader: $('ngoFLeader').value.trim(), phone,
+          code: pick(6, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), pin: pick(4, '0123456789'), createdAt: new Date().toISOString() };
+        ngoStore.added.unshift(added);
+        if (!ngoSave()) { ngoStore.added.shift(); $('ngoFErr').textContent = tt('ngo_save_failed'); $('ngoFErr').hidden = false; return; }
+        closeModal();
+        toast(tt('ngo_added'));
+        location.hash = '#/ngo/' + added.id;
+      };
+    });
+  }
+
   // ---------- shell and router ----------
   const NAV = [['home', 'home', 'nav_home'], ['meeting', 'mic', 'nav_meeting'], ['register', 'register', 'nav_register'],
-    ['members', 'users', 'nav_members'], ['reports', 'chart', 'nav_reports'], ['settings', 'settings', 'nav_settings']];
+    ['members', 'users', 'nav_members'], ['reports', 'chart', 'nav_reports'], ['ngo', 'org', 'nav_ngo'], ['settings', 'settings', 'nav_settings']];
   const TABS = ['home', 'register', 'meeting', 'members', 'reports']; // phone tab bar; settings sits in the top bar
   function route() {
     const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
@@ -2784,7 +3123,8 @@
     renderShell(page);
     const view = $('view');
     const builder = { home: homePage, meeting: meetingPage, register: registerPage, members: id ? () => memberPage(id) : membersPage,
-      meetings: id ? () => meetingRecordPage(decodeURIComponent(id)) : reportsPage, reports: reportsPage, settings: settingsPage, bankfile: bankFilePage }[page] || homePage;
+      meetings: id ? () => meetingRecordPage(decodeURIComponent(id)) : reportsPage, reports: reportsPage, settings: settingsPage, bankfile: bankFilePage,
+      ngo: id === 'report' ? ngoReportPage : id ? () => ngoGroupPage(decodeURIComponent(id)) : ngoPage }[page] || homePage;
     chartId = 0;
     chartSlots.length = 0;
     const pageData = builder();

@@ -7,8 +7,8 @@
 //   open app is then told, and it opens the new version when nothing is being said or typed.
 // - Font files never change at the same address, so a saved font is used without the network;
 //   the small font lists are used from the saved copy and refreshed in the background.
-const CACHE = 'baithak-v4';
-const APP_FILES = ['./', 'index.html', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'passbook.js', 'crowd.js', 'effects.js', 'app.js', 'passbook.html',
+const CACHE = 'baithak-v5';
+const APP_FILES = ['./', 'index.html', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'ngo.js', 'passbook.js', 'crowd.js', 'effects.js', 'app.js', 'passbook.html',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
