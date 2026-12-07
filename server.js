@@ -1,22 +1,38 @@
 // Baithak server: serves the web app, keeps the group's ledger in a database
 // and sends optional SMS. No dependencies and no keys needed to start.
+'use strict';
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { openStore, BadState } = require('./db');
+const L = require('./public/ledger.js');
+const I = require('./public/i18n.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const SMS_API_KEY = process.env.SMS_API_KEY || '';
 const SMS_API_URL = process.env.SMS_API_URL || '';
-// Optional. When set, the ledger API and SMS need this PIN (sent by the app as X-Baithak-Pin).
+// Optional. When set, the ledger, speech and SMS need this PIN (sent by the app as X-Baithak-Pin).
 const ACCESS_PIN = process.env.ACCESS_PIN || '';
-const smsSent = []; // times of recent SMS, for the hourly limit
-const crypto = require('crypto');
-const pinFails = new Map(); // address -> recent wrong PIN times
-const samePin = (a, b) => { const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-const MAX_BODY = 5 * 1024 * 1024;
+// Optional. With a Wispr Flow API key the app sends meeting audio to Wispr Flow for speech-to-text;
+// without one it uses the browser's own speech recognition. The key never leaves the server.
+const WISPR_API_KEY = process.env.WISPR_API_KEY || '';
+const WISPR_API_URL = process.env.WISPR_API_URL || 'https://platform-api.wisprflow.ai/api/v1/dash/api';
+const dailyLimit = Number(process.env.WISPR_DAILY_LIMIT);
+const WISPR_DAILY_LIMIT = Number.isFinite(dailyLimit) && dailyLimit > 0 ? Math.floor(dailyLimit) : 1000;
+// Names the app may be opened at without a PIN, besides localhost and IP addresses, e.g. "baithak.example.org".
+const ALLOWED_HOSTS = String(process.env.ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+// Behind one reverse proxy (nginx, a tunnel, a cloud host), TRUST_PROXY=1 makes the limits count each
+// phone (the address the proxy saw) instead of the proxy itself.
+const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '');
+const LANG_CODES = I.LANGS.map((l) => l.code);
+// Words Wispr Flow should spell the way the parser knows them.
+const SHG_WORDS = ['bachat', 'kist', 'byaaj', 'loan', 'jurmana', 'haazir', 'gairhaazir', 'baithak', 'hisaab', 'nikale', 'wapas',
+  'बचत', 'किस्त', 'ब्याज', 'लोन', 'जुर्माना', 'हाज़िर', 'गैरहाज़िर', 'बैठक', 'हिसाब', 'निकाले', 'वापस'];
+// The first save of a ledger with years of meetings is large; later saves send only what changed.
+const MAX_BODY = 12 * 1024 * 1024;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -29,9 +45,36 @@ const TYPES = {
   '.ico': 'image/x-icon',
 };
 
+// Sent with every response: scripts and data only from this server (fonts from Google Fonts),
+// no framing by other sites, no guessing of file types, no address sent on to other sites.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': CSP,
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)',
+};
+
+function send(res, status, headers, body) {
+  res.writeHead(status, { ...SECURITY_HEADERS, ...headers });
+  res.end(body);
+}
 function sendJson(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
+  send(res, status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, JSON.stringify(body));
 }
 
 // Collects the raw bytes first, so a Hindi letter split across two network chunks stays whole.
@@ -55,10 +98,144 @@ function readJson(req, limit) {
   });
 }
 
-// Sends an SMS through any HTTP gateway that accepts {to, message} JSON
-// with a bearer key. Without a key it says so instead of failing silently.
-async function handleSms(store, req, res) {
-  if (!SMS_API_KEY || !SMS_API_URL) {
+// ---------- who is asking ----------
+// The address limits are counted against. One home or phone is given a whole /64 of IPv6
+// addresses, so IPv6 counts per /64. With TRUST_PROXY the proxy's last X-Forwarded-For entry is used.
+function clientKey(req, trustProxy) {
+  const fwd = trustProxy && req.headers['x-forwarded-for'];
+  let ip = String(fwd ? fwd.split(',').pop() : req.socket.remoteAddress || '').trim().toLowerCase().replace(/%.*$/, '');
+  if (/^::ffff:\d+\.\d+\.\d+\.\d+$/.test(ip)) ip = ip.slice(7); // an IPv4 address written the IPv6 way
+  if (!ip.includes(':')) return ip || '?';
+  const [head, tail] = ip.split('::');
+  const a = head ? head.split(':') : [];
+  const b = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const full = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
+function hostName(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v.startsWith('[')) return v.slice(0, v.indexOf(']') + 1);
+  return v.replace(/:\d*$/, '');
+}
+// Without a PIN, the ledger answers only at this machine's own names and addresses, so a page on some
+// other site cannot reach it by pointing its own name at this machine (DNS rebinding).
+function hostAllowed(name, extra) {
+  if (!name) return false;
+  if (name === 'localhost' || name.endsWith('.localhost')) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(name) || /^\[[0-9a-f:.]+\]$/.test(name)) return true; // an address, not a name
+  return extra.some((h) => (h.startsWith('.') ? name === h.slice(1) || name.endsWith(h) : name === h));
+}
+// A change must come from the app's own page: another site cannot send one from a visitor's browser.
+function sameOrigin(req, trustProxy) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') return false;
+  const origin = req.headers.origin;
+  if (origin === undefined) return true; // not sent: not a cross-site browser request, and only JSON is taken
+  let o;
+  try { o = new URL(origin); } catch (e) { return false; }
+  const host = String((trustProxy && req.headers['x-forwarded-host']) || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  return o.host.toLowerCase() === host;
+}
+const isJson = (req) => /^application\/json\s*(;|$)/i.test(String(req.headers['content-type'] || ''));
+const digest = (v) => crypto.createHash('sha256').update(String(v || '')).digest();
+const samePin = (given, pin) => crypto.timingSafeEqual(digest(given), digest(pin));
+
+// Times of recent events per client, kept only as long as they count.
+function recent(map, key, windowMs) {
+  const since = Date.now() - windowMs;
+  const list = (map.get(key) || []).filter((t) => t > since);
+  if (list.length) map.set(key, list); else map.delete(key);
+  return list;
+}
+function note(map, key, windowMs) {
+  const list = recent(map, key, windowMs);
+  list.push(Date.now());
+  map.delete(key);
+  map.set(key, list); // last used goes last
+  if (map.size > 5000) for (const k of map.keys()) { map.delete(k); if (map.size <= 4000) break; } // the oldest go first
+}
+
+// ---------- speech ----------
+// Wispr Flow takes 16 kHz mono 16-bit PCM WAV. The whole file is checked here, so nothing else, and
+// nothing long, can spend the group's Wispr Flow credits. Returns the seconds of sound, or -1.
+function wavSeconds(buf) {
+  if (buf.length < 44 || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') return -1;
+  let fmt = null;
+  for (let at = 12; at + 8 <= buf.length;) {
+    const id = buf.toString('latin1', at, at + 4);
+    const size = buf.readUInt32LE(at + 4);
+    if (id === 'fmt ' && size >= 16 && at + 24 <= buf.length) {
+      fmt = { format: buf.readUInt16LE(at + 8), channels: buf.readUInt16LE(at + 10), rate: buf.readUInt32LE(at + 12), bits: buf.readUInt16LE(at + 22) };
+    } else if (id === 'data') {
+      if (!fmt || fmt.format !== 1 || fmt.channels !== 1 || fmt.rate !== 16000 || fmt.bits !== 16) return -1;
+      return Math.min(size, buf.length - at - 8) / 32000;
+    }
+    at += 8 + size + (size % 2);
+  }
+  return -1;
+}
+
+// POST /api/stt {audio: base64 16 kHz WAV, lang}: speech-to-text through Wispr Flow.
+// The members' names go along as dictionary words, so Flow spells them the way the ledger has them.
+async function handleStt(ctx, req, res) {
+  const { store, wispr, limits } = ctx;
+  if (!wispr.key) return sendJson(res, 503, { error: 'Wispr Flow key not set.' });
+  let body;
+  try {
+    body = await readJson(req, 4 * 1024 * 1024); // about a minute and a half of 16 kHz audio
+  } catch (e) {
+    return sendJson(res, e.status || 400, { error: 'Bad request.' });
+  }
+  const audio = body && typeof body.audio === 'string' ? body.audio : '';
+  if (!audio || audio.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return sendJson(res, 400, { error: 'audio must be base64 WAV.' });
+  const seconds = wavSeconds(Buffer.from(audio, 'base64'));
+  if (seconds < 0) return sendJson(res, 400, { error: 'audio must be 16 kHz mono 16-bit WAV.' });
+  if (seconds < 0.25 || seconds > 60) return sendJson(res, 400, { error: 'audio must be between a quarter of a second and a minute long.' });
+  const today = L.localDate();
+  if (limits.sttDay !== today) { limits.sttDay = today; limits.sttCount = 0; }
+  if (limits.sttCount >= wispr.daily) return sendJson(res, 429, { error: 'Speech limit for today reached.', daily: true });
+  const who = ctx.client(req);
+  if (recent(limits.stt, '*', 60000).length >= 60 || recent(limits.stt, who, 60000).length >= 15) {
+    return sendJson(res, 429, { error: 'Too many requests. Try again in a minute.' });
+  }
+  note(limits.stt, '*', 60000);
+  note(limits.stt, who, 60000);
+  limits.sttCount++;
+  const lang = LANG_CODES.includes(body.lang) ? body.lang : 'hi';
+  // People mix English into every language here ("Sunita 100 saving"), so English is always allowed.
+  const language = lang === 'en' ? ['en', 'hi'] : [lang, 'en'];
+  const live = store.live();
+  const names = [];
+  for (const m of (live && live.group.members) || []) names.push(m.name, ...Object.values(m.names || {}), ...(m.aliases || []));
+  const dictionary = [...new Set([...names, ...SHG_WORDS].filter((w) => typeof w === 'string' && w))].slice(0, 300);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(wispr.url, {
+      method: 'POST',
+      signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${wispr.key}` },
+      body: JSON.stringify({ audio, language, context: { app: { name: 'Baithak', type: 'other' }, dictionary_context: dictionary } }),
+    });
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* not JSON */ }
+    if (!r.ok || !data || typeof data.text !== 'string') return sendJson(res, 502, { error: `Wispr Flow error ${r.status}.` });
+    return sendJson(res, 200, { text: data.text, language: data.detected_language || lang, ms: data.total_time || null });
+  } catch (e) {
+    return sendJson(res, 502, { error: 'Could not reach Wispr Flow.' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- SMS ----------
+// POST /api/sms {memberId, lang}: sends a member's balance slip to the phone number saved for her.
+// The server writes the slip from its own copy of the ledger, so the text is always the ledger's,
+// and slips go only to members' saved numbers: at most 30 an hour, 3 an hour to one member.
+async function handleSms(ctx, req, res) {
+  const { store, sms, limits } = ctx;
+  if (!sms.key || !sms.url) {
     return sendJson(res, 503, { sent: false, message: 'SMS key not set: preview only. Set SMS_API_KEY and SMS_API_URL in .env.' });
   }
   let body;
@@ -67,32 +244,36 @@ async function handleSms(store, req, res) {
   } catch (e) {
     return sendJson(res, e.status || 400, { sent: false, message: 'Bad request.' });
   }
-  const to = String(body.to || '').replace(/\D/g, '');
-  if (!/^[6-9]\d{9}$/.test(to.slice(-10))) {
-    return sendJson(res, 400, { sent: false, message: 'Enter a valid 10-digit mobile number.' });
-  }
-  // Not an open relay: slips go only to a phone number saved on a member, at most 30 an hour.
-  const state = store.read().state;
-  const phones = new Set(((state && state.group.members) || []).map((m) => String(m.phone || '').replace(/\D/g, '').slice(-10)).filter(Boolean));
-  if (!phones.has(to.slice(-10))) return sendJson(res, 403, { sent: false, message: "Slips can only go to a member's saved phone number." });
-  const hourAgo = Date.now() - 3600000;
-  while (smsSent.length && smsSent[0] < hourAgo) smsSent.shift();
-  if (smsSent.length >= 30) return sendJson(res, 429, { sent: false, message: 'SMS limit reached for this hour.' });
-  smsSent.push(Date.now());
+  const live = store.live();
+  const member = live && body && typeof body.memberId === 'string' ? live.group.members.find((m) => m.id === body.memberId) : null;
+  if (!member) return sendJson(res, 404, { sent: false, message: 'No such member.' });
+  const to = String(member.phone || '').replace(/\D/g, '').slice(-10);
+  if (!/^[6-9]\d{9}$/.test(to)) return sendJson(res, 400, { sent: false, message: "Save the member's 10-digit mobile number first." });
+  if (recent(limits.sms, '*', 3600000).length >= 30) return sendJson(res, 429, { sent: false, message: 'SMS limit reached for this hour.' });
+  if (recent(limits.sms, member.id, 3600000).length >= 3) return sendJson(res, 429, { sent: false, message: 'This member already got 3 slips this hour.' });
+  note(limits.sms, '*', 3600000);
+  note(limits.sms, member.id, 3600000);
+  const lang = LANG_CODES.includes(body.lang) ? body.lang : 'hi';
+  const row = L.computeState(live.group, live.meeting).rows[member.id];
+  const day = (live.meeting.started && live.meeting.date) || L.localDate();
+  const date = new Date(day + 'T00:00:00').toLocaleDateString(I.locale(lang), { day: 'numeric', month: 'short', year: 'numeric' });
+  const message = I.slipSms(lang, live.group, date, member, row);
   try {
-    const r = await fetch(SMS_API_URL, {
+    const r = await fetch(sms.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SMS_API_KEY}` },
-      body: JSON.stringify({ to: '+91' + to.slice(-10), message: String(body.message || '').slice(0, 600) }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sms.key}` },
+      body: JSON.stringify({ to: '+91' + to, message }),
     });
-    return sendJson(res, r.ok ? 200 : 502, { sent: r.ok, message: r.ok ? 'SMS sent.' : `Gateway error ${r.status}.` });
+    return sendJson(res, r.ok ? 200 : 502, { sent: r.ok, message: r.ok ? 'SMS sent.' : `Gateway error ${r.status}.`, text: message });
   } catch (e) {
     return sendJson(res, 502, { sent: false, message: 'Could not reach the SMS gateway.' });
   }
 }
 
-// PUT /api/state {baseRev, state}: saves only if nobody else saved since baseRev,
-// otherwise answers 409 with the newer ledger so the app can merge or reload.
+// ---------- the ledger ----------
+// PUT /api/state {baseRev, state}: saves only if nobody else saved since baseRev, otherwise answers
+// 409 with the newer ledger so the app can merge or reload. Closed meetings the server already has
+// come as {id, stub: true, sig}; the answer gives the fingerprints of those sent in full.
 async function handleSave(store, req, res) {
   let body;
   try {
@@ -103,8 +284,8 @@ async function handleSave(store, req, res) {
   if (!body || !Number.isInteger(body.baseRev)) return sendJson(res, 400, { error: 'baseRev is required.' });
   try {
     const result = store.write(body.baseRev, body.state);
-    if (!result.ok) return sendJson(res, 409, { rev: result.rev, updatedAt: result.updatedAt, state: result.state });
-    return sendJson(res, 200, { rev: result.rev, updatedAt: result.updatedAt });
+    if (!result.ok) return sendJson(res, 409, { rev: result.rev, updatedAt: result.updatedAt, state: result.state, sigs: result.sigs });
+    return sendJson(res, 200, { rev: result.rev, updatedAt: result.updatedAt, sigs: result.sigs });
   } catch (e) {
     if (e instanceof BadState) return sendJson(res, 400, { error: e.message });
     console.error('Save failed:', e);
@@ -112,53 +293,94 @@ async function handleSave(store, req, res) {
   }
 }
 
+// POST /api/pull {have: {meetingId: fingerprint}}: the ledger, with the closed meetings the app
+// already holds sent as stubs that it fills in from its own copy.
+async function handlePull(store, req, res) {
+  let body;
+  try {
+    body = await readJson(req, 2 * 1024 * 1024);
+  } catch (e) {
+    return sendJson(res, e.status || 400, { error: e.message });
+  }
+  const have = body && body.have && typeof body.have === 'object' && !Array.isArray(body.have) ? body.have : {};
+  return sendJson(res, 200, { ...store.read(have), storage: store.kind });
+}
+
 function serveStatic(req, res, pathname) {
   let urlPath;
-  try { urlPath = decodeURIComponent(pathname); } catch (e) { res.writeHead(400); return res.end('Bad path'); }
+  try { urlPath = decodeURIComponent(pathname); } catch (e) { return send(res, 400, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Bad path'); }
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== PUBLIC_DIR) {
-    res.writeHead(403);
-    return res.end('Forbidden');
+    return send(res, 403, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Forbidden');
   }
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Not found');
-    }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(filePath)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(req.method === 'HEAD' ? undefined : data);
+  // An ETag lets the browser and the service worker check for a new version without downloading it again.
+  fs.stat(filePath, (statErr, st) => {
+    if (statErr || !st.isFile()) return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not found');
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const cacheHeaders = { 'Cache-Control': 'no-cache', ETag: etag };
+    if (String(req.headers['if-none-match'] || '').split(/\s*,\s*/).includes(etag)) return send(res, 304, cacheHeaders);
+    fs.readFile(filePath, (err, data) => {
+      if (err) return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not found');
+      return send(res, 200, { 'Content-Type': TYPES[path.extname(filePath)] || 'application/octet-stream', ...cacheHeaders },
+        req.method === 'HEAD' ? undefined : data);
+    });
   });
 }
 
 function createServer(opts) {
-  const store = (opts && opts.store) || openStore(DATA_DIR);
-  const pin = opts && opts.pin !== undefined ? opts.pin : ACCESS_PIN;
+  const o = opts || {};
+  const store = o.store || openStore(DATA_DIR);
+  const pin = o.pin !== undefined ? o.pin : ACCESS_PIN;
+  const allowedHosts = o.allowedHosts || ALLOWED_HOSTS;
+  const trustProxy = o.trustProxy !== undefined ? o.trustProxy : TRUST_PROXY;
+  const ctx = {
+    store,
+    wispr: { key: o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
+    sms: { key: o.smsKey !== undefined ? o.smsKey : SMS_API_KEY, url: o.smsUrl !== undefined ? o.smsUrl : SMS_API_URL },
+    limits: { pinFails: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map() },
+    client: (req) => clientKey(req, trustProxy),
+  };
+  const { limits } = ctx;
   const server = http.createServer((req, res) => {
-    const { pathname } = new URL(req.url, 'http://localhost');
+    let pathname;
+    try { pathname = new URL(req.url, 'http://localhost').pathname; } catch (e) { return sendJson(res, 400, { error: 'Bad request.' }); }
     const m = req.method;
     if (pathname === '/api/health') return sendJson(res, 200, { ok: true, storage: store.kind });
-    if (pathname === '/api/config') return sendJson(res, 200, { smsConfigured: Boolean(SMS_API_KEY && SMS_API_URL), storage: store.kind, pinRequired: Boolean(pin) });
-    if (pin && ['/api/state', '/api/rev', '/api/sms'].includes(pathname)) {
-      const who = req.socket.remoteAddress || '?';
-      const recent = (pinFails.get(who) || []).filter((t) => t > Date.now() - 600000);
-      if (recent.length >= 5) return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
-      if (!samePin(req.headers['x-baithak-pin'], pin)) {
-        if (req.headers['x-baithak-pin']) { recent.push(Date.now()); pinFails.set(who, recent); }
-        return sendJson(res, 401, { error: 'PIN required.' });
+    if (pathname === '/api/config') {
+      return sendJson(res, 200, { smsConfigured: Boolean(ctx.sms.key && ctx.sms.url), storage: store.kind, pinRequired: Boolean(pin), wispr: Boolean(ctx.wispr.key) });
+    }
+    if (pathname.startsWith('/api/')) {
+      if (!pin && !hostAllowed(hostName(req.headers.host), allowedHosts)) {
+        return sendJson(res, 403, { error: `The ledger does not answer at "${hostName(req.headers.host)}": set ACCESS_PIN, or add the name to ALLOWED_HOSTS.` });
       }
+      if (m !== 'GET' && m !== 'HEAD') {
+        if (!isJson(req)) return sendJson(res, 415, { error: 'Send JSON.' });
+        if (!sameOrigin(req, trustProxy)) return sendJson(res, 403, { error: 'Changes must come from the Baithak app itself.' });
+      }
+      if (pin) {
+        const who = ctx.client(req);
+        if (recent(limits.pinFails, who, 600000).length >= 5) return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
+        if (!samePin(req.headers['x-baithak-pin'], pin)) {
+          if (req.headers['x-baithak-pin']) note(limits.pinFails, who, 600000);
+          return sendJson(res, 401, { error: 'PIN required.' });
+        }
+        limits.pinFails.delete(who);
+      }
+      if (pathname === '/api/rev' && m === 'GET') return sendJson(res, 200, { rev: store.rev() });
+      if (pathname === '/api/state' && m === 'GET') return sendJson(res, 200, { ...store.read(), storage: store.kind });
+      if (pathname === '/api/state' && m === 'PUT') return handleSave(store, req, res);
+      if (pathname === '/api/pull' && m === 'POST') return handlePull(store, req, res);
+      if (pathname === '/api/sms' && m === 'POST') return handleSms(ctx, req, res);
+      if (pathname === '/api/stt' && m === 'POST') return handleStt(ctx, req, res);
+      return sendJson(res, 404, { error: 'Not found.' });
     }
-    if (pathname === '/api/rev' && m === 'GET') return sendJson(res, 200, { rev: store.rev() });
-    if (pathname === '/api/state' && m === 'GET') return sendJson(res, 200, { ...store.read(), storage: store.kind });
-    if (pathname === '/api/state' && m === 'PUT') return handleSave(store, req, res);
-    if (pathname === '/api/sms' && m === 'POST') return handleSms(store, req, res);
-    if (pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'Not found.' });
-    if (m !== 'GET' && m !== 'HEAD') {
-      res.writeHead(405);
-      return res.end();
-    }
+    if (m !== 'GET' && m !== 'HEAD') return send(res, 405, {}, '');
     return serveStatic(req, res, pathname);
   });
+  // A slow or stuck client cannot hold the server forever.
+  server.requestTimeout = 120000;
+  server.headersTimeout = 20000;
   server.store = store;
   return server;
 }
@@ -175,10 +397,18 @@ if (require.main === module) {
     console.log(`Baithak running on http://localhost:${PORT}`);
     console.log(`Ledger saved in ${server.store.file} (${server.store.kind === 'sqlite' ? 'SQLite' : 'JSON file: use Node 22.5+ for SQLite'})`);
     console.log(SMS_API_KEY ? 'SMS gateway: configured' : 'SMS gateway: key not set (preview only)');
+    console.log(WISPR_API_KEY ? `Speech: Wispr Flow API (at most ${WISPR_DAILY_LIMIT} a day)` : "Speech: the browser's own (set WISPR_API_KEY to use Wispr Flow)");
+    if (!ACCESS_PIN) {
+      console.log('No ACCESS_PIN: anyone on this network who opens the app can read and change the ledger. Set ACCESS_PIN to protect it.');
+      console.log(`Without a PIN the ledger answers only at localhost and IP addresses${ALLOWED_HOSTS.length ? ' and ' + ALLOWED_HOSTS.join(', ') : ' (add names with ALLOWED_HOSTS)'}.`);
+      if (WISPR_API_KEY) console.log('Wispr Flow is on without ACCESS_PIN: anyone who can open the app can use the Wispr Flow credits.');
+    } else if (ACCESS_PIN.length < 6) {
+      console.log('ACCESS_PIN is short: use 6 or more characters. Wrong PINs are limited per phone, but a short PIN can still be guessed from many addresses.');
+    }
   });
   const stop = () => { server.close(); server.store.close(); process.exit(0); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
 
-module.exports = { createServer };
+module.exports = { createServer, clientKey, hostAllowed, wavSeconds };

@@ -2,27 +2,36 @@
 // Uses SQLite (built into Node 22.5+, no install). On older Node it falls back
 // to a JSON file with exactly the same behaviour, so the app always starts.
 //
-// The app sends its whole ledger on every change. Each save is checked against
-// a revision number (so two phones cannot silently overwrite each other) and is
-// written in one transaction (so a crash never leaves half a meeting).
+// Each save is checked against a revision number (so two phones cannot silently overwrite each
+// other) and is written in one transaction (so a crash never leaves half a meeting). A closed
+// meeting the server already has arrives as {id, stub: true, sig} and is left as it is, so a save
+// only writes what changed, however many meetings the group has held.
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const L = require('./public/ledger.js');
 
-const TYPES = ['saving', 'repay', 'interest', 'loan', 'fine'];
-const TOTAL_KEYS = [...TYPES, 'present', 'absent', 'markedAbsent'];
+const S = L.shape; // the stored shape of meetings, shared with the app
+const LIMIT = 1e9; // ₹100 crore: no figure of a self-help group comes anywhere near it
 
 // ---------- checking what the app sends ----------
 class BadState extends Error {}
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isObj = S.isObj;
 const list = (v) => (Array.isArray(v) ? v : []);
-const text = (v, max) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
-const amount = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
-const tri = (v) => (v === true ? true : v === false ? false : null);
-const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '');
+const text = S.text;
+const lenient = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
 const plain = (v) => JSON.parse(JSON.stringify(v)); // the exact form a JSON column gives back
-// Ids end up in links and attributes in the app, so only letters, digits, - and _ are kept.
-const safeId = (v) => text(v, 64).replace(/[^A-Za-z0-9_-]/g, '_');
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+// Money must be a real number of rupees. A blank counts as 0, as it always has; text, Infinity and
+// absurd sizes are refused, and an entry is never below zero.
+function money(v, entry) {
+  if (v === null || v === undefined || v === '') return 0;
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
+  if (!Number.isFinite(n) || Math.abs(n) > LIMIT) throw new BadState('The ledger has an amount that is not a real number of rupees.');
+  if (entry && n < 0) throw new BadState('The ledger has an entry below zero.');
+  return n;
+}
 
 function names(o) {
   const out = {};
@@ -30,58 +39,11 @@ function names(o) {
   return out;
 }
 
-function entries(raw) {
-  return list(raw)
-    .filter((e) => isObj(e) && TYPES.includes(e.type) && e.memberId && Number.isFinite(Number(e.amount)))
-    .map((e) => ({ memberId: safeId(e.memberId), type: e.type, amount: Number(e.amount) }));
-}
-
-function attendance(raw) {
-  return list(raw)
-    .filter((a) => isObj(a) && a.memberId && typeof a.present === 'boolean')
-    .map((a) => ({ memberId: safeId(a.memberId), present: a.present }));
-}
-
-function batches(raw) {
-  return list(raw).filter(isObj).slice(0, 5000).map((b) => ({
-    id: safeId(b.id),
-    text: text(b.text, 2000),
-    at: text(b.at, 40),
-    entries: entries(b.entries),
-    attendance: attendance(b.attendance),
-    notes: plain(list(b.notes).filter(isObj)),
-  }));
-}
-
-function totals(raw) {
-  const t = isObj(raw) ? raw : {};
-  const out = {};
-  for (const k of TOTAL_KEYS) out[k] = amount(t[k]);
-  return out;
-}
-
-// Each member's line in a closed meeting: the row of the register.
-function register(raw) {
-  const seen = new Set();
-  const out = [];
-  for (const r of list(raw)) {
-    const id = isObj(r) ? safeId(r.id) : '';
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    const row = { id, name: text(r.name, 80), present: tri(r.present) };
-    for (const k of TYPES) row[k] = amount(r[k]);
-    row.savingsAfter = amount(r.savingsAfter);
-    row.loanAfter = amount(r.loanAfter);
-    out.push(row);
-  }
-  return out;
-}
-
 function members(raw) {
   const seen = new Set();
   const out = [];
   for (const m of list(raw)) {
-    const id = isObj(m) ? safeId(m.id) : '';
+    const id = isObj(m) ? S.safeId(m.id) : '';
     if (!id || seen.has(id)) continue;
     seen.add(id);
     out.push({
@@ -90,77 +52,99 @@ function members(raw) {
       names: names(m.names),
       aliases: list(m.aliases).filter((a) => typeof a === 'string').map((a) => a.slice(0, 80)).slice(0, 20),
       phone: text(m.phone, 20),
-      savings: amount(m.savings),
-      loan: amount(m.loan),
+      savings: money(m.savings),
+      loan: money(m.loan),
     });
   }
   return out.slice(0, 1000);
 }
 
+// The meeting screen's conversation, rebuilt from known fields only: every device shows it.
+function feed(raw) {
+  return list(raw).filter(isObj).slice(-200).map((f) => {
+    const item = { role: f.role === 'user' ? 'user' : 'app', time: text(f.time, 40) };
+    if (typeof f.text === 'string') item.text = f.text.slice(0, 2000);
+    if (f.batchId) item.batchId = S.safeId(f.batchId);
+    if (Array.isArray(f.entries)) item.entries = S.entries(f.entries);
+    if (Array.isArray(f.attendance)) item.attendance = S.attendance(f.attendance);
+    if (Array.isArray(f.notes)) item.notes = S.notes(f.notes);
+    if (f.removed === true) item.removed = true;
+    return item;
+  });
+}
+
 // Returns the ledger in one fixed shape, or throws BadState if it is not a ledger.
+// Closed meetings sent as {id, stub: true, sig} stay stubs: the store fills them in.
 function normalize(s) {
   if (!isObj(s) || !isObj(s.group) || !Array.isArray(s.group.members) || !isObj(s.meeting) || !Array.isArray(s.history)) {
     throw new BadState('Not a Baithak ledger.');
   }
   const used = new Set();
   const uniqueId = (id, fallback) => {
-    let v = safeId(id) || fallback;
-    for (let n = 2; used.has(v); n++) v = `${safeId(id) || fallback}-${n}`;
+    let v = S.safeId(id) || fallback;
+    for (let n = 2; used.has(v); n++) v = `${S.safeId(id) || fallback}-${n}`;
     used.add(v);
     return v;
   };
   const g = s.group;
   const mt = s.meeting;
+  const people = members(g.members);
+  const known = new Set(people.map((m) => m.id));
   const meeting = {
     id: uniqueId(mt.id, 'open'),
-    date: day(mt.date),
+    date: S.day(mt.date),
     notes: text(mt.notes, 5000),
     started: typeof mt.started === 'boolean' ? mt.started : list(mt.batches).length > 0,
     startedAt: text(mt.startedAt, 40),
-    batches: batches(mt.batches),
+    // an entry for someone who is not a member could never be shown, checked or closed
+    batches: S.batches(mt.batches, money).map((b) => ({
+      ...b,
+      entries: b.entries.filter((e) => known.has(e.memberId)),
+      attendance: b.attendance.filter((a) => known.has(a.memberId)),
+    })),
   };
   const history = s.history.filter(isObj).slice(0, 5000).map((h, i) => {
-    const rec = {
-      id: uniqueId(h.id, `m${i + 1}-${day(h.date) || 'x'}`),
-      date: day(h.date),
-      notes: text(h.notes, 5000),
-      closedAt: text(h.closedAt, 40),
-      openingCash: amount(h.openingCash),
-      closingCash: amount(h.closingCash),
-      savingsTotal: amount(h.savingsTotal),
-      loansTotal: amount(h.loansTotal),
-      totals: totals(h.totals),
-      batches: batches(h.batches),
-      members: register(h.members),
-    };
-    // meetings saved by older versions kept only a flat list of entries
-    const flat = entries(h.entries);
-    if (!rec.batches.length && flat.length) rec.entries = flat;
+    if (h.stub === true) {
+      const id = S.safeId(h.id);
+      if (!id || used.has(id)) throw new BadState('A meeting is listed twice.');
+      used.add(id);
+      return { id, stub: true, sig: text(h.sig, 64) };
+    }
+    const rec = S.record(h, money);
+    rec.id = uniqueId(h.id, `m${i + 1}-${rec.date || 'x'}`);
     return rec;
   });
   return {
     v: 5,
-    updatedAt: amount(s.updatedAt),
+    updatedAt: lenient(s.updatedAt),
     onboarded: s.onboarded === true,
-    setupStep: Math.min(2, Math.max(0, Math.round(amount(s.setupStep)))),
+    setupStep: Math.min(2, Math.max(0, Math.round(lenient(s.setupStep)))),
     group: {
       name: text(g.name, 120),
       village: text(g.village, 120),
-      monthlySaving: amount(g.monthlySaving),
-      interestRatePct: amount(g.interestRatePct),
+      monthlySaving: clamp(money(g.monthlySaving), 0, 10000000),
+      interestRatePct: clamp(money(g.interestRatePct), 0, 100), // per month
       meetingFrequency: ['weekly', 'fortnightly', 'monthly'].includes(g.meetingFrequency) ? g.meetingFrequency : 'monthly',
-      openingCash: amount(g.openingCash),
-      members: members(g.members),
+      loanMultiple: clamp(money(g.loanMultiple), 0, 20), // loan limit: this many times a member's savings; 0 = no limit set
+      openingCash: money(g.openingCash),
+      members: people,
     },
     meeting,
     history,
-    feed: plain(list(s.feed).filter(isObj).slice(-200)),
+    feed: feed(s.feed),
     // ids removed on some device, so that merging two devices never brings them back
     removed: {
-      batches: list(s.removed && s.removed.batches).map(safeId).filter(Boolean).slice(-2000),
-      members: list(s.removed && s.removed.members).map(safeId).filter(Boolean).slice(-2000),
+      batches: list(s.removed && s.removed.batches).map(S.safeId).filter(Boolean).slice(-2000),
+      members: list(s.removed && s.removed.members).map(S.safeId).filter(Boolean).slice(-2000),
     },
   };
+}
+
+// The fingerprints of what a save sent, for answering it with only what the sender lacks.
+function haveOf(s) {
+  const have = {};
+  for (const h of s.history) have[h.id] = h.stub ? h.sig : L.recordSig(h);
+  return have;
 }
 
 // ---------- SQLite ----------
@@ -174,6 +158,7 @@ CREATE TABLE IF NOT EXISTS shg (
   monthly_saving    REAL NOT NULL,
   interest_rate_pct REAL NOT NULL,            -- per month
   meeting_frequency TEXT NOT NULL DEFAULT 'monthly' CHECK (meeting_frequency IN ('weekly', 'fortnightly', 'monthly')),
+  loan_multiple     REAL NOT NULL DEFAULT 0,  -- loan limit: this many times a member's savings; 0 = no limit set
   opening_cash      REAL NOT NULL            -- cash before the open meeting
 );
 
@@ -201,7 +186,8 @@ CREATE TABLE IF NOT EXISTS meetings (
   closing_cash  REAL,
   savings_total REAL,
   loans_total   REAL,
-  totals        TEXT                         -- JSON: attendance and money totals
+  totals        TEXT,                        -- JSON: attendance and money totals
+  sig           TEXT                         -- closed meetings: fingerprint of the stored record
 );
 
 CREATE TABLE IF NOT EXISTS batches (        -- one sentence said or typed in a meeting
@@ -220,7 +206,7 @@ CREATE TABLE IF NOT EXISTS entries (
   batch_id   INTEGER REFERENCES batches(id) ON DELETE CASCADE,
   position   INTEGER NOT NULL,
   member_id  TEXT NOT NULL,
-  type       TEXT NOT NULL CHECK (type IN ('saving', 'repay', 'interest', 'loan', 'fine')),
+  type       TEXT NOT NULL CHECK (type IN ('saving', 'repay', 'interest', 'loan', 'fine', 'withdraw')),
   amount     REAL NOT NULL
 );
 
@@ -244,6 +230,7 @@ CREATE TABLE IF NOT EXISTS register (       -- every member at every closed meet
   interest      REAL NOT NULL,
   loan          REAL NOT NULL,
   fine          REAL NOT NULL,
+  withdraw      REAL NOT NULL DEFAULT 0,     -- savings paid back out to the member
   savings_after REAL NOT NULL,
   loan_after    REAL NOT NULL,
   PRIMARY KEY (meeting_id, member_id)
@@ -252,7 +239,9 @@ CREATE TABLE IF NOT EXISTS register (       -- every member at every closed meet
 CREATE INDEX IF NOT EXISTS batches_by_meeting ON batches (meeting_id, position);
 CREATE INDEX IF NOT EXISTS entries_by_meeting ON entries (meeting_id, position);
 CREATE INDEX IF NOT EXISTS entries_by_member ON entries (member_id, type);
+CREATE INDEX IF NOT EXISTS entries_by_batch ON entries (batch_id);
 CREATE INDEX IF NOT EXISTS attendance_by_meeting ON attendance (meeting_id, position);
+CREATE INDEX IF NOT EXISTS attendance_by_batch ON attendance (batch_id);
 CREATE INDEX IF NOT EXISTS register_by_member ON register (member_id);
 `;
 
@@ -278,23 +267,62 @@ class SqliteStore {
     this.kind = 'sqlite';
     this.file = file;
     this.db = new sqlite.DatabaseSync(file);
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
-    this.db.exec(SCHEMA);
+    const db = this.db;
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+    db.exec(SCHEMA);
     // Databases made before a column existed get it added here.
-    const columns = this.db.prepare('PRAGMA table_info(shg)').all().map((c) => c.name);
-    if (!columns.includes('meeting_frequency')) this.db.exec("ALTER TABLE shg ADD COLUMN meeting_frequency TEXT NOT NULL DEFAULT 'monthly'");
+    const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!columns('shg').includes('meeting_frequency')) db.exec("ALTER TABLE shg ADD COLUMN meeting_frequency TEXT NOT NULL DEFAULT 'monthly'");
+    if (!columns('shg').includes('loan_multiple')) db.exec('ALTER TABLE shg ADD COLUMN loan_multiple REAL NOT NULL DEFAULT 0');
+    if (!columns('register').includes('withdraw')) db.exec('ALTER TABLE register ADD COLUMN withdraw REAL NOT NULL DEFAULT 0');
+    if (!columns('meetings').includes('sig')) db.exec('ALTER TABLE meetings ADD COLUMN sig TEXT');
+    // The entries table of older databases only allows the first five types: rebuild it with the same rows.
+    const ent = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'").get();
+    if (ent && !ent.sql.includes("'withdraw'")) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        // The indexes go first: renamed along with the table, they would be dropped with it.
+        db.exec('DROP INDEX IF EXISTS entries_by_meeting; DROP INDEX IF EXISTS entries_by_member; DROP INDEX IF EXISTS entries_by_batch;');
+        db.exec('ALTER TABLE entries RENAME TO entries_old;');
+        db.exec(SCHEMA);
+        db.exec('INSERT INTO entries (id, meeting_id, batch_id, position, member_id, type, amount) SELECT id, meeting_id, batch_id, position, member_id, type, amount FROM entries_old; DROP TABLE entries_old;');
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    }
+    // Databases rebuilt by the first version of the step above lost their entries indexes: put them back.
+    db.exec(SCHEMA);
+    const p = (sql) => db.prepare(sql);
     this.q = {
-      meta: this.db.prepare('SELECT value FROM meta WHERE key = ?'),
-      setMeta: this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
-      group: this.db.prepare('INSERT INTO shg (id, name, village, monthly_saving, interest_rate_pct, meeting_frequency, opening_cash) VALUES (1, ?, ?, ?, ?, ?, ?)'),
-      member: this.db.prepare('INSERT INTO members (id, position, name, names, aliases, phone, savings, loan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
-      meeting: this.db.prepare(`INSERT INTO meetings (id, status, position, date, notes, started, started_at, closed_at,
-        opening_cash, closing_cash, savings_total, loans_total, totals) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-      batch: this.db.prepare('INSERT INTO batches (meeting_id, position, uid, text, at, notes) VALUES (?, ?, ?, ?, ?, ?)'),
-      entry: this.db.prepare('INSERT INTO entries (meeting_id, batch_id, position, member_id, type, amount) VALUES (?, ?, ?, ?, ?, ?)'),
-      attend: this.db.prepare('INSERT INTO attendance (meeting_id, batch_id, position, member_id, present) VALUES (?, ?, ?, ?, ?)'),
-      row: this.db.prepare(`INSERT INTO register (meeting_id, member_id, position, name, present, saving, repay, interest, loan, fine,
-        savings_after, loan_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+      meta: p('SELECT value FROM meta WHERE key = ?'),
+      setMeta: p('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
+      shg: p('SELECT * FROM shg WHERE id = 1'),
+      members: p('SELECT * FROM members ORDER BY position'),
+      meetings: p("SELECT * FROM meetings ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, position"),
+      open: p("SELECT * FROM meetings WHERE status = 'open' LIMIT 1"),
+      closed: p("SELECT id, sig, position FROM meetings WHERE status = 'closed'"),
+      allBatches: p('SELECT * FROM batches ORDER BY position'),
+      allEntries: p('SELECT * FROM entries ORDER BY position'),
+      allAttendance: p('SELECT * FROM attendance ORDER BY position'),
+      allRegister: p('SELECT * FROM register ORDER BY position'),
+      batchesOf: p('SELECT * FROM batches WHERE meeting_id = ? ORDER BY position'),
+      entriesOf: p('SELECT * FROM entries WHERE meeting_id = ? ORDER BY position'),
+      attendanceOf: p('SELECT * FROM attendance WHERE meeting_id = ? ORDER BY position'),
+      registerOf: p('SELECT * FROM register WHERE meeting_id = ? ORDER BY position'),
+      group: p('INSERT INTO shg (id, name, village, monthly_saving, interest_rate_pct, meeting_frequency, loan_multiple, opening_cash) VALUES (1, ?, ?, ?, ?, ?, ?, ?)'),
+      member: p('INSERT INTO members (id, position, name, names, aliases, phone, savings, loan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+      meeting: p(`INSERT INTO meetings (id, status, position, date, notes, started, started_at, closed_at,
+        opening_cash, closing_cash, savings_total, loans_total, totals, sig) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+      dropMeeting: p('DELETE FROM meetings WHERE id = ?'),
+      setPosition: p('UPDATE meetings SET position = ? WHERE id = ?'),
+      setSig: p('UPDATE meetings SET sig = ? WHERE id = ?'),
+      batch: p('INSERT INTO batches (meeting_id, position, uid, text, at, notes) VALUES (?, ?, ?, ?, ?, ?)'),
+      entry: p('INSERT INTO entries (meeting_id, batch_id, position, member_id, type, amount) VALUES (?, ?, ?, ?, ?, ?)'),
+      attend: p('INSERT INTO attendance (meeting_id, batch_id, position, member_id, present) VALUES (?, ?, ?, ?, ?)'),
+      row: p(`INSERT INTO register (meeting_id, member_id, position, name, present, saving, repay, interest, loan, fine,
+        withdraw, savings_after, loan_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     };
   }
 
@@ -307,78 +335,114 @@ class SqliteStore {
     return Number(this.meta('rev', '0'));
   }
 
-  read() {
+  // The sentences, entries, attendance and register rows of some meetings (ids), or of all of them (null).
+  children(ids) {
+    const q = this.q;
+    const parts = ids === null
+      ? [[q.allEntries.all(), q.allAttendance.all(), q.allBatches.all(), q.allRegister.all()]]
+      : ids.map((id) => [q.entriesOf.all(id), q.attendanceOf.all(id), q.batchesOf.all(id), q.registerOf.all(id)]);
+    const push = (map, key, item) => { if (!map.has(key)) map.set(key, []); map.get(key).push(item); };
+    const byBatch = new Map();
+    const attendByBatch = new Map();
+    const out = { batches: new Map(), flat: new Map(), rows: new Map() };
+    for (const [entries, attendance, batches, register] of parts) {
+      for (const e of entries) {
+        const item = { memberId: e.member_id, type: e.type, amount: e.amount };
+        if (e.batch_id === null) push(out.flat, e.meeting_id, item);
+        else push(byBatch, e.batch_id, item);
+      }
+      for (const a of attendance) push(attendByBatch, a.batch_id, { memberId: a.member_id, present: a.present === 1 });
+      for (const b of batches) {
+        push(out.batches, b.meeting_id, {
+          id: b.uid, text: b.text, at: b.at,
+          entries: byBatch.get(b.id) || [], attendance: attendByBatch.get(b.id) || [], notes: JSON.parse(b.notes),
+        });
+      }
+      for (const r of register) {
+        push(out.rows, r.meeting_id, {
+          id: r.member_id, name: r.name, present: r.present === null ? null : r.present === 1,
+          saving: r.saving, repay: r.repay, interest: r.interest, loan: r.loan, fine: r.fine, withdraw: r.withdraw,
+          savingsAfter: r.savings_after, loanAfter: r.loan_after,
+        });
+      }
+    }
+    return out;
+  }
+
+  groupOf(g) {
+    return {
+      name: g.name, village: g.village, monthlySaving: g.monthly_saving, interestRatePct: g.interest_rate_pct,
+      meetingFrequency: g.meeting_frequency, loanMultiple: g.loan_multiple || 0, openingCash: g.opening_cash,
+      members: this.q.members.all().map((m) => ({
+        id: m.id, name: m.name, names: JSON.parse(m.names), aliases: JSON.parse(m.aliases), phone: m.phone, savings: m.savings, loan: m.loan,
+      })),
+    };
+  }
+
+  static openOf(m, kids) {
+    if (!m) return { id: 'open', date: '', notes: '', started: false, startedAt: '', batches: [] };
+    return { id: m.id, date: m.date, notes: m.notes, started: m.started === 1, startedAt: m.started_at, batches: kids.batches.get(m.id) || [] };
+  }
+
+  // The whole ledger, plus the fingerprint of every closed meeting. With `have` ({id: fingerprint}
+  // of the meetings the asker already holds), those meetings come back as {id, stub: true, sig}.
+  read(have) {
     const rev = this.rev();
     const updatedAt = this.meta('updated_at', '');
-    const g = this.db.prepare('SELECT * FROM shg WHERE id = 1').get();
-    if (!g) return { rev, updatedAt, state: null };
+    const g = this.q.shg.get();
+    if (!g) return { rev, updatedAt, state: null, sigs: {} };
     const app = JSON.parse(this.meta('app', '{}'));
-    const all = (sql) => this.db.prepare(sql).all();
-
-    const byBatch = new Map();
-    const flatByMeeting = new Map();
-    const push = (map, key, item) => { if (!map.has(key)) map.set(key, []); map.get(key).push(item); };
-    for (const e of all('SELECT * FROM entries ORDER BY position')) {
-      const item = { memberId: e.member_id, type: e.type, amount: e.amount };
-      if (e.batch_id === null) push(flatByMeeting, e.meeting_id, item);
-      else push(byBatch, e.batch_id, item);
-    }
-    const attendByBatch = new Map();
-    for (const a of all('SELECT * FROM attendance ORDER BY position')) push(attendByBatch, a.batch_id, { memberId: a.member_id, present: a.present === 1 });
-    const batchesByMeeting = new Map();
-    for (const b of all('SELECT * FROM batches ORDER BY position')) {
-      push(batchesByMeeting, b.meeting_id, {
-        id: b.uid, text: b.text, at: b.at,
-        entries: byBatch.get(b.id) || [], attendance: attendByBatch.get(b.id) || [], notes: JSON.parse(b.notes),
-      });
-    }
-    const rowsByMeeting = new Map();
-    for (const r of all('SELECT * FROM register ORDER BY position')) {
-      push(rowsByMeeting, r.meeting_id, {
-        id: r.member_id, name: r.name, present: r.present === null ? null : r.present === 1,
-        saving: r.saving, repay: r.repay, interest: r.interest, loan: r.loan, fine: r.fine,
-        savingsAfter: r.savings_after, loanAfter: r.loan_after,
-      });
-    }
-
-    let meeting = null;
+    const want = isObj(have) ? have : null;
+    const rows = this.q.meetings.all();
+    const same = (m) => want !== null && m.status === 'closed' && Boolean(m.sig) && want[m.id] === m.sig;
+    const full = rows.filter((m) => !same(m));
+    // A few meetings are read one by one; most or all of them in one pass over each table.
+    const kids = this.children(want && full.length <= 60 ? full.map((m) => m.id) : null);
+    let open = null;
     const history = [];
-    for (const m of all("SELECT * FROM meetings ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, position")) {
-      const own = batchesByMeeting.get(m.id) || [];
-      if (m.status === 'open') {
-        meeting = { id: m.id, date: m.date, notes: m.notes, started: m.started === 1, startedAt: m.started_at, batches: own };
+    const sigs = {};
+    for (const m of rows) {
+      if (m.status === 'open') { open = m; continue; }
+      if (same(m)) {
+        history.push({ id: m.id, stub: true, sig: m.sig });
+        sigs[m.id] = m.sig;
         continue;
       }
       const rec = {
         id: m.id, date: m.date, notes: m.notes, closedAt: m.closed_at,
         openingCash: m.opening_cash, closingCash: m.closing_cash, savingsTotal: m.savings_total, loansTotal: m.loans_total,
-        totals: JSON.parse(m.totals || '{}'), batches: own, members: rowsByMeeting.get(m.id) || [],
+        totals: JSON.parse(m.totals || '{}'), batches: kids.batches.get(m.id) || [], members: kids.rows.get(m.id) || [],
       };
-      if (flatByMeeting.has(m.id)) rec.entries = flatByMeeting.get(m.id);
+      if (kids.flat.has(m.id)) rec.entries = kids.flat.get(m.id);
+      let sig = m.sig;
+      if (!sig) { sig = L.recordSig(rec); this.q.setSig.run(sig, m.id); } // saved before fingerprints existed
+      sigs[m.id] = sig;
       history.push(rec);
     }
-
     const state = {
       v: app.v || 5,
       updatedAt: app.updatedAt || 0,
       onboarded: app.onboarded === true,
       setupStep: app.setupStep || 0,
-      group: {
-        name: g.name, village: g.village, monthlySaving: g.monthly_saving, interestRatePct: g.interest_rate_pct,
-        meetingFrequency: g.meeting_frequency, openingCash: g.opening_cash,
-        members: all('SELECT * FROM members ORDER BY position').map((m) => ({
-          id: m.id, name: m.name, names: JSON.parse(m.names), aliases: JSON.parse(m.aliases), phone: m.phone, savings: m.savings, loan: m.loan,
-        })),
-      },
-      meeting: meeting || { id: 'open', date: '', notes: '', started: false, startedAt: '', batches: [] },
+      group: this.groupOf(g),
+      meeting: SqliteStore.openOf(open, kids),
       history,
       feed: JSON.parse(this.meta('feed', '[]')),
       removed: app.removed || { batches: [], members: [] },
     };
-    return { rev, updatedAt, state };
+    return { rev, updatedAt, state, sigs };
   }
 
-  // Saves the whole ledger if nobody else saved since baseRev.
+  // Only the group, its members and the open meeting: what speech hints and SMS slips need.
+  live() {
+    const g = this.q.shg.get();
+    if (!g) return null;
+    const open = this.q.open.get();
+    return { group: this.groupOf(g), meeting: SqliteStore.openOf(open, this.children(open ? [open.id] : [])) };
+  }
+
+  // Saves the ledger if nobody else saved since baseRev. Closed meetings that did not change are
+  // left in place, so a save during a meeting writes only the group, its members and that meeting.
   write(baseRev, input) {
     const s = normalize(input);
     const db = this.db;
@@ -386,31 +450,45 @@ class SqliteStore {
     db.exec('BEGIN IMMEDIATE');
     try {
       const rev = this.rev();
-      if (baseRev !== rev) {
+      const stored = new Map(q.closed.all().map((r) => [r.id, r]));
+      // A stub must name a meeting stored here with that very fingerprint; otherwise the sender is out of date.
+      const stale = s.history.some((h) => h.stub && (!stored.has(h.id) || stored.get(h.id).sig !== h.sig));
+      if (baseRev !== rev || stale) {
         db.exec('ROLLBACK');
-        return { ok: false, ...this.read() };
+        return { ok: false, ...this.read(haveOf(s)) };
       }
-      db.exec('DELETE FROM register; DELETE FROM attendance; DELETE FROM entries; DELETE FROM batches; DELETE FROM meetings; DELETE FROM members; DELETE FROM shg;');
+      const keep = new Set(s.history.map((h) => h.id));
+      for (const id of stored.keys()) if (!keep.has(id)) q.dropMeeting.run(id);
+      db.exec("DELETE FROM meetings WHERE status = 'open'; DELETE FROM members; DELETE FROM shg;");
       const g = s.group;
-      q.group.run(g.name, g.village, g.monthlySaving, g.interestRatePct, g.meetingFrequency, g.openingCash);
+      q.group.run(g.name, g.village, g.monthlySaving, g.interestRatePct, g.meetingFrequency, g.loanMultiple, g.openingCash);
       g.members.forEach((m, i) => q.member.run(m.id, i, m.name, JSON.stringify(m.names), JSON.stringify(m.aliases), m.phone, m.savings, m.loan));
 
-      const saveBatches = (meetingId, list) => list.forEach((b, i) => {
+      const saveBatches = (meetingId, batches) => batches.forEach((b, i) => {
         const batchId = Number(q.batch.run(meetingId, i, b.id, b.text, b.at, JSON.stringify(b.notes)).lastInsertRowid);
         b.entries.forEach((e, j) => q.entry.run(meetingId, batchId, j, e.memberId, e.type, e.amount));
         b.attendance.forEach((a, j) => q.attend.run(meetingId, batchId, j, a.memberId, a.present ? 1 : 0));
       });
 
       const mt = s.meeting;
-      q.meeting.run(mt.id, 'open', 0, mt.date, mt.notes, mt.started ? 1 : 0, mt.startedAt, '', null, null, null, null, null);
+      q.meeting.run(mt.id, 'open', 0, mt.date, mt.notes, mt.started ? 1 : 0, mt.startedAt, '', null, null, null, null, null, null);
       saveBatches(mt.id, mt.batches);
 
+      const sigs = {}; // fingerprints of the meetings sent in full, so the sender can send them as stubs next time
       s.history.forEach((h, i) => {
-        q.meeting.run(h.id, 'closed', i, h.date, h.notes, 1, '', h.closedAt, h.openingCash, h.closingCash, h.savingsTotal, h.loansTotal, JSON.stringify(h.totals));
+        const old = stored.get(h.id);
+        const sig = h.stub ? h.sig : L.recordSig(h);
+        if (!h.stub) sigs[h.id] = sig;
+        if (old && old.sig === sig) {
+          if (old.position !== i) q.setPosition.run(i, h.id);
+          return;
+        }
+        if (old) q.dropMeeting.run(h.id);
+        q.meeting.run(h.id, 'closed', i, h.date, h.notes, 1, '', h.closedAt, h.openingCash, h.closingCash, h.savingsTotal, h.loansTotal, JSON.stringify(h.totals), sig);
         saveBatches(h.id, h.batches);
         (h.entries || []).forEach((e, j) => q.entry.run(h.id, null, j, e.memberId, e.type, e.amount));
         h.members.forEach((r, j) => q.row.run(h.id, r.id, j, r.name, r.present === null ? null : r.present ? 1 : 0,
-          r.saving, r.repay, r.interest, r.loan, r.fine, r.savingsAfter, r.loanAfter));
+          r.saving, r.repay, r.interest, r.loan, r.fine, r.withdraw, r.savingsAfter, r.loanAfter));
       });
 
       const next = rev + 1;
@@ -420,7 +498,7 @@ class SqliteStore {
       q.setMeta.run('app', JSON.stringify({ v: s.v, updatedAt: s.updatedAt, onboarded: s.onboarded, setupStep: s.setupStep, removed: s.removed }));
       q.setMeta.run('feed', JSON.stringify(s.feed));
       db.exec('COMMIT');
-      return { ok: true, rev: next, updatedAt };
+      return { ok: true, rev: next, updatedAt, sigs };
     } catch (e) {
       try { db.exec('ROLLBACK'); } catch (ignored) { /* already rolled back */ }
       throw e;
@@ -439,25 +517,55 @@ class JsonStore {
     this.file = file;
     this.data = { rev: 0, updatedAt: '', state: null };
     try { this.data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { /* first start */ }
+    this.sigMemo = new WeakMap(); // stored meetings are replaced, never edited, so a fingerprint stays right
+  }
+
+  sigOf(h) {
+    let sig = this.sigMemo.get(h);
+    if (!sig) { sig = L.recordSig(h); this.sigMemo.set(h, sig); }
+    return sig;
   }
 
   rev() {
     return this.data.rev;
   }
 
-  read() {
-    return plain(this.data);
+  read(have) {
+    const { rev, updatedAt, state } = this.data;
+    if (!state) return { rev, updatedAt, state: null, sigs: {} };
+    const want = isObj(have) ? have : null;
+    const sigs = {};
+    const history = state.history.map((h) => {
+      const sig = this.sigOf(h);
+      sigs[h.id] = sig;
+      return want && want[h.id] === sig ? { id: h.id, stub: true, sig } : h;
+    });
+    return plain({ rev, updatedAt, state: { ...state, history }, sigs });
+  }
+
+  live() {
+    const st = this.data.state;
+    return st ? plain({ group: st.group, meeting: st.meeting }) : null;
   }
 
   write(baseRev, input) {
-    const state = normalize(input);
-    if (baseRev !== this.data.rev) return { ok: false, ...this.read() };
-    const next = { rev: this.data.rev + 1, updatedAt: new Date().toISOString(), state };
+    const s = normalize(input);
+    const before = new Map(((this.data.state && this.data.state.history) || []).map((h) => [h.id, h]));
+    const stale = s.history.some((h) => h.stub && (!before.has(h.id) || this.sigOf(before.get(h.id)) !== h.sig));
+    if (baseRev !== this.data.rev || stale) return { ok: false, ...this.read(haveOf(s)) };
+    const sigs = {};
+    s.history = s.history.map((h) => {
+      if (h.stub) return before.get(h.id);
+      sigs[h.id] = L.recordSig(h);
+      return h;
+    });
+    const next = { rev: this.data.rev + 1, updatedAt: new Date().toISOString(), state: s };
     const tmp = this.file + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(next));
     fs.renameSync(tmp, this.file); // replace in one step, never a half-written file
     this.data = next;
-    return { ok: true, rev: next.rev, updatedAt: next.updatedAt };
+    for (const h of s.history) if (sigs[h.id]) this.sigMemo.set(h, sigs[h.id]);
+    return { ok: true, rev: next.rev, updatedAt: next.updatedAt, sigs };
   }
 
   close() {}

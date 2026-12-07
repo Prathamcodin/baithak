@@ -10,6 +10,10 @@ services:
       - SMS_API_KEY=${SMS_API_KEY:-}
       - SMS_API_URL=${SMS_API_URL:-}
       - ACCESS_PIN=${ACCESS_PIN:-}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
+      - TRUST_PROXY=${TRUST_PROXY:-}
+      - WISPR_API_KEY=${WISPR_API_KEY:-}
+      - WISPR_DAILY_LIMIT=${WISPR_DAILY_LIMIT:-}
     volumes:
       # The SQLite ledger survives restarts and rebuilds.
       - baithak-data:/app/data
