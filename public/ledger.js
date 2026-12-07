@@ -4,7 +4,11 @@
 (function (root) {
   'use strict';
 
-  const TYPES = ['saving', 'repay', 'interest', 'loan', 'fine'];
+  // withdraw: a member takes part of her savings back out of the group (a payout).
+  const TYPES = ['saving', 'repay', 'interest', 'loan', 'fine', 'withdraw'];
+  const OUT = new Set(['loan', 'withdraw']); // money that leaves the group's cash
+  const MAX_ENTRY = 10000000; // ₹1 crore: more than any one entry of a self-help group, so it was misheard
+  const L_TYPES_IN = (r) => TYPES.some((t) => r[t] > 0); // a member with any money entry at this meeting
   const rupees = (n) => (Math.round(n) < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
 
   // Interest is quoted per month. A group that meets every week takes a quarter of the
@@ -38,7 +42,7 @@
   function computeState(group, meeting) {
     const rows = {};
     for (const m of group.members) {
-      rows[m.id] = { id: m.id, attendance: null, saving: 0, repay: 0, interest: 0, loan: 0, fine: 0,
+      rows[m.id] = { id: m.id, attendance: null, saving: 0, repay: 0, interest: 0, loan: 0, fine: 0, withdraw: 0,
         savingsBefore: m.savings, loanBefore: m.loan, touched: false };
     }
     for (const b of meeting.batches) {
@@ -51,12 +55,12 @@
       }
     }
     // absent = everyone not present (said absent, or never marked); markedAbsent = only those said absent.
-    const totals = { saving: 0, repay: 0, interest: 0, loan: 0, fine: 0, present: 0, absent: 0, markedAbsent: 0 };
+    const totals = { saving: 0, repay: 0, interest: 0, loan: 0, fine: 0, withdraw: 0, present: 0, absent: 0, markedAbsent: 0 };
     let savingsTotal = 0;
     let loansTotal = 0;
     for (const m of group.members) {
       const r = rows[m.id];
-      r.savingsAfter = r.savingsBefore + r.saving;
+      r.savingsAfter = r.savingsBefore + r.saving - r.withdraw;
       r.loanAfter = Math.max(0, r.loanBefore - r.repay) + r.loan;
       r.expectedInterest = interestDue(group, r.loanBefore);
       for (const t of TYPES) totals[t] += r[t];
@@ -66,8 +70,45 @@
       savingsTotal += r.savingsAfter;
       loansTotal += r.loanAfter;
     }
-    const cash = group.openingCash + totals.saving + totals.repay + totals.interest + totals.fine - totals.loan;
+    const cash = group.openingCash + totals.saving + totals.repay + totals.interest + totals.fine - totals.loan - totals.withdraw;
     return { rows, totals, cash, savingsTotal, loansTotal };
+  }
+
+  // The cash box is counted at the end of a meeting. Returns how far the count is from the books and
+  // the entries that would explain it, at most three: an entry written but not paid (or a loan or
+  // payout written but not given), an entry written twice, a zero too many or too few, or a fixed
+  // saving paid but never said. A cause is a note: { code, p }.
+  const CASH_IN = ['saving', 'repay', 'interest', 'fine'];
+  function cashCheck(group, meeting, counted) {
+    const s = computeState(group, meeting);
+    const expected = Math.round(s.cash);
+    const diff = Math.round(counted) - expected; // above 0: more cash than the books say
+    const causes = [];
+    if (!diff) return { expected, counted: Math.round(counted), diff, causes };
+    const seen = new Set();
+    const add = (code, p) => {
+      const key = code + JSON.stringify(p);
+      if (causes.length < 3 && !seen.has(key)) { seen.add(key); causes.push({ level: 'ask', code, p }); }
+    };
+    const entries = [];
+    for (const b of meeting.batches) for (const e of b.entries) entries.push(e);
+    const times = new Map();
+    for (const e of entries) { const k = `${e.memberId}|${e.type}|${e.amount}`; times.set(k, (times.get(k) || 0) + 1); }
+    for (const e of entries) {
+      const sign = CASH_IN.includes(e.type) ? 1 : -1; // what the entry does to the cash in the books
+      const p = { m: e.memberId, type: e.type, v: e.amount };
+      // the books are right if this entry goes, or becomes a tenth, or ten times as much
+      if (-sign * e.amount === diff) add(times.get(`${e.memberId}|${e.type}|${e.amount}`) > 1 ? 'cash_twice' : sign > 0 ? 'cash_not_paid' : 'cash_not_given', p);
+      if (e.amount >= 100 && e.amount % 10 === 0 && -sign * (e.amount * 9) / 10 === diff) add('cash_zero', { ...p, real: e.amount / 10 });
+      if (sign * e.amount * 9 === diff) add('cash_zero', { ...p, real: e.amount * 10 });
+    }
+    if (diff > 0 && diff === group.monthlySaving) {
+      for (const m of group.members) {
+        const r = s.rows[m.id];
+        if (r.attendance !== false && r.saving === 0) add('cash_unsaid', { m: m.id, v: diff });
+      }
+    }
+    return { expected, counted: Math.round(counted), diff, causes };
   }
 
   // Applies one parsed sentence. Expands "everyone", checks every entry against
@@ -99,14 +140,17 @@
         const int = Math.min(owed, e.amount);
         if (int > 0) entries.push({ memberId: e.memberId, type: 'interest', amount: int });
         if (e.amount - int > 0) entries.push({ memberId: e.memberId, type: 'repay', amount: e.amount - int });
-        note('info', 'split', { m: e.memberId, v: int, rest: e.amount - int });
+        // Without a loan there is nothing to split: the repayment check below explains why nothing was recorded.
+        if (r.loanBefore > 0) note('info', int > 0 ? 'split' : 'split_paid', { m: e.memberId, v: int, rest: e.amount - int });
       } else {
         entries.push({ memberId: e.memberId, type: e.type, amount: e.amount });
       }
     }
     if (parsed.paise) note('info', 'paise', {});
 
-    for (const f of parsed.fuzzy) note('info', 'fuzzy', { heard: f.heard, m: f.memberId });
+    // A name that only sounded close ("Kamala" for Kamla) is noted; money going out on such a guess is not recorded.
+    const guessed = new Map(parsed.fuzzy.map((f) => [f.memberId, f.heard]));
+    const blocked = new Set();
 
     // Running copy so two entries in one sentence are checked against each other.
     const run = {};
@@ -118,14 +162,29 @@
       ...attendance.filter((a) => !a.present).map((a) => a.memberId),
     ]);
 
+    // "Rekha 60 byaaj 60 byaaj": the same entry twice in one sentence is a repeat, so it is recorded once.
+    const said = new Set();
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const key = `${e.memberId}|${e.type}|${e.amount}`;
+      if (!said.has(key)) { said.add(key); continue; }
+      note('info', 'said_twice', { m: e.memberId, type: e.type, v: e.amount });
+      entries.splice(i--, 1);
+    }
+
     const once = new Set(); // "everyone" entries give one group-level warning, not one per member
     // Money that cannot be booked against anyone is never recorded: a repayment with no loan,
     // the part of a repayment above what is owed, or a loan larger than the cash in hand.
     const kept = [];
-    const ordered = [...entries.filter((e) => e.type !== 'loan'), ...entries.filter((e) => e.type === 'loan')];
+    // Money coming in is counted first, so a saving said after a loan still pays for it.
+    // A loan given at this meeting, earlier or in this same sentence ("Meena 2000 loan 500 kist")
+    const newLoan = (m) => run[m].loan > 0 || entries.some((x) => x.memberId === m && x.type === 'loan');
+    const ordered = [...entries.filter((e) => !OUT.has(e.type)), ...entries.filter((e) => e.type === 'withdraw'), ...entries.filter((e) => e.type === 'loan')];
     for (const e of ordered) {
       const m = e.memberId;
       const r = run[m];
+      if (e.amount > MAX_ENTRY) { note('warn', 'too_big', { m, v: e.amount }); continue; }
+      if (OUT.has(e.type) && guessed.has(m)) { blocked.add(m); note('ask', 'fuzzy_out', { m, heard: guessed.get(m), type: e.type, v: e.amount }); continue; }
       const due = Math.max(0, r.loanBefore - r.repay);
       if (absentIds.has(m) && !usedAll) note('warn', 'absent_entry', { m, type: e.type });
       if (e.type === 'saving') {
@@ -139,21 +198,40 @@
         }
       }
       if (e.type === 'repay') {
-        if (due === 0) { note('warn', 'repay_noloan', { m, v: e.amount }); continue; }
+        // A loan given at this meeting is repaid from the next one, so say that instead of "no loan".
+        if (due === 0) { note('warn', newLoan(m) ? 'repay_newloan' : r.loanBefore > 0 ? 'repay_done' : 'repay_noloan', { m, v: e.amount }); continue; }
         if (e.amount > due) { note('warn', 'repay_over', { m, v: e.amount, due }); e.amount = due; }
       }
       if (e.type === 'interest') {
         const expected = interestDue(group, r.loanBefore);
-        if (r.loanBefore === 0) { note('warn', 'interest_noloan', { m, v: e.amount }); continue; }
+        if (r.loanBefore === 0) { note('warn', newLoan(m) ? 'interest_newloan' : 'interest_noloan', { m, v: e.amount }); continue; }
+        // Interest already taken at this meeting: still recorded (it may be for a missed meeting), but flagged.
+        if (r.interest > 0) note('warn', 'interest_dup', { m, v: e.amount, paid: r.interest });
         else if (e.amount !== expected) note('warn', 'interest_mismatch', { m, v: e.amount, expected });
       }
       if (e.type === 'loan') {
         if (e.amount > cash) { note('warn', 'loan_cash', { m, v: e.amount, cash: Math.round(cash) }); continue; }
         if (due > 0) note('info', 'loan_existing', { m, due });
       }
+      if (e.type === 'withdraw') {
+        const has = r.savingsBefore + r.saving - r.withdraw;
+        if (e.amount > has) { note('warn', 'withdraw_over', { m, v: e.amount, saved: Math.round(has) }); continue; }
+        if (e.amount > cash) { note('warn', 'withdraw_cash', { m, v: e.amount, cash: Math.round(cash) }); continue; }
+        if (due > 0) note('warn', 'withdraw_loan', { m, due });
+      }
       r[e.type] += e.amount;
-      cash += e.type === 'loan' ? -e.amount : e.amount;
+      cash += OUT.has(e.type) ? -e.amount : e.amount;
       kept.push(e);
+    }
+
+    for (const [m, heard] of guessed) if (!blocked.has(m)) note('info', 'fuzzy', { heard, m });
+
+    // "Anu absent" after Anu's saving was recorded at an earlier sentence: both cannot be right.
+    // (Money said in the same sentence as the absence is already flagged as absent_entry.)
+    for (const a of parsed.attendance) {
+      if (a.memberId === 'ALL' || a.present) continue;
+      const r = before.rows[a.memberId];
+      if (r && L_TYPES_IN(r)) note('warn', 'absent_has_entry', { m: a.memberId });
     }
 
     for (const issue of parsed.issues) {
@@ -166,6 +244,7 @@
       if (issue.kind === 'negative') note('ask', 'negative', {});
       if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });
       if (issue.kind === 'name_unused') note('ask', 'name_unused', { m });
+      if (issue.kind === 'multi_out') note('ask', 'multi_out', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(', '), type: issue.type, v: issue.amount });
     }
 
     if (!kept.length && !attendance.length && !notes.some((n) => n.level === 'ask' || n.level === 'warn')) note('ask', 'not_understood', {});
@@ -188,6 +267,15 @@
     return i === -1 ? null : meeting.batches.splice(i, 1)[0];
   }
 
+  // Would this change leave the books impossible? Removing a saving that a later withdrawal used,
+  // or a repayment whose cash a later loan was paid from, makes savings or cash go below zero.
+  function removalBreaks(group, meeting, change) {
+    const sound = (s) => s.cash >= -0.5 && group.members.every((m) => s.rows[m.id].savingsAfter >= -0.5 && s.rows[m.id].loanAfter >= -0.5);
+    const trial = JSON.parse(JSON.stringify(meeting));
+    change(trial);
+    return sound(computeState(group, meeting)) && !sound(computeState(group, trial));
+  }
+
   // Removes a member's latest entry of one type, e.g. a saving tapped by mistake.
   function removeEntry(meeting, memberId, type) {
     for (let i = meeting.batches.length - 1; i >= 0; i--) {
@@ -208,7 +296,7 @@
     const members = group.members.map((m) => {
       const r = s.rows[m.id];
       return { id: m.id, name: m.name, present: r.attendance, saving: r.saving, repay: r.repay, interest: r.interest,
-        loan: r.loan, fine: r.fine, savingsAfter: r.savingsAfter, loanAfter: r.loanAfter };
+        loan: r.loan, fine: r.fine, withdraw: r.withdraw, savingsAfter: r.savingsAfter, loanAfter: r.loanAfter };
     });
     for (const m of group.members) {
       m.savings = s.rows[m.id].savingsAfter;
@@ -242,12 +330,12 @@
     }
     const flat = record.entries || (record.batches || []).flatMap((b) => b.entries);
     for (const e of flat) {
-      const r = rows[e.memberId] || (rows[e.memberId] = { id: e.memberId, present: true, saving: 0, repay: 0, interest: 0, loan: 0, fine: 0 });
-      r[e.type] += e.amount;
+      const r = rows[e.memberId] || (rows[e.memberId] = { id: e.memberId, present: true, saving: 0, repay: 0, interest: 0, loan: 0, fine: 0, withdraw: 0 });
+      r[e.type] = (r[e.type] || 0) + e.amount;
     }
     for (const b of record.batches || []) {
       for (const a of b.attendance) {
-        const r = rows[a.memberId] || (rows[a.memberId] = { id: a.memberId, present: a.present, saving: 0, repay: 0, interest: 0, loan: 0, fine: 0 });
+        const r = rows[a.memberId] || (rows[a.memberId] = { id: a.memberId, present: a.present, saving: 0, repay: 0, interest: 0, loan: 0, fine: 0, withdraw: 0 });
         r.present = a.present;
       }
     }
@@ -258,7 +346,7 @@
   // or empty when the member was not in the group yet.
   function cellOf(row) {
     if (!row) return { state: 'none', saving: 0 };
-    if (row.saving > 0) return { state: 'saved', saving: row.saving };
+    if (row.saving > 0) return { state: 'saved', saving: row.saving, absent: row.present === false }; // saved, but marked absent
     if (row.present === false) return { state: 'absent', saving: 0 };
     if (row.present === true) return { state: 'came', saving: 0 };
     return { state: 'unmarked', saving: 0 };
@@ -351,7 +439,222 @@
     return { score: items.filter((x) => x.state === 'ok').length, total: items.length, items };
   }
 
+  // "Meena ko kitna loan de sakte hain?": the most the group can lend her today, and why.
+  // The group's rule (group.loanMultiple: up to that many times her savings, less what she still owes)
+  // and the cash in the box set the limit; her repayments at the last six meetings are said alongside.
+  // asked: an amount she asked for, if any. Nothing is recorded.
+  function loanAdvice(group, meeting, history, memberId, asked) {
+    const s = computeState(group, meeting);
+    const r = s.rows[memberId];
+    if (!r) return null;
+    const saved = Math.round(r.savingsAfter);
+    const due = Math.round(r.loanAfter);
+    const cash = Math.max(0, Math.round(s.cash));
+    const x = Number(group.loanMultiple) > 0 ? Number(group.loanMultiple) : 0;
+    const rule = x ? Math.max(0, Math.round(saved * x - due)) : null;
+    const limit = rule === null ? cash : Math.min(rule, cash);
+    let owed = 0;
+    let paid = 0;
+    for (const h of (history || []).slice(0, 6)) {
+      const row = (h.members || []).find((m) => m.id === memberId);
+      if (!row || (row.loanAfter || 0) - (row.loan || 0) + (row.repay || 0) <= 0) continue; // no loan before that meeting
+      owed++;
+      if (row.repay > 0 || row.interest > 0) paid++;
+    }
+    const want = Number(asked) > 0 ? Math.round(Number(asked)) : 0;
+    return { memberId, saved, due, cash, x, rule, limit, owed, paid, asked: want, ok: want ? want <= limit : null, bound: rule !== null && rule <= cash ? 'rule' : 'cash' };
+  }
+
   const copy = (o) => JSON.parse(JSON.stringify(o));
+
+  // ---------- the stored shape of a closed meeting ----------
+  // The server keeps each closed meeting in exactly this shape, with its fields always in this
+  // order. The app and the server both fingerprint this shape (recordSig), so a meeting both sides
+  // already have is sent as {id, stub: true, sig} instead of in full, and a save stays small however
+  // many meetings the group has held. The server passes a strict number check as `num`.
+  const NOTE_LEVELS = ['warn', 'ask', 'info', 'ok'];
+  const TOTAL_KEYS = [...TYPES, 'present', 'absent', 'markedAbsent'];
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const str = (v, max) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
+  const lenient = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
+  // Ids end up in links and attributes in the app, so only letters, digits, - and _ are kept.
+  const safeId = (v) => str(v, 64).replace(/[^A-Za-z0-9_-]/g, '_');
+  const tri = (v) => (v === true ? true : v === false ? false : null);
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '');
+
+  // A check shown under a sentence: a known level, a code, and flat values only.
+  function shapeNotes(raw) {
+    const out = [];
+    for (const n of arr(raw)) {
+      if (!isObj(n) || !NOTE_LEVELS.includes(n.level) || typeof n.code !== 'string' || !/^[a-z0-9_]{1,40}$/.test(n.code)) continue;
+      const p = {};
+      if (isObj(n.p)) {
+        for (const key of Object.keys(n.p).sort().slice(0, 30)) {
+          const v = n.p[key];
+          if (!/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(key)) continue;
+          if (typeof v === 'string') p[key] = v.slice(0, 500);
+          else if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || v === null) p[key] = v;
+        }
+      }
+      out.push({ level: n.level, code: n.code, p });
+      if (out.length >= 50) break;
+    }
+    return out;
+  }
+  function shapeEntries(raw, num) {
+    const out = [];
+    for (const e of arr(raw)) {
+      if (!isObj(e) || !TYPES.includes(e.type) || !e.memberId) continue;
+      const amount = (num || lenient)(e.amount, true);
+      if (amount > 0) out.push({ memberId: safeId(e.memberId), type: e.type, amount }); // a ₹0 entry changes nothing
+    }
+    return out;
+  }
+  const shapeAttendance = (raw) => arr(raw).filter((a) => isObj(a) && a.memberId && typeof a.present === 'boolean')
+    .map((a) => ({ memberId: safeId(a.memberId), present: a.present }));
+  const shapeBatches = (raw, num) => arr(raw).filter(isObj).slice(0, 5000).map((b) => ({
+    id: safeId(b.id),
+    text: str(b.text, 2000),
+    at: str(b.at, 40),
+    entries: shapeEntries(b.entries, num),
+    attendance: shapeAttendance(b.attendance),
+    notes: shapeNotes(b.notes),
+  }));
+  function shapeRegister(raw, num) {
+    const seen = new Set();
+    const out = [];
+    for (const r of arr(raw)) {
+      const id = isObj(r) ? safeId(r.id) : '';
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const row = { id, name: str(r.name, 80), present: tri(r.present) };
+      for (const k of TYPES) row[k] = num(r[k]);
+      row.savingsAfter = num(r.savingsAfter);
+      row.loanAfter = num(r.loanAfter);
+      out.push(row);
+    }
+    return out;
+  }
+  function shapeRecord(h, num) {
+    const n = num || lenient;
+    const t = isObj(h.totals) ? h.totals : {};
+    const totals = {};
+    for (const k of TOTAL_KEYS) totals[k] = n(t[k]);
+    const rec = {
+      id: safeId(h.id),
+      date: day(h.date),
+      notes: str(h.notes, 5000),
+      closedAt: str(h.closedAt, 40),
+      openingCash: n(h.openingCash),
+      closingCash: n(h.closingCash),
+      savingsTotal: n(h.savingsTotal),
+      loansTotal: n(h.loansTotal),
+      totals,
+      batches: shapeBatches(h.batches, n),
+      members: shapeRegister(h.members, n),
+    };
+    // meetings saved by older versions kept only a flat list of entries
+    const flat = shapeEntries(h.entries, n);
+    if (!rec.batches.length && flat.length) rec.entries = flat;
+    return rec;
+  }
+  const shape = { isObj, safeId, text: str, day, tri, notes: shapeNotes, entries: shapeEntries, attendance: shapeAttendance, batches: shapeBatches, record: shapeRecord };
+
+  // A short fingerprint of a closed meeting in its stored shape.
+  function recordSig(rec) {
+    const s = JSON.stringify(shapeRecord(rec));
+    let h1 = 0xdeadbeef;
+    let h2 = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(36) + '.' + (h1 >>> 0).toString(36) + '.' + s.length.toString(36);
+  }
+
+  // ---------- seals ----------
+  // SHA-256 in plain JavaScript: the same in Node and in every browser, also on phones that reach the
+  // server over plain http, where the browser's own crypto is not available.
+  const K256 = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+    0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb,
+    0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f,
+    0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  const utf8 = (text) => {
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(String(text));
+    const out = [];
+    for (const ch of String(text)) {
+      const c = ch.codePointAt(0);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return Uint8Array.from(out);
+  };
+  const W256 = new Int32Array(64);
+  function sha256(text) {
+    const data = utf8(text);
+    const len = data.length;
+    const total = Math.ceil((len + 9) / 64) * 64;
+    const buf = new Uint8Array(total);
+    buf.set(data);
+    buf[len] = 0x80;
+    const view = new DataView(buf.buffer);
+    view.setUint32(total - 8, Math.floor(len / 0x20000000));
+    view.setUint32(total - 4, (len * 8) >>> 0);
+    let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+    const w = W256;
+    for (let off = 0; off < total; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = view.getInt32(off + 4 * i);
+      for (let i = 16; i < 64; i++) {
+        const x = w[i - 15], y = w[i - 2];
+        const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, hh = h7;
+      for (let i = 0; i < 64; i++) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const t1 = (hh + S1 + ((e & f) ^ (~e & g)) + K256[i] + w[i]) | 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0;
+      h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + hh) | 0;
+    }
+    return [h0, h1, h2, h3, h4, h5, h6, h7].map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+
+  // What a closed meeting's seal covers: everything in its stored shape except the notes, which stay
+  // editable after closing. Any amount, name tick, attendance or sentence changed changes the hash.
+  function recordHash(rec) {
+    const shaped = shapeRecord(rec);
+    delete shaped.notes;
+    return sha256(JSON.stringify(shaped));
+  }
+  // Each closed meeting's seal is the hash of the seal before it and its own content, so changing any
+  // earlier meeting changes every seal after it: the newest seal stands for the whole history.
+  // history is newest first, as kept; `hashOf` lets the app pass a remembered recordHash.
+  function sealChain(history, hashOf) {
+    const out = new Map();
+    let prev = '';
+    for (let i = history.length - 1; i >= 0; i--) {
+      const h = history[i];
+      const hash = hashOf ? hashOf(h) : recordHash(h);
+      prev = sha256(prev + '|' + hash);
+      out.set(h.id, { seal: prev, hash });
+    }
+    return out;
+  }
+  const sealCode = (seal) => String(seal).slice(0, 8).toUpperCase().replace(/^(.{4})/, '$1-');
 
   // Two devices changed the ledger at the same time. With the same closed meetings on both, every
   // sentence and member from both is kept (minus anything removed on either). Otherwise the device that
@@ -391,8 +694,9 @@
     return out;
   }
 
-  const api = { TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, applyParsed, flaggedMembers, removeBatch, removeEntry,
-    closeMeeting, recordRows, registerData, mergeLedgers, groupHealth, interestDue, FREQUENCIES };
+  const api = { TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
+    closeMeeting, recordRows, registerData, mergeLedgers, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
+    sha256, recordHash, sealChain, sealCode, loanAdvice };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakLedger = api;
 })(typeof window !== 'undefined' ? window : globalThis);

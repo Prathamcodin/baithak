@@ -2,11 +2,13 @@
 (function () {
   'use strict';
   const P = window.BaithakParser;
+  const PB = window.BaithakPassbook;
   const L = window.BaithakLedger;
   const I = window.BaithakI18n;
   const STORE_KEY = 'baithak.v5';
   const OLD_KEYS = ['baithak.v4'];
-  const SYNC_KEY = 'baithak.sync';
+  const SYNC_KEY = 'baithak.sync'; // older versions kept the sync state here; it now lives in STORE_KEY
+  const MEETING_KEY = 'baithak.mt.'; // one closed meeting per key, so a save rewrites only what changed
   const $ = (id) => document.getElementById(id);
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,18 +52,19 @@
     cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.9 9 4.75 4.75 0 0 1 17 18.5H7Z"/><path d="m9.5 13.5 2 2 3.5-3.5"/>',
     cloudoff: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.9 9 4.75 4.75 0 0 1 17 18.5H7Z"/><path d="m3 3 18 18"/>',
     device: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    wave: '<path d="M3 12h1.5M7 8v8M11 4.5v15M15 8v8M19 10.5v3M21.5 12H20"/>',
     note: '<path d="M5 3h10l4 4v14H5Z"/><path d="M15 3v4h4M8.5 12h7M8.5 16h5"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
     x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     register: '<rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M9 9v11.5"/><path d="m12.5 15 1.8 1.8 3.4-3.6"/>',
   };
   const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
-  const AVATAR = ['#0f9d8a', '#6c4cf1', '#ff4f8b', '#e85d04', '#2f80ed', '#17a865', '#c0359b', '#d97706', '#0e7490', '#7c3aed'];
+  const AVATAR = ['#0b7a6c', '#6c4cf1', '#c2255c', '#c2410c', '#2563eb', '#15803d', '#c0359b', '#b45309', '#0e7490', '#7c3aed']; // white initials at 4.5:1 or more
   const NOTE_ICON = { warn: 'alert', ask: 'help', info: 'info', ok: 'checkc' };
 
   // ---------- state ----------
   // Everything starts empty: the user creates the group and its members.
-  const emptyGroup = () => ({ name: '', village: '', monthlySaving: 100, interestRatePct: 2, meetingFrequency: 'monthly', openingCash: 0, members: [] });
+  const emptyGroup = () => ({ name: '', village: '', monthlySaving: 100, interestRatePct: 2, meetingFrequency: 'monthly', loanMultiple: 0, openingCash: 0, members: [] });
   const FREQS = ['weekly', 'fortnightly', 'monthly'];
   const freqOptions = (g) => FREQS.map((f) => `<option value="${f}"${(g.meetingFrequency || 'monthly') === f ? ' selected' : ''}>${esc(tt('freq_' + f))}</option>`).join('');
   const fresh = (lang) => ({ v: 5, group: emptyGroup(), meeting: L.nextMeeting(), history: [], feed: [],
@@ -71,17 +74,23 @@
 
   // Adds names typed or spoken; several can be separated by commas. Returns how many were added.
   function addMembers(text) {
-    const names = String(text).split(/[,\n;،।.]+|\s+(?:aur|and|और|आणि|আর|এবং|மற்றும்|మరియు)\s+/i).map(P.cleanName).filter(Boolean);
+    const raw = String(text).split(/[,\n;،।.]+|\s+(?:aur|and|और|आणि|আর|এবং|மற்றும்|మరియు)\s+/i).map((x) => x.trim()).filter(Boolean);
+    const names = raw.map(P.cleanName).filter(Boolean);
     if (!names.length) { toast(tt('not_a_name')); return 0; }
     let added = 0;
+    const dup = [];
+    const bad = raw.filter((x) => !P.cleanName(x)); // "123": nothing in it is a name
     for (const name of names) {
       const key = P.phoneticKey(name);
       const exists = state.group.members.some((m) => P.normalizeWord(m.name) === P.normalizeWord(name) || (key.length > 2 && P.phoneticKey(m.name) === key));
-      if (exists) { toast(tt('name_exists', { m: name })); continue; }
+      if (exists) { dup.push(name); continue; }
       state.group.members.push({ id: newId(), name, names: {}, aliases: [], savings: 0, loan: 0 });
       added++;
     }
     if (added) save();
+    // One message for everything left out, so a repeated or mistyped name never just disappears.
+    const skipped = [dup.length ? tt('names_dup', { list: dup.join(', ') }) : '', bad.length ? tt('names_bad', { list: bad.join(', ') }) : ''].filter(Boolean);
+    if (skipped.length) setTimeout(() => toast(skipped.join(' · ')), 0);
     return added;
   }
   function removeMember(id) {
@@ -109,22 +118,113 @@
     b.id = uid('b');
     for (const f of state.feed) if (f.batchId === old) f.batchId = b.id;
   }
+  // Fingerprints of closed meetings, kept per meeting object (see L.recordSig). A closed meeting only
+  // ever changes its notes in place; anything else that changes one replaces it, so the notes and the
+  // lists are checked along with the object.
+  const sigMemo = new WeakMap();
+  function sigOf(h) {
+    const hit = sigMemo.get(h);
+    if (hit && hit.notes === h.notes && hit.batches === h.batches && hit.members === h.members) return hit.sig;
+    const sig = L.recordSig(h);
+    sigMemo.set(h, { notes: h.notes, batches: h.batches, members: h.members, sig });
+    return sig;
+  }
+  // ---------- seals ----------
+  // Each closed meeting's seal (L.sealChain) goes out in its WhatsApp summary. Each phone also keeps the
+  // hash of every closed meeting the first time it sees it: if that meeting later arrives changed, from
+  // the server or another phone, this phone says so. Every member's phone is a witness.
+  const hashMemo = new WeakMap();
+  function hashOf(h) {
+    const hit = hashMemo.get(h);
+    if (hit && hit.batches === h.batches && hit.members === h.members) return hit.hash;
+    const hash = L.recordHash(h);
+    hashMemo.set(h, { batches: h.batches, members: h.members, hash });
+    return hash;
+  }
+  const hashReady = (h) => { const hit = hashMemo.get(h); return Boolean(hit && hit.batches === h.batches && hit.members === h.members); };
+  // Hashing years of meetings takes a moment on a cheap phone, so Home does it a few meetings at a
+  // time in the background and shows a warning once it is done; a meeting's own page checks at once.
+  let warming = false;
+  function warmHashes() {
+    if (warming) return;
+    warming = true;
+    const todo = state.history.filter((h) => !hashReady(h));
+    const step = () => {
+      for (const h of todo.splice(0, 8)) hashOf(h);
+      if (todo.length) { setTimeout(step, 0); return; }
+      warming = false;
+      if (route().page === 'home' && witnessCheck().changed.size) render();
+    };
+    setTimeout(step, 0);
+  }
+  const WITNESS_KEY = 'baithak_witness';
+  let witnessed = null;
+  function witnessCheck(lazy) {
+    if (lazy && !state.history.every(hashReady)) { warmHashes(); return { seals: new Map(), changed: new Map() }; }
+    if (!witnessed) { try { witnessed = JSON.parse(localStorage.getItem(WITNESS_KEY) || '{}') || {}; } catch (e) { witnessed = {}; } }
+    const seals = L.sealChain(state.history, hashOf);
+    const changed = new Map();
+    let added = false;
+    for (const h of state.history) {
+      const seen = witnessed[h.id];
+      const now = seals.get(h.id);
+      if (!seen) { witnessed[h.id] = { h: now.hash, s: now.seal, at: L.localDate() }; added = true; }
+      else if (seen.h !== now.hash) changed.set(h.id, { was: seen, now });
+    }
+    if (added) { try { localStorage.setItem(WITNESS_KEY, JSON.stringify(witnessed)); } catch (e) { /* storage full: checked again next time */ } }
+    return { seals, changed };
+  }
+  function acceptChange(id) {
+    const { seals } = witnessCheck();
+    const now = seals.get(id);
+    if (now) witnessed[id] = { h: now.hash, s: now.seal, at: L.localDate() };
+    try { localStorage.setItem(WITNESS_KEY, JSON.stringify(witnessed)); } catch (e) { /* ignore */ }
+    render();
+  }
   let changeNo = 0;
+  let storedSigs = {}; // closed meetings written on this device: id -> fingerprint of what was written
+  let embeddedSync = null;
+  const loadedSigs = new Map(); // meeting read from this device -> { sig, id, date } stored with it
   const loaded = repair(load());
+  // A fingerprint read with a meeting is used only if repair() left the meeting as it was written.
+  if (loaded) for (const h of loaded.history) {
+    const k = loadedSigs.get(h);
+    if (k && k.id === h.id && k.date === h.date) sigMemo.set(h, { notes: h.notes, batches: h.batches, members: h.members, sig: k.sig });
+  }
+  loadedSigs.clear();
   let state = loaded || fresh();
   let sync = loadSync(Boolean(loaded));
   function load() {
     for (const key of [STORE_KEY, ...OLD_KEYS]) {
-      try { const raw = localStorage.getItem(key); if (raw) return JSON.parse(raw); } catch (e) { /* unreadable: try the next */ }
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const st = JSON.parse(raw);
+        if (st && Array.isArray(st.historyIds)) {
+          // Closed meetings are kept one per key. One that cannot be read comes back from the server.
+          st.history = st.historyIds.map((id) => { try { return JSON.parse(localStorage.getItem(MEETING_KEY + id)); } catch (e) { return null; } })
+            .filter((h) => h && typeof h === 'object' && !Array.isArray(h));
+          storedSigs = st.historySigs && typeof st.historySigs === 'object' ? st.historySigs : {};
+          for (const h of st.history) {
+            if (typeof h._sig === 'string') loadedSigs.set(h, { sig: h._sig, id: h.id, date: h.date });
+            else delete storedSigs[h.id]; // saved by an older version: written again, with its fingerprint, at the next save
+            delete h._sig;
+          }
+          embeddedSync = st.sync || null;
+          delete st.historyIds;
+          delete st.historySigs;
+          delete st.sync;
+        }
+        return st;
+      } catch (e) { /* unreadable: try the next */ }
     }
     return null;
   }
   function loadSync(hadLocal) {
-    try {
-      const v = JSON.parse(localStorage.getItem(SYNC_KEY));
-      if (v && Number.isInteger(v.rev)) return { rev: v.rev, dirty: Boolean(v.dirty) };
-    } catch (e) { /* none yet */ }
-    return { rev: 0, dirty: hadLocal }; // data from before the database existed has never been sent
+    let v = embeddedSync;
+    if (!v) { try { v = JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) { v = null; } }
+    if (v && Number.isInteger(v.rev)) return { rev: v.rev, dirty: Boolean(v.dirty), sigs: v.sigs && typeof v.sigs === 'object' ? v.sigs : {} };
+    return { rev: 0, dirty: hadLocal, sigs: {} }; // data from before the database existed has never been sent
   }
   // Brings data saved by older versions up to date: cleans names ("Mohan." or "."), gives every
   // meeting and sentence an id, and no longer reuses the last closing day as the next meeting's date.
@@ -157,6 +257,7 @@
     // A meeting started earlier but with nothing in it (say, only a balance was asked) moves to today.
     if (mt.started && !mt.batches.length && !mt.notes.trim() && mt.date < L.localDate()) mt.date = L.localDate();
     if (!FREQS.includes(st.group.meetingFrequency)) st.group.meetingFrequency = 'monthly';
+    if (!(Number(st.group.loanMultiple) >= 0)) st.group.loanMultiple = 0;
     if (!mt.started) mt.date = '';
     for (const b of mt.batches) if (!b.id) b.id = uid('b');
     if (!Array.isArray(st.history)) st.history = [];
@@ -172,15 +273,34 @@
     for (const kind of ['batches', 'members']) if (!Array.isArray(st.removed[kind])) st.removed[kind] = [];
     if (typeof st.lang !== 'string') st.lang = 'hi';
     if (typeof st.speak !== 'boolean') st.speak = true;
+    if (typeof st.confirm !== 'boolean') st.confirm = false;
     st.v = 5;
     return st;
   }
+  // Writes the ledger on this device. Each closed meeting has its own key and is written only when it
+  // changed. The main key (the group, the open meeting and the sync state) goes last, so a write cut
+  // short by full storage leaves the previous copy whole.
+  let storageWarned = false;
   function writeLocal() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
-      localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
-      for (const key of OLD_KEYS) localStorage.removeItem(key); // upgraded copy is saved, the old one can go
-    } catch (e) { /* storage blocked: keep in memory */ }
+      const ids = [];
+      const sigs = {};
+      for (const h of state.history) {
+        const sig = sigOf(h);
+        if (storedSigs[h.id] !== sig) localStorage.setItem(MEETING_KEY + h.id, JSON.stringify({ ...h, _sig: sig }));
+        ids.push(h.id);
+        sigs[h.id] = sig;
+      }
+      const { history: _h, ...rest } = state;
+      localStorage.setItem(STORE_KEY, JSON.stringify({ ...rest, historyIds: ids, historySigs: sigs, sync }));
+      for (const id of Object.keys(storedSigs)) if (!(id in sigs)) localStorage.removeItem(MEETING_KEY + id);
+      storedSigs = sigs;
+      for (const key of [SYNC_KEY, ...OLD_KEYS]) localStorage.removeItem(key); // upgraded copy is saved, the old one can go
+      if (storageWarned) { storageWarned = false; paintSync(); }
+    } catch (e) {
+      // Storage full or blocked: the ledger stays in memory, and on the server when it can be reached.
+      if (!storageWarned) { storageWarned = true; paintSync(); setTimeout(() => toast(tt('storage_full')), 0); }
+    }
   }
   // Every change is written on this device at once, then sent to the server database.
   function save() {
@@ -196,8 +316,22 @@
   const nm = (m) => I.nameOf(m, state.lang);
   const memberOf = (id) => state.group.members.find((m) => m.id === id);
   const avatarColor = (id) => AVATAR[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR.length];
-  const fmtDate = (d, opts) => new Date(d + 'T00:00:00').toLocaleDateString(I.locale(state.lang), opts || { day: 'numeric', month: 'short', year: 'numeric' });
-  const k = (n) => (n >= 1000 ? '₹' + (n / 1000).toFixed(n % 1000 ? 1 : 0) + 'k' : '₹' + n);
+  const dateFormats = new Map();
+  const fmtDate = (d, opts) => {
+    const when = new Date(d + 'T00:00:00');
+    if (Number.isNaN(when.getTime())) return String(d || '');
+    const o = opts || { day: 'numeric', month: 'short', year: 'numeric' };
+    const key = state.lang + JSON.stringify(o);
+    let f = dateFormats.get(key);
+    if (!f) { f = new Intl.DateTimeFormat(I.locale(state.lang), o); dateFormats.set(key, f); }
+    return f.format(when);
+  };
+  // Short money for chart axes and the register, the Indian way: ₹4,500 · ₹1.25L (lakh) · ₹2.5Cr (crore).
+  const k = (n) => {
+    const v = Math.round(Number(n) || 0), a = Math.abs(v);
+    const short = (x, unit) => '₹' + Number(x.toFixed(2)) + unit;
+    return (v < 0 ? '−' : '') + (a >= 1e7 ? short(a / 1e7, 'Cr') : a >= 1e5 ? short(a / 1e5, 'L') : '₹' + a.toLocaleString('en-IN'));
+  };
   // The open meeting's date, or today while the next meeting has not started.
   const liveDate = () => (state.meeting.started && state.meeting.date) || L.localDate();
 
@@ -212,12 +346,24 @@
   let pushAgain = false;
   let pendingRemote = null;
   let lastSaved = null;
+  // The PIN is kept on this phone, or only until the app is closed if "remember" was not ticked.
+  let memoryPin = '';
+  function getPin() {
+    try { return localStorage.getItem('baithak.pin') || sessionStorage.getItem('baithak.pin') || memoryPin; } catch (e) { return memoryPin; }
+  }
+  function setPin(pin, keep) {
+    memoryPin = pin;
+    try {
+      localStorage.removeItem('baithak.pin');
+      sessionStorage.removeItem('baithak.pin');
+      if (pin) (keep ? localStorage : sessionStorage).setItem('baithak.pin', pin);
+    } catch (e) { /* storage blocked: kept in memory */ }
+  }
   async function api(method, url, body, ms) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), ms || 8000);
     try {
-      let pin = '';
-      try { pin = localStorage.getItem('baithak.pin') || ''; } catch (e) { /* none */ }
+      const pin = getPin();
       const headers = {};
       if (body) headers['Content-Type'] = 'application/json';
       if (pin) headers['X-Baithak-Pin'] = pin;
@@ -232,15 +378,21 @@
     }
   }
   // Language and spoken replies are per device, so they are not sent.
-  const shared = () => { const { lang: _l, speak: _s, ...rest } = state; return rest; };
+  const shared = () => { const { lang: _l, speak: _s, confirm: _c, ...rest } = state; return rest; };
   function setSync(status) { syncStatus = status; paintSync(); }
   function paintSync() {
     const el = $('syncPill');
     if (!el) return;
-    const [ic, key] = { saved: ['cloud', 'sync_saved'], saving: ['cloud', 'sync_saving'], offline: ['cloudoff', 'sync_offline'], local: ['device', 'sync_local'] }[syncStatus];
-    el.className = `sync s-${syncStatus}`;
+    // Not on the server, and the phone could not keep the last change either: say so, never "saved on this device".
+    const full = storageWarned && (syncStatus === 'offline' || syncStatus === 'local');
+    const [ic, key] = full ? ['alert', 'sync_full']
+      : { saved: ['cloud', 'sync_saved'], saving: ['cloud', 'sync_saving'], offline: ['cloudoff', 'sync_offline'], local: ['device', 'sync_local'], locked: ['lock', 'sync_locked'] }[syncStatus];
+    el.className = `sync s-${full ? 'full' : syncStatus}`;
     el.title = tt(key);
-    el.innerHTML = `${icon(ic)}<span>${esc(tt(key))}</span>`;
+    // Locked: the pill is a button that asks for the PIN again.
+    el.innerHTML = syncStatus === 'locked'
+      ? `<button type="button" class="sync-btn" data-unlock>${icon(ic)}<span>${esc(tt(key))}</span></button>`
+      : `${icon(ic)}<span>${esc(tt(key))}</span>`;
   }
   function schedulePush(ms) {
     if (hasServer === false) return setSync('local');
@@ -250,16 +402,29 @@
     return undefined;
   }
   async function pushNow() {
-    if (hasServer === false || !sync.dirty) return;
+    if (hasServer === false || !sync.dirty || pinPaused()) return;
     if (pushing) { pushAgain = true; return; }
     pushing = true;
     const sentNo = changeNo;
-    const res = await api('PUT', '/api/state', { baseRev: sync.rev, state: shared() });
+    // Closed meetings the server already has, unchanged, go as {id, stub, sig}: a save during a meeting
+    // sends the group and today's meeting, not every meeting ever held.
+    const known = sync.sigs || {};
+    const body = shared();
+    body.history = state.history.map((h) => {
+      const sig = sigOf(h);
+      return known[h.id] === sig ? { id: h.id, stub: true, sig } : h;
+    });
+    const res = await api('PUT', '/api/state', { baseRev: sync.rev, state: body }, 30000);
     pushing = false;
     if (!res) { setSync('offline'); return; }
     if (res.status === 200 && res.data && Number.isInteger(res.data.rev)) {
       hasServer = true;
       sync.rev = res.data.rev;
+      // The server now holds exactly what was sent: remember the fingerprint of each closed meeting there.
+      const got = res.data.sigs || {};
+      const sigs = {};
+      for (const h of body.history) { const sig = h.stub ? h.sig : got[h.id]; if (sig) sigs[h.id] = sig; }
+      sync.sigs = sigs;
       if (changeNo === sentNo) sync.dirty = false;
       lastSaved = new Date();
       writeLocal();
@@ -267,20 +432,59 @@
       return;
     }
     if (res.status === 409 && res.data) { resolveConflict(res.data); return; }
-    if (res.status === 401) { setSync('offline'); askPin(() => schedulePush(0)); return; }
+    if (res.status === 401) { askPin(() => schedulePush(0)); return; }
+    if (res.status === 429) { pinLockedOut(); return; }
     if (res.status === 404 || res.status === 405 || !res.data) { hasServer = false; setSync('local'); return; }
+    if (res.status === 400 && !refusedShown) { refusedShown = true; toast(tt('sync_refused')); } // the server refused this ledger
     setSync('offline'); // refused or failed: everything is still safe on this device
   }
+  let refusedShown = false;
+  // Closed meetings this device already has come back from the server as {id, stub, sig}: they are
+  // filled in from here. Null if one of them changed here meanwhile (then the whole ledger is asked for).
+  function filled(remote) {
+    if (!remote || !remote.state || !Array.isArray(remote.state.history)) return remote;
+    if (!remote.state.history.some((h) => h && h.stub)) return remote;
+    const mine = new Map(state.history.map((h) => [h.id, h]));
+    const history = [];
+    for (const h of remote.state.history) {
+      if (!h || !h.stub) { history.push(h); continue; }
+      const own = mine.get(h.id);
+      if (!own || sigOf(own) !== h.sig) return null;
+      history.push(own);
+    }
+    return { ...remote, state: { ...remote.state, history } };
+  }
+  // The server's ledger, without the closed meetings this device already has. Falls back to the whole
+  // ledger on an older server.
+  async function fetchLedger(ms) {
+    const have = {};
+    for (const h of state.history) have[h.id] = sigOf(h);
+    let res = await api('POST', '/api/pull', { have }, ms);
+    if (res && res.status === 404) res = await api('GET', '/api/state', null, ms);
+    if (res && res.status === 200 && res.data && res.data.state) {
+      const full = filled(res.data);
+      if (full) res.data = full;
+      else res = await api('GET', '/api/state', null, ms);
+    }
+    return res;
+  }
   const hasData = (st) => Boolean(st && (st.onboarded || (st.group && st.group.members && st.group.members.length) || (st.history && st.history.length)));
-  function resolveConflict(remote) {
-    const theirs = remote.state ? repair(clone({ ...remote.state, lang: state.lang, speak: state.speak })) : null;
-    if (!hasData(theirs)) { sync.rev = remote.rev; schedulePush(0); return; } // an empty ledger never replaces real records
+  async function resolveConflict(raw) {
+    let remote = filled(raw);
+    if (!remote) {
+      const full = await api('GET', '/api/state', null, 30000);
+      if (!full || full.status !== 200 || !full.data || !Number.isInteger(full.data.rev)) { setSync('offline'); return; }
+      remote = full.data;
+    }
+    const theirs = remote.state ? repair(clone({ ...remote.state, lang: state.lang, speak: state.speak, confirm: state.confirm })) : null;
+    if (!hasData(theirs)) { sync.rev = remote.rev; sync.sigs = remote.sigs || {}; schedulePush(0); return; } // an empty ledger never replaces real records
     if (!hasData(state)) { adopt(remote, true); return; }
     const merged = L.mergeLedgers(state, theirs);
     if (merged === theirs) { adopt(remote, true); return; }
     const changed = merged !== state && (JSON.stringify(merged.meeting.batches) !== JSON.stringify(state.meeting.batches) || merged.group.members.length !== state.group.members.length);
     state = merged;
     sync.rev = remote.rev;
+    sync.sigs = remote.sigs || {};
     sync.dirty = true;
     changeNo++;
     writeLocal();
@@ -290,15 +494,19 @@
     }
     schedulePush(0);
   }
-  const isBusy = () => orbMode === 'listening' || $('modal').open || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  const isBusy = () => orbMode === 'listening' || wisprBusy || $('modal').open || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   function adopt(remote, announce) {
     if (isBusy()) { pendingRemote = { remote, announce }; return; }
     pendingRemote = null;
-    if (sync.dirty) { try { localStorage.setItem('baithak.backup', JSON.stringify(state)); } catch (e) { /* ignore */ } }
-    const next = repair({ ...remote.state, lang: state.lang, speak: state.speak });
+    if (sync.dirty) {
+      // What only this device had is kept aside; closed meetings the server also has are not copied again.
+      const theirs = new Set(((remote.state && remote.state.history) || []).map((h) => h && h.id));
+      try { localStorage.setItem('baithak.backup', JSON.stringify({ ...state, history: state.history.filter((h) => !theirs.has(h.id)) })); } catch (e) { /* no room */ }
+    }
+    const next = repair({ ...remote.state, lang: state.lang, speak: state.speak, confirm: state.confirm });
     if (!next) return;
     state = next;
-    sync = { rev: remote.rev, dirty: false };
+    sync = { rev: remote.rev, dirty: false, sigs: remote.sigs || {} };
     lastSaved = new Date();
     lastTouched = new Set();
     writeLocal();
@@ -306,26 +514,91 @@
     render();
     if (announce) toast(tt('sync_updated'));
   }
-  // The server is protected with ACCESS_PIN: ask once, then try again.
+  // The server is protected with ACCESS_PIN: a small form asks for it, hidden as it is typed. "Not now"
+  // stops asking until the app is opened again, "Don't ask again" until the lock in the top bar is
+  // tapped; meanwhile everything is kept on this device.
   let askingPin = false;
-  function askPin(then) {
-    if (askingPin) return;
+  let pinSnoozed = false;
+  // A phone with no ledger yet that finds the group's ledger locked shows "Join your group" with the PIN
+  // box in place of setup, so it can neither get stuck nor set up a second group by mistake.
+  let pinJoin = false;
+  let pinJoinMsg = '';
+  const pinWaiting = [];
+  const pinQuiet = () => { try { return localStorage.getItem('baithak.pinQuiet') === '1'; } catch (e) { return false; } };
+  const pinPaused = () => syncStatus === 'locked' && (pinSnoozed || pinQuiet() || askingPin || pinJoin);
+  function askPin(then, fromUser) {
+    if (then && !pinWaiting.includes(then)) pinWaiting.push(then);
+    const wrong = !fromUser && Boolean(getPin()); // a PIN was sent and refused: it is not sent again, so it never locks this phone out
+    if (wrong) setPin('', false);
+    setSync('locked');
+    if (!state.onboarded && !hasData(state)) {
+      const first = !pinJoin;
+      pinJoin = true;
+      if (wrong) pinJoinMsg = 'pin_wrong';
+      if (first || wrong) renderOnboarding();
+      return;
+    }
+    if (askingPin || (!fromUser && (pinSnoozed || pinQuiet()))) return;
+    if ($('modal').open) {
+      if (!fromUser) return; // another form is open: the lock in the top bar asks later
+      $('modal').addEventListener('close', () => askPin(null, true), { once: true });
+      closeModal();
+      return;
+    }
     askingPin = true;
-    const pin = window.prompt(tt('pin_prompt'));
-    askingPin = false;
-    if (!pin) { setSync('offline'); return; }
-    try { localStorage.setItem('baithak.pin', pin.trim()); } catch (e) { /* ignore */ }
-    then();
+    let done = false;
+    $('modal').addEventListener('close', () => { askingPin = false; if (!done) pinSnoozed = true; }, { once: true });
+    openModal(`<form id="pinForm" class="pin-form">
+        <div><h3>${esc(tt('pin_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt(wrong ? 'pin_wrong' : 'pin_prompt'))}</p></div>
+        <label class="field">${esc(tt('pin_label'))}<input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" maxlength="64" required></label>
+        <label class="check-line"><input type="checkbox" id="pinKeep" checked><span>${esc(tt('pin_remember'))}</span></label>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" data-a="never">${esc(tt('pin_never'))}</button>
+          <button type="button" class="btn ghost" data-a="later">${esc(tt('pin_later'))}</button>
+          <button type="submit" class="btn primary">${icon('lock')}${esc(tt('pin_unlock'))}</button>
+        </div>
+      </form>`, (b) => {
+      const input = b.querySelector('#pinInput');
+      setTimeout(() => input.focus(), 50);
+      b.querySelector('[data-a=later]').onclick = () => closeModal();
+      b.querySelector('[data-a=never]').onclick = () => { try { localStorage.setItem('baithak.pinQuiet', '1'); } catch (e) { /* ignore */ } closeModal(); };
+      b.querySelector('#pinForm').onsubmit = (e) => {
+        e.preventDefault();
+        const pin = input.value.trim();
+        if (!pin) return;
+        done = true;
+        setPin(pin, b.querySelector('#pinKeep').checked);
+        pinSnoozed = false;
+        try { localStorage.removeItem('baithak.pinQuiet'); } catch (e2) { /* ignore */ }
+        closeModal();
+        setSync('saving');
+        for (const f of pinWaiting.splice(0)) f();
+        if (sync.dirty) schedulePush(0);
+      };
+    });
   }
+  let lockedShown = false;
+  function pinLockedOut() {
+    setSync('locked');
+    pinSnoozed = true;
+    if (pinJoin) { pinJoinMsg = 'pin_locked_out'; renderOnboarding(); }
+    if (!lockedShown) { lockedShown = true; toast(tt('pin_locked_out')); }
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-unlock]')) { lockedShown = false; askPin(() => { syncStart(true); }, true); }
+  });
   async function syncStart(hadLocal) {
-    const res = await api('GET', '/api/state', null, 6000);
+    const res = await fetchLedger(20000);
     if (res && res.status === 401) { askPin(() => syncStart(hadLocal)); return; }
+    if (res && res.status === 429) { pinLockedOut(); return; }
     if (!res) { setSync('offline'); return; }
     if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) { hasServer = false; setSync('local'); return; }
     hasServer = true;
     const remote = res.data;
+    if (pinJoin) { pinJoin = false; pinJoinMsg = ''; if (!remote.state) render(); } // unlocked: the group's ledger (or setup, if it has none yet)
     if (!remote.state) { // empty database: send what this device has
       sync.rev = remote.rev;
+      sync.sigs = {};
       if (hadLocal && hasData(state)) { sync.dirty = true; schedulePush(0); return; }
       sync.dirty = false;
       writeLocal();
@@ -342,19 +615,32 @@
   }
   // Picks up changes made on another phone or computer.
   async function poll() {
-    if (hasServer === false || document.hidden) return;
+    if (hasServer === false || document.hidden || pinPaused()) return;
     if (pendingRemote && !isBusy()) { adopt(pendingRemote.remote, pendingRemote.announce); return; }
     if (sync.dirty) { pushNow(); return; }
     const res = await api('GET', '/api/rev', null, 5000);
     if (!res) { setSync('offline'); return; }
     if (res.status === 401) { askPin(poll); return; }
+    if (res.status === 429) { pinLockedOut(); return; }
     if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) return;
     hasServer = true;
     if (res.data.rev === sync.rev) { setSync('saved'); return; }
-    const full = await api('GET', '/api/state', null, 8000);
+    const full = await fetchLedger(30000);
     if (!full || full.status !== 200 || !full.data || sync.dirty) return;
-    if (!full.data.state) { sync.rev = full.data.rev; sync.dirty = true; schedulePush(0); return; } // database was emptied: restore it
+    if (!full.data.state) { sync.rev = full.data.rev; sync.sigs = {}; sync.dirty = true; schedulePush(0); return; } // database was emptied: restore it
     adopt(full.data, true);
+  }
+  // Sends what is waiting now instead of after the usual short pause. True once the server has it all.
+  async function flushPush() {
+    clearTimeout(pushTimer);
+    for (let i = 0; i < 20 && sync.dirty && hasServer !== false; i++) {
+      if (pushing) await new Promise((r) => setTimeout(r, 150));
+      else {
+        await pushNow();
+        if (sync.dirty && (syncStatus === 'offline' || syncStatus === 'locked')) break;
+      }
+    }
+    return !sync.dirty;
   }
 
   let lastTouched = new Set();
@@ -377,7 +663,20 @@
   // Installing on a phone: Chrome offers it once the app qualifies; the event lets Settings show a button.
   let installPrompt = null;
   const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  fetch('/api/config').then((r) => r.json()).then((c) => { config = c; }).catch(() => {});
+  fetch('/api/config').then((r) => r.json()).then((c) => { config = c; if (c.wispr && route().page === 'meeting') render(); }).catch(() => {}).then(takeShared);
+  // A voice note shared to Baithak from WhatsApp (Android: Share → Baithak). The service worker keeps
+  // the file and opens the app with ?shared=1; it is written down once, then deleted.
+  async function takeShared() {
+    if (new URLSearchParams(location.search).get('shared') !== '1') return;
+    history.replaceState(null, '', location.pathname + '#/meeting');
+    if (!('caches' in window)) return;
+    const cache = await caches.open('baithak-shared');
+    const res = await cache.match('shared-audio');
+    await cache.delete('shared-audio');
+    if (!res) return;
+    if (route().page !== 'meeting') location.hash = '#/meeting';
+    importVoiceNote(await res.blob());
+  }
 
   // ---------- theme ----------
   function setTheme(t) {
@@ -471,15 +770,19 @@
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognizer = null;
   let orbMode = 'idle';
+  let wisprBusy = false; // Wispr Flow is still writing the last sentence down: no new recording meanwhile
   function setOrb(mode) {
+    if (mode === 'idle' && wisprBusy) mode = 'busy';
     orbMode = mode;
     const orb = $('orb');
     if (orb) {
       orb.classList.toggle('listening', mode === 'listening');
       orb.classList.toggle('speaking', mode === 'speaking');
+      orb.classList.toggle('busy', mode === 'busy');
       orb.setAttribute('aria-pressed', String(mode === 'listening'));
+      orb.setAttribute('aria-busy', String(mode === 'busy'));
       $('studio').classList.toggle('is-listening', mode === 'listening');
-      $('orbStatus').textContent = tt(mode === 'listening' ? 'listening' : mode === 'speaking' ? 'speaking' : 'tap_speak');
+      $('orbStatus').textContent = tt(mode === 'listening' ? 'listening' : mode === 'speaking' ? 'speaking' : mode === 'busy' ? 'transcribing' : 'tap_speak');
     }
   }
   function startListening() {
@@ -530,15 +833,197 @@
     try { rec.start(); } catch (e) { return; }
     setOrb('listening');
   }
+  // ---------- Wispr Flow speech-to-text ----------
+  // When the server has a Wispr Flow key, the mic records the sentence and Wispr Flow writes it down,
+  // with the members' names as dictionary words. Otherwise, or if Wispr Flow fails, the browser listens.
+  let wisprOff = false; // Wispr Flow is not set up, its daily limit is used, or it failed three times in a row
+  let wisprFails = 0;
+  const useWispr = () => Boolean(config.wispr) && !wisprOff && hasServer !== false && Boolean(navigator.mediaDevices && window.MediaRecorder);
+  let wisprRec = null;
+
+  // Any recorded audio -> base64 16 kHz mono 16-bit WAV, the format Wispr Flow takes.
+  async function decode16k(blob) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    let decoded;
+    try { decoded = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { ctx.close().catch(() => {}); }
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000);
+    const src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination);
+    src.start(0);
+    return (await off.startRendering()).getChannelData(0);
+  }
+  const toWav16k = async (blob) => wavBase64(await decode16k(blob));
+  function wavBase64(all) {
+    const rate = 16000;
+    // The quiet before and after the sentence is cut off, so less is sent on a slow network:
+    // a quarter of a second is kept around the speech, and at least half a second in all.
+    const win = rate / 50; // 20 ms
+    let first = -1, last = -1;
+    for (let i = 0; i < all.length; i += win) {
+      const end = Math.min(all.length, i + win);
+      let sum = 0;
+      for (let j = i; j < end; j++) sum += all[j] * all[j];
+      if (Math.sqrt(sum / (end - i)) > 0.01) { if (first < 0) first = i; last = end; }
+    }
+    let from = 0, to = all.length;
+    if (first >= 0) {
+      from = Math.max(0, first - rate / 4);
+      to = Math.min(all.length, last + rate / 4);
+      if (to - from < rate / 2) { from = Math.max(0, Math.min(from, all.length - rate / 2)); to = Math.min(all.length, from + rate / 2); }
+    }
+    const pcm = all.subarray(from, to);
+    const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) view.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); view.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    str(36, 'data'); view.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+    const bytes = new Uint8Array(view.buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  // A long recording (a forwarded WhatsApp voice note) is cut into pieces of at most 50 s, each at the
+  // quietest moment between 30 and 50 s, so no word is cut in two. Pieces with no speech are left out.
+  function splitAtPauses(all) {
+    const rate = 16000, win = rate / 50, max = 50 * rate, min = 30 * rate;
+    const loud = (a, b) => { let sum = 0; for (let j = a; j < b; j++) sum += all[j] * all[j]; return Math.sqrt(sum / Math.max(1, b - a)); };
+    const parts = [];
+    let at = 0;
+    while (all.length - at > max) {
+      let cut = at + max, quiet = Infinity;
+      for (let i = at + min; i + win <= at + max; i += win) { const v = loud(i, i + win); if (v < quiet) { quiet = v; cut = i + win / 2; } }
+      parts.push(all.subarray(at, cut));
+      at = cut;
+    }
+    parts.push(all.subarray(at));
+    return parts.filter((part) => { for (let i = 0; i + win <= part.length; i += win) if (loud(i, i + win) > 0.01) return true; return false; });
+  }
+
+  // A voice note from WhatsApp or the phone's recorder: Wispr Flow writes it down piece by piece and
+  // each piece is recorded as if it had been said into the mic.
+  async function importVoiceNote(blob) {
+    if (!config.wispr || hasServer === false) { toast(tt('note_needs_wispr')); return; }
+    if (wisprBusy || orbMode === 'listening') { toast(tt('transcribing')); return; }
+    wisprBusy = true;
+    setOrb('busy');
+    live = { final: '', interim: tt('note_reading') };
+    paintCaptions();
+    const done = () => { wisprBusy = false; if (orbMode === 'busy') setOrb('idle'); live.interim = ''; paintCaptions(); };
+    let parts;
+    try { parts = splitAtPauses(await decode16k(blob)); } catch (e) { done(); toast(tt('note_bad')); return; }
+    if (parts.length > 10) { done(); toast(tt('note_long')); return; }
+    const texts = [];
+    for (let i = 0; i < parts.length; i++) {
+      live.interim = tt('note_part', { n: i + 1, of: parts.length });
+      paintCaptions();
+      let res = null;
+      try { res = await api('POST', '/api/stt', { audio: wavBase64(parts[i]), lang: state.lang }, 30000); } catch (e) { res = null; }
+      const text = res && res.status === 200 && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : null;
+      if (text === null) {
+        if (res && res.status === 401) askPin(null);
+        toast(tt('note_failed', { n: i + 1 }));
+        break;
+      }
+      if (text) texts.push(text);
+    }
+    done();
+    if (!texts.length) return micError('no-speech', true);
+    for (const t of texts) handleText(t, []);
+  }
+
+  async function startWispr() {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+      return micError(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'not-allowed' : 'audio-capture', true);
+    }
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    const recorder = new MediaRecorder(stream);
+    const chunks = [];
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    const begun = Date.now();
+    let spoke = false;
+    let quietSince = begun;
+    const stop = () => { if (recorder.state !== 'inactive') recorder.stop(); };
+    // Stops by itself after a pause, like the browser's recogniser: 1.8 s of quiet after speech, 9 s of nothing, 25 s at most.
+    const watch = setInterval(() => {
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      const t = Date.now();
+      if (Math.sqrt(sum / buf.length) > 0.02) { spoke = true; quietSince = t; }
+      if ((spoke && t - quietSince > 1800) || (!spoke && t - begun > 9000) || t - begun > 25000) stop();
+    }, 100);
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      clearInterval(watch);
+      stream.getTracks().forEach((tr) => tr.stop());
+      ctx.close().catch(() => {});
+      wisprRec = null;
+      if (!spoke || !chunks.length) { setOrb('idle'); return micError('no-speech', true); }
+      wisprBusy = true;
+      setOrb('busy');
+      live = { final: '', interim: tt('transcribing') };
+      paintCaptions();
+      let res = null;
+      try {
+        const audio = await toWav16k(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+        res = await api('POST', '/api/stt', { audio, lang: state.lang }, 25000);
+      } catch (e) { res = null; }
+      wisprBusy = false;
+      if (orbMode === 'busy') setOrb('idle');
+      live.interim = '';
+      const text = res && res.status === 200 && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : null;
+      if (text) { wisprFails = 0; return handleText(text, []); }
+      paintCaptions();
+      if (text === '') { wisprFails = 0; return micError('no-speech', true); }
+      const status = res ? res.status : 0;
+      if (status === 401) {
+        askPin(null);
+        if (askingPin) return; // the PIN form is open; after it the sentence is said again
+      }
+      // A failure now and then (a slow network, a busy server) only asks to say it again. The phone's own
+      // recogniser takes over for the rest of this visit when Wispr Flow is not set up, its daily limit is
+      // used, the PIN is not given, or it failed three times in a row.
+      wisprFails++;
+      if (SR && (status === 503 || status === 401 || (status === 429 && res.data && res.data.daily) || wisprFails >= 3)) {
+        wisprOff = true;
+        toast(tt('wispr_failed'));
+        render();
+        return;
+      }
+      toast(tt('wispr_retry'));
+    };
+    recorder.start(250);
+    wisprRec = { stop };
+    live = { final: '', interim: '' };
+    paintCaptions();
+    setOrb('listening');
+  }
+  const startMic = () => (wisprBusy ? undefined : useWispr() ? startWispr() : startListening());
+
   // The big mic: starts today's meeting if it has not started, then listens.
   function toggleMic() {
+    if (wisprBusy) { toast(tt('transcribing')); return; } // the last sentence is still being written down
+    if (orbMode === 'listening' && wisprRec) { wisprRec.stop(); return; }
     if (orbMode === 'listening' && recognizer) { try { recognizer.stop(); } catch (e) { /* ignore */ } return; }
     if (!state.group.members.length) { location.hash = '#/meeting'; return; }
     const wasStarted = state.meeting.started;
     ensureStarted();
     if (route().page !== 'meeting') { pendingListen = true; location.hash = '#/meeting'; return; }
     if (!wasStarted) { pendingListen = true; render(); return; }
-    startListening();
+    startMic();
   }
 
   // Clear, actionable messages when the microphone cannot be used.
@@ -605,15 +1090,32 @@
   const ensureStarted = () => { if (!state.meeting.started) startMeeting(L.localDate()); };
   function markRemoved(batchId) { for (const f of state.feed) if (f.batchId === batchId) f.removed = true; }
 
-  function record(text, parsed) {
+  // With "Is this right?" on, a spoken or typed sentence is read back and waits for the member's
+  // yes (it stays) or no (it is removed). Saying the next entry instead counts as a yes.
+  let pendingConfirm = null; // id of the sentence waiting for a yes or no
+  function record(text, parsed, ask) {
     ensureStarted();
     const batch = L.applyParsed(state.group, state.meeting, text, parsed);
     const stored = batch.entries.length > 0 || batch.attendance.length > 0;
     lastTouched = new Set([...batch.entries.map((e) => e.memberId), ...batch.attendance.map((a) => a.memberId)]);
     const notes = batch.notes.slice();
-    if (stored && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
+    const asking = Boolean(ask && state.confirm && stored);
+    pendingConfirm = asking ? batch.id : null;
+    if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
+    if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
     pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, notes });
-    speak(I.readBack(state.lang, state.group, batch));
+    speak(I.readBack(state.lang, state.group, batch) + (asking ? ' ' + tt('n_confirm_q') : ''));
+    save();
+    render();
+  }
+  function answerConfirm(yes) {
+    const id = pendingConfirm;
+    pendingConfirm = null;
+    if (!id) return;
+    for (const f of state.feed) if (f.batchId === id) f.notes = (f.notes || []).filter((n) => n.code !== 'confirm_q');
+    if (!yes) { removeBatchById(id); speak(tt('sp_undo')); return; }
+    pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'confirmed', p: {} }] });
+    speak(tt('n_confirmed'));
     save();
     render();
   }
@@ -628,6 +1130,12 @@
   }
 
   function handleText(input, alts) {
+    if (pendingConfirm) {
+      const answer = [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
+      if (answer) { pushFeed({ role: 'user', text: String(input).trim() }); answerConfirm(answer === 'yes'); return; }
+      pendingConfirm = null; // the next entry was said instead: the last one stands
+      for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q');
+    }
     const best = bestReading(input, alts);
     const text = best.t;
     const parsed = best.r;
@@ -635,13 +1143,14 @@
     if (!parsed.command) ensureStarted();
     pushFeed({ role: 'user', text });
     if (parsed.command) return command(parsed.command, true, parsed);
-    record(text, parsed);
+    record(text, parsed, true);
   }
 
   // Quick entries from a member's page or the register, without speaking.
   function quick(memberId, kind, amount) {
     const m = memberOf(memberId);
     if (!m) return;
+    if (kind !== 'present' && kind !== 'absent' && !(amount > 0)) return; // a ₹0 entry records nothing
     ensureStarted();
     const parsed = { command: null, entries: [], attendance: [], issues: [], fuzzy: [], unknown: [] };
     let label;
@@ -658,8 +1167,10 @@
 
   // Removes one sentence, with everything it recorded, from the open meeting.
   function removeBatchById(batchId) {
+    if (L.removalBreaks(state.group, state.meeting, (mt) => L.removeBatch(mt, batchId))) { toast(tt('undo_blocked')); return; }
     const b = L.removeBatch(state.meeting, batchId);
     if (!b) return;
+    if (pendingConfirm === batchId) pendingConfirm = null;
     remember('batches', batchId);
     markRemoved(batchId);
     pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'undo_done', p: { text: b.text } }] });
@@ -670,6 +1181,7 @@
   }
   // Removes a member's latest entry of one type, e.g. a saving tapped by mistake.
   function removeOne(memberId, type) {
+    if (L.removalBreaks(state.group, state.meeting, (mt) => L.removeEntry(mt, memberId, type))) { toast(tt('undo_blocked')); return; }
     const sizes = new Map(state.meeting.batches.map((b) => [b, b.entries.length]));
     const e = L.removeEntry(state.meeting, memberId, type);
     if (!e) return;
@@ -689,7 +1201,7 @@
   function tapTick(id) {
     const r = L.computeState(state.group, state.meeting).rows[id];
     if (!r) return;
-    if (state.meeting.started && (r.saving > 0 || r.attendance === false)) { location.hash = '#/members/' + id; return; }
+    if ((state.meeting.started && (r.saving > 0 || r.attendance === false)) || !(state.group.monthlySaving > 0)) { location.hash = '#/members/' + id; return; }
     quick(id, 'saving', state.group.monthlySaving);
   }
 
@@ -706,12 +1218,33 @@
     render();
   }
 
+  // "Meena ko kitna loan de sakte hain?": the limit and the reasons, said and shown. Nothing is recorded.
+  function answerLoan(id, asked) {
+    const a = L.loanAdvice(state.group, state.meeting, state.history, id, asked);
+    if (!a) return;
+    const notes = [];
+    if (a.asked) notes.push(a.ok ? { level: 'ok', code: 'adv_yes', p: { m: id, asked: a.asked, limit: a.limit } } : { level: 'warn', code: 'adv_no', p: { m: id, asked: a.asked, limit: a.limit } });
+    else notes.push(a.limit > 0 ? { level: 'ok', code: 'adv_limit', p: { m: id, v: a.limit } } : { level: 'warn', code: 'adv_none', p: { m: id } });
+    if (a.x) {
+      notes.push({ level: 'info', code: 'adv_rule', p: { x: a.x, saved: a.saved, full: Math.round(a.saved * a.x) } });
+      if (a.due) notes.push({ level: 'info', code: 'adv_due', p: { due: a.due } });
+      notes.push({ level: 'info', code: a.bound === 'cash' ? 'adv_cash_bound' : 'adv_cash', p: { cash: a.cash } });
+    } else notes.push({ level: 'info', code: 'adv_norule', p: { cash: a.cash } });
+    if (a.owed) notes.push({ level: a.paid === a.owed ? 'ok' : 'warn', code: 'adv_paid', p: { n: a.paid, t: a.owed } });
+    pushFeed({ role: 'app', notes });
+    lastTouched = new Set([id]);
+    speak(notes.map((n) => I.noteText(state.lang, n, state.group, true)).join(' '));
+    save();
+    render();
+  }
+
   function command(cmd, fromVoice, parsed) {
     if (cmd === 'balance') return answerBalance(parsed && parsed.memberId);
+    if (cmd === 'loanq') return answerLoan(parsed && parsed.memberId, parsed && parsed.amount);
     if (cmd === 'undo') {
       if (!fromVoice) pushFeed({ role: 'user', text: tt('undo') });
       const removed = state.meeting.batches.pop();
-      if (removed) { remember('batches', removed.id); markRemoved(removed.id); }
+      if (removed) { remember('batches', removed.id); markRemoved(removed.id); if (pendingConfirm === removed.id) pendingConfirm = null; }
       pushFeed({ role: 'app', notes: [removed ? { level: 'ok', code: 'undo_done', p: { text: removed.text } } : { level: 'ask', code: 'undo_none', p: {} }] });
       speak(removed ? tt('sp_undo') : tt('n_undo_none'));
       lastTouched = new Set();
@@ -742,6 +1275,7 @@
         <div><div class="l">${esc(tt('savings_today'))}</div><div class="v num">${R(x.saving)}</div></div>
         <div><div class="l">${esc(tt('repaid_today'))}</div><div class="v num">${R(x.repay + x.interest)}</div></div>
         <div><div class="l">${esc(tt('loans_today'))}</div><div class="v num">${R(x.loan)}</div></div>
+        ${x.withdraw ? `<div><div class="l">${esc(I.typeWord(state.lang, 'withdraw'))}</div><div class="v num">${R(x.withdraw)}</div></div>` : ''}
         <div class="wide"><div class="l" style="color:#a1a1aa">${esc(tt('cash_in_hand'))}</div><div class="v num">${R(s.cash)}</div></div>
       </div>
       <div class="modal-actions">
@@ -755,17 +1289,73 @@
     speak(text);
   }
 
+  // Closing starts with counting the cash box: the count is checked against the books, and a
+  // difference comes with the entries most likely to explain it. The count goes into the notes.
   function confirmClose() {
     if (!state.meeting.batches.length) return toast(tt('no_entries_yet'));
+    pendingConfirm = null;
     const s = L.computeState(state.group, state.meeting);
+    const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
     openModal(`
-      <div><h3>${esc(tt('close_q', { d: fmtDate(state.meeting.date, { day: 'numeric', month: 'long' }) }))}</h3><p class="hint" style="margin-top:6px">${esc(tt('close_desc', { v: R(s.cash) }))}</p></div>
-      <div class="modal-actions">
-        <button class="btn ghost" data-a="no">${esc(tt('cancel'))}</button>
-        <button class="btn primary" data-a="yes">${icon('lock')}${esc(tt('close_meeting'))}</button>
-      </div>`, (b) => {
-      b.querySelector('[data-a=no]').onclick = closeModal;
-      b.querySelector('[data-a=yes]').onclick = () => {
+      <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('count_sub', { v: R(s.cash) }))}</p></div>
+      <form id="countForm" class="pin-form">
+        <div class="count-in">
+          <label class="field">${esc(tt('count_label'))}<input id="countIn" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></label>
+          <button type="button" class="btn ghost" id="countMic" ${SR ? '' : 'disabled'}>${icon('mic')}${esc(tt('count_say'))}</button>
+        </div>
+        <div id="countOut" class="count-out" aria-live="polite"></div>
+        <div class="modal-actions" id="countActs">
+          <button type="button" class="btn ghost" data-a="skip">${esc(tt('count_skip'))}</button>
+          <button type="button" class="btn ghost" data-a="no">${esc(tt('cancel'))}</button>
+          <button type="submit" class="btn primary">${icon('check')}${esc(tt('count_check'))}</button>
+        </div>
+      </form>`, (b) => {
+      const input = b.querySelector('#countIn');
+      const out = b.querySelector('#countOut');
+      const acts = b.querySelector('#countActs');
+      const note = (code, p) => ({ level: 'info', code, p });
+      setTimeout(() => input.focus(), 50);
+      const wire = () => {
+        const on = (a, f) => { const el = acts.querySelector(`[data-a=${a}]`); if (el) el.onclick = f; };
+        on('no', closeModal);
+        on('skip', () => finish(''));
+        on('again', () => { out.innerHTML = ''; input.value = ''; restore(); input.focus(); });
+        on('fix', () => { closeModal(); location.hash = '#/meeting'; });
+      };
+      const first = acts.innerHTML;
+      const restore = () => { acts.innerHTML = first; wire(); };
+      const check = () => {
+        const counted = Number(input.value);
+        if (input.value === '' || !Number.isFinite(counted) || counted < 0) { input.focus(); return; }
+        const res = L.cashCheck(state.group, state.meeting, counted);
+        const gap = Math.abs(res.diff);
+        const head = note(res.diff === 0 ? 'count_match' : res.diff < 0 ? 'count_short' : 'count_extra', { v: res.expected, gap });
+        const line = note(res.diff === 0 ? 'count_note_match' : res.diff < 0 ? 'count_note_short' : 'count_note_extra', { v: res.counted, gap });
+        const said = (n) => I.noteText(state.lang, n, state.group, true);
+        if (res.diff === 0) {
+          out.innerHTML = noteHtml({ ...head, level: 'ok' });
+          acts.innerHTML = `<button type="button" class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button type="button" class="btn primary" data-a="close">${icon('lock')}${esc(tt('close_meeting'))}</button>`;
+          speak(said(head));
+        } else {
+          out.innerHTML = noteHtml({ ...head, level: 'warn' })
+            + (res.causes.length ? `<p class="count-causes">${esc(tt('count_causes'))}</p>${res.causes.map(noteHtml).join('')}` : `<p class="count-causes">${esc(tt('count_no_cause'))}</p>`);
+          acts.innerHTML = `<button type="button" class="btn ghost" data-a="again">${esc(tt('count_again'))}</button><button type="button" class="btn ghost" data-a="fix">${esc(tt('count_fix'))}</button><button type="button" class="btn primary" data-a="close">${icon('lock')}${esc(tt('count_close_diff'))}</button>`;
+          speak([said(head), ...res.causes.map(said)].join(' '));
+        }
+        wire();
+        acts.querySelector('[data-a=close]').onclick = () => finish(I.noteText(state.lang, line, state.group));
+      };
+      b.querySelector('#countForm').onsubmit = (e) => { e.preventDefault(); check(); };
+      const mic = b.querySelector('#countMic');
+      mic.onclick = () => listenOnce((text, options) => {
+        const v = [text, ...(options || [])].map((t) => P.amountOf(t)).find((x) => x !== null && x !== undefined);
+        if (v === undefined) { toast(tt('count_say')); return; }
+        input.value = v;
+        check();
+      }, (listening) => mic.classList.toggle('on', listening));
+      wire();
+      const finish = (countLine) => {
+        if (countLine) state.meeting.notes = [state.meeting.notes, countLine].filter(Boolean).join('\n');
         const text = I.summaryText(state.lang, L.computeState(state.group, state.meeting)); // fresh, in case a sync arrived
         const rec = L.closeMeeting(state.group, state.meeting, state.history);
         state.meeting = L.nextMeeting(); // its date is set when the next meeting starts
@@ -786,22 +1376,28 @@
   function setLang(code) {
     if (recognizer && orbMode === 'listening') recognizer.stop();
     state.lang = code;
+    loadFonts(code);
     save();
     render();
   }
 
   // ---------- small renderers ----------
+  // Notes and tags can come from another phone through the server, so only known levels and
+  // entry types are put into a class name; everything else is escaped text.
   function noteHtml(n) {
+    const level = Object.prototype.hasOwnProperty.call(NOTE_ICON, n.level) ? n.level : 'info';
+    const p = n.p && typeof n.p === 'object' ? n.p : {};
     let text;
-    if (n.code === 'mic') text = tt(n.p.key, n.p);
-    else if (n.code === 'summary') text = n.p && n.p.cash !== undefined ? I.summaryText(state.lang, { totals: n.p, cash: n.p.cash }) : I.summaryText(state.lang, L.computeState(state.group, state.meeting));
-    else text = I.noteText(state.lang, n, state.group);
-    return `<div class="note ${n.level}">${icon(NOTE_ICON[n.level])}<div>${esc(text)}</div></div>`;
+    if (n.code === 'mic') text = tt(String(p.key || 'mic_nospeech'), p);
+    else if (n.code === 'summary') text = p.cash !== undefined ? I.summaryText(state.lang, { totals: p, cash: p.cash }) : I.summaryText(state.lang, L.computeState(state.group, state.meeting));
+    else text = I.noteText(state.lang, { ...n, p }, state.group);
+    return `<div class="note ${level}">${icon(NOTE_ICON[level])}<div>${esc(text)}</div></div>`;
   }
+  const TAG_TYPES = new Set(L.TYPES);
   function tagsHtml(entries, attendance, max) {
     const all = [
-      ...entries.map((e) => `<span class="tag ${e.type}">${esc(nm(memberOf(e.memberId)))} · ${esc(I.typeWord(state.lang, e.type))} ${R(e.amount)}</span>`),
-      ...attendance.map((a) => `<span class="tag ${a.present ? 'present' : 'absent'}">${esc(nm(memberOf(a.memberId)))} · ${esc(tt(a.present ? 'present' : 'absent'))}</span>`),
+      ...(entries || []).filter((e) => e && TAG_TYPES.has(e.type)).map((e) => `<span class="tag ${e.type}">${esc(nm(memberOf(e.memberId)))} · ${esc(I.typeWord(state.lang, e.type))} ${R(Number(e.amount) || 0)}</span>`),
+      ...(attendance || []).filter(Boolean).map((a) => `<span class="tag ${a.present ? 'present' : 'absent'}">${esc(nm(memberOf(a.memberId)))} · ${esc(tt(a.present ? 'present' : 'absent'))}</span>`),
     ];
     if (!all.length) return '';
     const limit = max || 8;
@@ -817,7 +1413,9 @@
       if (f.role === 'user') return `<div class="msg user${isNew}"><div class="bubble">${esc(f.text)}</div><div class="meta">${esc(tt('you'))} · ${esc(f.time)}</div></div>`;
       const body = tagsHtml(f.entries || [], f.attendance || [], 8) + (f.notes || []).map(noteHtml).join('');
       const rm = f.batchId && alive.has(f.batchId) ? `<button class="rm" data-rm-batch="${esc(f.batchId)}" title="${esc(tt('remove_entry'))}" aria-label="${esc(tt('remove_entry'))}">${icon('x')}</button>` : '';
-      return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
+      const ask = f.batchId && f.batchId === pendingConfirm && alive.has(f.batchId)
+        ? `<div class="confirm-row"><button class="btn primary sm" data-confirm="yes">${icon('check')}${esc(tt('confirm_yes'))}</button><button class="btn ghost sm" data-confirm="no">${icon('x')}${esc(tt('confirm_no'))}</button></div>` : '';
+      return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}${ask}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
     }).join('');
   }
   function statHtml(tone, ico, label, valueHtml, sub, dark) {
@@ -826,17 +1424,37 @@
   const statusPill = (att) => att === true ? `<span class="pill yes">${esc(tt('present'))}</span>` : att === false ? `<span class="pill no">${esc(tt('absent'))}</span>` : `<span class="pill">${esc(tt('not_marked'))}</span>`;
 
   // ---------- charts ----------
+  // A chart is drawn at the width it gets on screen (one unit is one pixel), so its labels stay
+  // 12px on a phone instead of shrinking with the drawing. The page leaves a slot; after the page
+  // is on screen the chart is drawn into it, and drawn again when the width changes.
   let chartId = 0;
-  function lineChart(points) {
+  const chartSlots = [];
+  function chartSlot(kind, data) {
+    if (kind === 'line' && data.length < 2) return lineChart(data);
+    chartSlots.push({ kind, data });
+    return `<div class="chart-slot" data-chart="${chartSlots.length - 1}"></div>`;
+  }
+  function drawCharts(root) {
+    (root || document).querySelectorAll('.chart-slot[data-chart]').forEach((el) => {
+      const c = chartSlots[Number(el.dataset.chart)];
+      const w = Math.round(el.clientWidth);
+      if (!c || !w || Number(el.dataset.w) === w) return;
+      el.dataset.w = String(w);
+      el.innerHTML = c.kind === 'line' ? lineChart(c.data, w) : barChart(c.data, w);
+    });
+  }
+  // A round top for the money axis, which always starts at ₹0, with a round middle line too.
+  const niceTop = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((n) => n * p >= v) * p; };
+  // Every step-th label from the newest one back, so labels never run into each other.
+  const labelStep = (count, room) => Math.max(1, Math.ceil(64 / Math.max(1, room / Math.max(1, count))));
+  function lineChart(points, width) {
     if (points.length < 2) return `<div class="empty"><div class="big">📈</div>${esc(tt('chart_empty'))}</div>`;
-    const W = 600, H = 230, PL = 52, PR = 16, PT = 26, PB = 30;
+    const W = Math.max(260, Math.min(760, Math.round(width || 600)));
+    const H = W < 420 ? 200 : 230, PL = 64, PR = 16, PT = 28, PB = 30;
     const id = 'g' + chartId++;
-    const vals = points.map((p) => p.value);
-    let min = Math.min(...vals), max = Math.max(...vals);
-    const pad = Math.max(1, (max - min) * 0.18);
-    min = Math.max(0, min - pad); max += pad;
+    const max = niceTop(Math.max(100, ...points.map((p) => p.value)) * 1.06);
     const x = (i) => PL + (i * (W - PL - PR)) / Math.max(1, points.length - 1);
-    const y = (v) => PT + (1 - (v - min) / (max - min)) * (H - PT - PB);
+    const y = (v) => PT + (1 - v / max) * (H - PT - PB);
     const pts = points.map((p, i) => [x(i), y(p.value)]);
     let d = `M${pts[0][0]},${pts[0][1]}`;
     for (let i = 1; i < pts.length; i++) {
@@ -845,34 +1463,37 @@
       d += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`;
     }
     const area = `${d} L${pts[pts.length - 1][0]},${H - PB} L${pts[0][0]},${H - PB} Z`;
-    const ticks = [0, 0.5, 1].map((f) => min + f * (max - min));
+    const ticks = [0, max / 2, max];
     const last = pts[pts.length - 1];
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">
+    const step = labelStep(points.length - 1, W - PL - PR);
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(tt('savings_growth'))}: ${esc(points.map((p) => `${p.label} ${R(p.value)}`).join(', '))}">
       <defs>
         <linearGradient id="${id}l" x1="0" x2="1"><stop offset="0" stop-color="#0f9d8a"/><stop offset=".55" stop-color="#6c4cf1"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient>
         <linearGradient id="${id}a" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0f9d8a" stop-opacity=".22"/><stop offset="1" stop-color="#0f9d8a" stop-opacity="0"/></linearGradient>
       </defs>
-      ${ticks.map((v) => `<line class="grid-line" x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${PL - 10}" y="${y(v) + 4}" text-anchor="end">${k(Math.round(v / 100) * 100)}</text>`).join('')}
+      ${ticks.map((v) => `<line class="grid-line" x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${PL - 8}" y="${y(v) + 4}" text-anchor="end">${k(v)}</text>`).join('')}
       <path d="${area}" fill="url(#${id}a)"/>
       <path class="draw" d="${d}" fill="none" stroke="url(#${id}l)" stroke-width="4" stroke-linecap="round" pathLength="1"/>
-      ${pts.map((p, i) => `<circle class="dot${i === pts.length - 1 ? ' now' : ''}" cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 6.5 : 4.5}"/><text class="axis" x="${p[0]}" y="${H - 8}" text-anchor="middle">${esc(points[i].label)}</text>`).join('')}
+      ${pts.map((p, i) => `<circle class="dot${i === pts.length - 1 ? ' now' : ''}" cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 6.5 : 4.5}"/>${(pts.length - 1 - i) % step === 0 ? `<text class="axis" x="${p[0]}" y="${H - 8}" text-anchor="middle">${esc(points[i].label)}</text>` : ''}`).join('')}
       <text class="tip" x="${last[0]}" y="${last[1] - 14}" text-anchor="end">${R(points[points.length - 1].value)}</text>
     </svg>`;
   }
-  function barChart(groups) {
-    const W = 600, H = 230, PL = 52, PR = 10, PT = 16, PB = 30;
-    const max = Math.max(1, ...groups.flatMap((g) => [g.a, g.b])) * 1.12;
+  function barChart(groups, width) {
+    const W = Math.max(260, Math.min(760, Math.round(width || 600)));
+    const H = W < 420 ? 200 : 230, PL = 64, PR = 10, PT = 16, PB = 30;
+    const max = niceTop(Math.max(100, ...groups.flatMap((g) => [g.a, g.b])) * 1.05);
     const slot = (W - PL - PR) / groups.length;
-    const bw = Math.min(22, slot / 3.2);
+    const bw = Math.max(4, Math.min(22, slot / 3.2));
     const y = (v) => PT + (1 - v / max) * (H - PT - PB);
-    const ticks = [0, 0.5, 1].map((f) => f * max);
-    return `<svg class="chart bars" viewBox="0 0 ${W} ${H}" role="img">
-      ${ticks.map((v) => `<line class="grid-line" x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${PL - 10}" y="${y(v) + 4}" text-anchor="end">${k(Math.round(v / 100) * 100)}</text>`).join('')}
+    const ticks = [0, max / 2, max];
+    const step = labelStep(groups.length, W - PL - PR);
+    return `<svg class="chart bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(tt('money_in_out'))}">
+      ${ticks.map((v) => `<line class="grid-line" x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${PL - 8}" y="${y(v) + 4}" text-anchor="end">${k(v)}</text>`).join('')}
       ${groups.map((g, i) => {
         const cx = PL + slot * i + slot / 2;
-        return `<rect class="bar-in" style="animation-delay:${i * 0.05}s" x="${cx - bw - 2}" y="${y(g.a)}" width="${bw}" height="${H - PB - y(g.a)}" rx="5"/>
-          <rect class="bar-out" style="animation-delay:${i * 0.05 + 0.03}s" x="${cx + 2}" y="${y(g.b)}" width="${bw}" height="${Math.max(0, H - PB - y(g.b))}" rx="5"/>
-          <text class="axis" x="${cx}" y="${H - 8}" text-anchor="middle">${esc(g.label)}</text>`;
+        return `<rect class="bar-in" style="animation-delay:${i * 0.05}s" x="${cx - bw - 2}" y="${y(g.a)}" width="${bw}" height="${Math.max(0, H - PB - y(g.a))}" rx="5"><title>${esc(tt('money_in'))} ${R(g.a)}</title></rect>
+          <rect class="bar-out" style="animation-delay:${i * 0.05 + 0.03}s" x="${cx + 2}" y="${y(g.b)}" width="${bw}" height="${Math.max(0, H - PB - y(g.b))}" rx="5"><title>${esc(tt('money_out'))} ${R(g.b)}</title></rect>
+          ${(groups.length - 1 - i) % step === 0 ? `<text class="axis" x="${cx}" y="${H - 8}" text-anchor="middle">${esc(g.label)}</text>` : ''}`;
       }).join('')}
     </svg>`;
   }
@@ -895,7 +1516,12 @@
     return {
       title: `${tt('greeting')} 👋`,
       sub: tt('home_sub'),
-      html: `
+      html: `${(() => {
+        const { changed } = witnessCheck(true);
+        if (!changed.size) return '';
+        const first = state.history.find((h) => changed.has(h.id));
+        return `<a class="card seal-card bad seal-home" href="#/meetings/${encodeURIComponent(first.id)}">${icon('alert')}<div class="grow"><b>${esc(tt('seal_changed_title'))}</b><p>${esc(tt('seal_home', { n: changed.size, d: fmtDate(first.date) }))}</p></div>${icon('arrow')}</a>`;
+      })()}
       <section class="hero">
         <div class="grain"></div>
         <div class="hero-copy">
@@ -924,17 +1550,20 @@
       <section class="g3 mt">
         <div class="card">
           <div class="card-head"><h3>${esc(tt('savings_growth'))}</h3><a class="link" href="#/reports">${esc(tt('nav_reports'))} ${icon('arrow')}</a></div>
-          ${lineChart(savingsSeries(s))}
+          ${chartSlot('line', savingsSeries(s))}
         </div>
         <div class="card">
-          <div class="card-head"><h3>${esc(tt('active_loans'))}</h3><a class="link" href="#/members">${esc(tt('view_all'))} ${icon('arrow')}</a></div>
-          <div class="rows">${loans.length ? loans.map((m) => `
+          <div class="card-head"><h3>${esc(tt('active_loans'))}</h3><a class="link" href="#/members" data-loans>${esc(tt('view_all'))} ${icon('arrow')}</a></div>
+          <div class="rows">${loans.length ? loans.slice(0, 5).map((m) => `
             <a class="row" href="#/members/${m.id}"><span class="avatar" style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</span>
               <div class="grow"><div class="title">${esc(nm(m))}</div><div class="bar"><span style="width:${Math.round((s.rows[m.id].loanAfter / maxLoan) * 100)}%"></span></div></div>
-              <div class="end num">${R(s.rows[m.id].loanAfter)}</div></a>`).join('') : `<div class="empty">${esc(tt('no_loans'))}</div>`}
+              <div class="end num">${R(s.rows[m.id].loanAfter)}</div></a>`).join('') + (loans.length > 5 ? `<a class="link more-link" href="#/members" data-loans>${esc(tt('and_more', { n: loans.length - 5 }))} ${icon('arrow')}</a>` : '') : `<div class="empty">${esc(tt('no_loans'))}</div>`}
           </div>
         </div>
       </section>`,
+      bind(v) {
+        v.querySelectorAll('[data-loans]').forEach((a) => { a.onclick = () => { memberFilter = 'loans'; }; });
+      },
     };
   }
 
@@ -956,6 +1585,7 @@
       <div class="card-head"><div><h3>${esc(tt('health_title'))}</h3><p class="hint">${esc(tt('health_sub'))}</p></div>
         <span class="score s${h.score}"><b>${h.score}</b>/${h.total}<small>${esc(tt(label))}</small></span></div>
       <div class="hgrid">${h.items.map((x) => `<div class="hitem ${x.state}"><span class="hk">${mark[x.state]}</span><div><b>${esc(tt('h_' + x.key))}</b><small>${esc(detail(x))}</small></div></div>`).join('')}</div>
+      ${state.history.length ? `<a class="btn ghost sm mt" href="#/bankfile">${icon('shield')}${esc(tt('bf_btn'))}</a>` : ''}
     </section>`;
   }
 
@@ -969,7 +1599,7 @@
     const borrowers = ms.filter((m) => rows[m.id].loanBefore > 0 && rows[m.id].attendance !== false);
     const paid = borrowers.filter((m) => rows[m.id].repay > 0 || rows[m.id].interest > 0).length;
     const given = ms.filter((m) => rows[m.id].loan > 0).length;
-    const say = I.samples(state.lang, state.group);
+    const say = I.samples(state.lang, state.group, s);
     const word = (type) => I.typeWord(state.lang, type);
     // Hints name the next member who still needs that step, in the current language.
     const unmarked = ms.find((m) => rows[m.id].attendance === null);
@@ -994,7 +1624,7 @@
         ${steps.map((x, i) => `<li class="step${x.done ? ' done' : ''}${i === current ? ' current' : ''}">
           <span class="sn">${x.done ? icon('check') : i + 1}</span>
           <div class="grow"><b>${esc(tt(x.key))}</b><small>${esc(x.prog)}</small></div>
-          ${x.done ? '' : `<button class="step-hint" data-say="${esc(x.say)}" title="${esc(tt('try_it'))}">${icon('mic')}<span>${esc(x.say)}</span></button>`}
+          ${x.done || !x.say ? '' : `<button class="step-hint" data-say="${esc(x.say)}" title="${esc(tt('try_it'))}">${icon('mic')}<span>${esc(x.say)}</span></button>`}
         </li>`).join('')}
         <li class="step${current === -1 ? ' current' : ''}">
           <span class="sn">5</span>
@@ -1016,8 +1646,9 @@
         const r = s.rows[m.id];
         const st = r.saving > 0 ? 'saved' : r.attendance === false ? 'absent' : r.attendance === true ? 'came' : 'open';
         const mark = st === 'saved' ? icon('check') : st === 'absent' ? icon('x') : esc(nm(m)[0]);
-        const sub = st === 'saved' ? R(r.saving) : st === 'absent' ? tt('absent') : st === 'came' ? tt('present') : '';
-        return `<button class="tick ${st}${lastTouched.has(m.id) ? ' pop' : ''}" data-tick="${m.id}" title="${esc(nm(m))}">
+        const away = st === 'saved' && r.attendance === false; // the saving came with someone else
+        const sub = st === 'saved' ? R(r.saving) + (away ? ' · ' + tt('absent') : '') : st === 'absent' ? tt('absent') : st === 'came' ? tt('present') : '';
+        return `<button class="tick ${st}${away ? ' away' : ''}${lastTouched.has(m.id) ? ' pop' : ''}" data-tick="${m.id}" title="${esc(nm(m))}${away ? ' · ' + esc(tt('saved_absent')) : ''}">
           <span class="tk"${st === 'open' || st === 'came' ? ` style="background:${avatarColor(m.id)}"` : ''}>${mark}</span>
           <span class="tn">${esc(nm(m))}</span><small>${esc(sub)}</small></button>`;
       }).join('')}</div>
@@ -1032,17 +1663,22 @@
     </div>`;
   }
   // Notes save themselves while typing; the mic adds a spoken sentence.
+  // Typing is saved after a short pause, when the box is left, and before the page changes or the app is
+  // hidden (notesFlush), so a long note is not written to the phone and the server on every word.
+  let notesFlush = null;
   function bindNotes(target) {
     const box = $('notesInput');
     let timer;
     const keep = () => {
       clearTimeout(timer);
+      if (notesFlush === keep) notesFlush = null;
       if (target.notes === box.value) return;
       target.notes = box.value;
       save();
-      $('notesState').textContent = tt('notes_saved');
+      const st = $('notesState');
+      if (st) st.textContent = tt('notes_saved');
     };
-    box.oninput = () => { clearTimeout(timer); $('notesState').textContent = ''; timer = setTimeout(keep, 700); };
+    box.oninput = () => { clearTimeout(timer); $('notesState').textContent = ''; notesFlush = keep; timer = setTimeout(keep, 2500); };
     box.onblur = keep;
     const mic = $('notesMic');
     mic.onclick = () => listenOnce((text) => {
@@ -1134,19 +1770,21 @@
             </div>
             <button class="gpill" id="studioLang">${icon('globe')}${esc(info.native)}</button>
           </div>
-          <button class="mic" id="orb" aria-label="${esc(tt('tap_speak'))}" ${SR ? '' : 'disabled'}>
+          <button class="mic" id="orb" aria-label="${esc(tt('tap_speak'))}" ${SR || useWispr() ? '' : 'disabled'}>
             <span class="mic-ring"></span><span class="mic-ring r2"></span><span class="mic-ring r3"></span>
             <span class="mic-core"><span class="ic-mic">${icon('mic')}</span><span class="mic-bars"><i></i><i></i><i></i><i></i><i></i></span></span>
           </button>
           <div class="orb-status" id="orbStatus">${esc(tt('tap_speak'))}</div>
-          <div class="orb-hint">${SR ? esc(tt('speak_prompt')) + ' · Ctrl + Space' : esc(tt('mic_unsupported'))}</div>
+          <div class="orb-hint">${SR || useWispr() ? esc(tt('speak_prompt')) + (matchMedia('(pointer: fine)').matches ? ' · Ctrl + Space' : '') : esc(tt('mic_unsupported'))}</div>
+          ${useWispr() ? `<div class="engine-badge" title="${esc(tt('wispr_on'))}">${icon('spark')}Wispr Flow</div>` : ''}
           <div class="captions" id="captions"></div>
           <form class="composer" id="composer"><input id="composerInput" autocomplete="off" placeholder="${esc(tt('type_placeholder'))}" aria-label="${esc(tt('type_placeholder'))}"><button aria-label="Add">${icon('send')}</button></form>
           <div class="say-label">${esc(tt('try_saying'))}</div>
-          <div class="says">${I.samples(state.lang, state.group).map((p) => `<button class="say" data-say="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+          <div class="says">${I.samples(state.lang, state.group, s).filter(Boolean).map((p) => `<button class="say" data-say="${esc(p)}">${esc(p)}</button>`).join('')}</div>
           <div class="studio-actions">
             <button class="btn glass" data-cmd="summary">${icon('sound')}<span>${esc(tt('read_summary'))}</span></button>
             <button class="btn glass" data-cmd="undo" ${state.meeting.batches.length ? '' : 'disabled'}>${icon('undo')}<span>${esc(tt('undo'))}</span></button>
+            ${config.wispr && hasServer !== false ? `<label class="btn glass note-btn" title="${esc(tt('note_hint'))}">${icon('wave')}<span>${esc(tt('note_btn'))}</span><input type="file" id="noteFile" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.amr,.webm" hidden></label>` : ''}
           </div>
         </div>
         <div class="side-col">
@@ -1172,7 +1810,9 @@
         v.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => command(b.dataset.cmd, false); });
         v.querySelectorAll('[data-tick]').forEach((b) => { b.onclick = () => tapTick(b.dataset.tick); });
         v.querySelectorAll('[data-rm-batch]').forEach((b) => { b.onclick = () => removeBatchById(b.dataset.rmBatch); });
+        v.querySelectorAll('[data-confirm]').forEach((b) => { b.onclick = () => answerConfirm(b.dataset.confirm === 'yes'); });
         $('dateBtn').onclick = openDatePicker;
+        if ($('noteFile')) $('noteFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importVoiceNote(f); };
         bindNotes(state.meeting);
         const feed = $('feed');
         feed.scrollTop = feed.scrollHeight;
@@ -1180,7 +1820,7 @@
         setOrb(orbMode);
         if (pendingPrefill) { prefill(pendingPrefill); pendingPrefill = ''; }
         else if (keepTyping) { keepTyping = false; $('composerInput').focus({ preventScroll: true }); }
-        if (pendingListen) { pendingListen = false; startListening(); }
+        if (pendingListen) { pendingListen = false; startMic(); }
       },
     };
   }
@@ -1251,9 +1891,9 @@
     const cells = row.cells.map((c, i) => ({ c, col: reg.columns[i] })).filter(({ c, col }) => c.state !== 'none' && (!col.live || col.started));
     return `<div class="card">
       <div class="card-head"><div><h3>${esc(tt('savings_record'))}</h3><p class="hint">${esc(tt('saved_in', { n: row.saved, t: row.of }))}</p></div><a class="link" href="#/register">${esc(tt('nav_register'))} ${icon('arrow')}</a></div>
-      ${cells.length ? `<div class="trail">${cells.map(({ c, col }) => `<a class="trail-cell ${c.state}" href="${col.live ? '#/meeting' : '#/meetings/' + encodeURIComponent(col.id)}">
+      ${cells.length ? `<div class="trail">${cells.map(({ c, col }) => `<a class="trail-cell ${c.state}${c.absent ? ' away' : ''}" href="${col.live ? '#/meeting' : '#/meetings/' + encodeURIComponent(col.id)}"${c.absent ? ` title="${esc(tt('saved_absent'))}"` : ''}>
           <span class="tk">${c.state === 'saved' ? icon('check') : c.state === 'absent' ? icon('x') : c.state === 'came' ? '•' : ''}</span>
-          <small>${esc(fmtDate(col.date, { day: 'numeric', month: 'short' }))}</small><b>${c.saving ? R(c.saving) : '—'}</b></a>`).join('')}</div>`
+          <small>${esc(fmtDate(col.date, { day: 'numeric', month: 'short' }))}</small><b>${c.saving ? R(c.saving) : '—'}</b>${c.absent ? `<small class="away-tag">${esc(tt('absent'))}</small>` : ''}</a>`).join('')}</div>`
         : `<div class="empty" style="padding:14px">${esc(tt('register_empty'))}</div>`}
     </div>`;
   }
@@ -1263,10 +1903,11 @@
     if (!m) { location.hash = '#/members'; return membersPage(); }
     const s = L.computeState(state.group, state.meeting);
     const r = s.rows[id];
-    const slip = I.slipSms(state.lang, state.group, fmtDate(liveDate()), m, r);
+    const slip = I.slipSms(state.lang, state.group, fmtDate(liveDate()), m, r) + '\n' + tt('pb_listen_line', {
+      link: passbookUrl(PB.make({ lang: state.lang, groupName: state.group.name, date: liveDate(), member: m, row: r })) });
     const today = L.TYPES.filter((t) => r[t]).map((t) => `<span class="tag ${t}">${esc(I.typeWord(state.lang, t))} ${R(r[t])}<button class="tag-x" data-rm="${t}" title="${esc(tt('remove_entry'))}" aria-label="${esc(tt('remove_entry'))}">${icon('x')}</button></span>`).join('');
     const otherNames = [...new Set([m.name, ...Object.values(m.names)])].filter((n) => n !== nm(m)).join(' · ');
-    const canInterest = r.loanBefore > 0 && r.interest === 0;
+    const canInterest = r.loanBefore > 0 && r.interest === 0 && r.expectedInterest > 0;
     return {
       title: nm(m),
       sub: state.group.name,
@@ -1292,7 +1933,7 @@
           ${today ? `<div class="tags">${today}</div>` : `<div class="empty" style="padding:14px">${esc(tt('no_entries_today'))}</div>`}
           <div class="card-head mt"><h3>${esc(tt('quick_entry'))}</h3></div>
           <div class="quick">
-            <button class="btn ghost sm" data-q="saving" data-v="${state.group.monthlySaving}">${icon('piggy')}${esc(tt('add_saving', { v: R(state.group.monthlySaving) }))}</button>
+            ${state.group.monthlySaving > 0 ? `<button class="btn ghost sm" data-q="saving" data-v="${state.group.monthlySaving}">${icon('piggy')}${esc(tt('add_saving', { v: R(state.group.monthlySaving) }))}</button>` : ''}
             ${canInterest ? `<button class="btn ghost sm" data-q="interest" data-v="${r.expectedInterest}">${icon('coin')}${esc(tt('add_interest', { v: R(r.expectedInterest) }))}</button>` : ''}
             ${r.attendance === true ? '' : `<button class="btn ghost sm" data-q="present">${icon('check')}${esc(tt('mark_present'))}</button>`}
             ${r.attendance === false ? '' : `<button class="btn ghost sm" data-q="absent">${icon('alert')}${esc(tt('mark_absent'))}</button>`}
@@ -1314,8 +1955,8 @@
           <div class="card-head"><div><h3>${esc(tt('details_title'))}</h3><p class="hint">${esc(tt('opening_title'))}: ${esc(tt('opening_sub'))}</p></div>${icon('wallet')}</div>
           <form class="form" id="openForm">
             <label class="field full">${esc(tt('member_name'))}<input name="name" value="${esc(m.name)}" required autocomplete="off"></label>
-            <label class="field">${esc(tt('total_saved'))} (₹)<input name="savings" type="number" min="0" step="1" value="${m.savings}"${state.history.length ? ' readonly' : ''}></label>
-            <label class="field">${esc(tt('loan_due'))} (₹)<input name="loan" type="number" min="0" step="1" value="${m.loan}"${state.history.length ? ' readonly' : ''}></label>
+            <label class="field">${esc(tt('total_saved'))} (₹)<input name="savings" type="number" min="0" step="1" value="${m.savings}"></label>
+            <label class="field">${esc(tt('loan_due'))} (₹)<input name="loan" type="number" min="0" step="1" value="${m.loan}"></label>
             ${state.history.length ? `<p class="hint full">${esc(tt('balances_locked'))}</p>` : ''}
             <div class="full"><button class="btn dark">${icon('check')}${esc(tt('save'))}</button></div>
           </form>
@@ -1331,14 +1972,44 @@
           const f = new FormData(e.target);
           const name = P.cleanName(f.get('name'));
           if (!name) { toast(tt('not_a_name')); return; }
-          m.name = name;
-          if (!state.history.length) { // opening balances only, before the first meeting is closed
-            m.savings = Math.max(0, Math.round(Number(f.get('savings')) || 0));
-            m.loan = Math.max(0, Math.round(Number(f.get('loan')) || 0));
-          }
-          save();
-          render();
-          toast(tt('saved_toast'));
+          const savings = Math.min(1e9, Math.max(0, Math.round(Number(f.get('savings')) || 0)));
+          const loan = Math.min(1e9, Math.max(0, Math.round(Number(f.get('loan')) || 0)));
+          const changed = savings !== m.savings || loan !== m.loan;
+          const cashMove = (savings - m.savings) - (loan - m.loan); // more savings: cash came in; more loan: cash went out
+          const apply = (moveCash) => {
+            m.name = name;
+            // After a meeting is closed, a corrected balance is written into this meeting's notes,
+            // so the books show who changed what instead of the money silently moving.
+            if (state.history.length && changed) {
+              const parts = [];
+              if (savings !== m.savings) parts.push(`${tt('total_saved')} ${R(m.savings)} → ${R(savings)}`);
+              if (loan !== m.loan) parts.push(`${tt('loan_due')} ${R(m.loan)} → ${R(loan)}`);
+              if (moveCash) parts.push(tt(cashMove > 0 ? 'correction_cash_in' : 'correction_cash_out', { v: R(Math.abs(cashMove)) }));
+              const line = tt('correction_note', { m: nm(m), what: parts.join(', '), date: L.localDate() });
+              state.meeting.notes = (state.meeting.notes ? state.meeting.notes + String.fromCharCode(10) : '') + line;
+            }
+            if (moveCash) state.group.openingCash += cashMove;
+            m.savings = savings;
+            m.loan = loan;
+            save();
+            render();
+            toast(tt('saved_toast'));
+          };
+          if (!state.history.length || !changed || cashMove === 0) { apply(false); return; }
+          // Once meetings are closed, a corrected balance is either money that really came in or went out
+          // (the cash in hand moves with it), or only a number written wrong (the cash stays).
+          const cash = L.computeState(state.group, state.meeting).cash;
+          const canMove = cash + cashMove >= 0;
+          const v = R(Math.abs(cashMove));
+          openModal(`<div><h3>${esc(tt('fix_q'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('fix_sub', { m: nm(m), v }))}</p>
+              ${canMove ? '' : `<p class="hint" style="margin-top:6px">${esc(tt('fix_no_cash', { cash: R(cash), v }))}</p>`}</div>
+            <div class="modal-actions">
+              <button class="btn ghost" data-a="number">${esc(tt('fix_number'))}</button>
+              <button class="btn primary" data-a="cash" ${canMove ? '' : 'disabled'}>${icon('wallet')}${esc(tt(cashMove > 0 ? 'fix_cash_in' : 'fix_cash_out', { v }))}</button>
+            </div>`, (b) => {
+            b.querySelector('[data-a=number]').onclick = () => { closeModal(); apply(false); };
+            b.querySelector('[data-a=cash]').onclick = () => { closeModal(); apply(true); };
+          });
         };
         $('removeBtn').onclick = () => (r.savingsAfter > 0 || r.loanAfter > 0 || L.TYPES.some((t) => r[t])) ? openModal(`
           <div><h3>${esc(tt('remove_member'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('remove_blocked', { m: nm(m), s: R(r.savingsAfter), l: R(r.loanAfter) }))}</p></div>
@@ -1362,18 +2033,21 @@
           window.open(`https://wa.me/${to}?text=${encodeURIComponent(slip)}`, '_blank', 'noopener');
         };
         $('smsBtn').onclick = async () => {
-          phoneNow();
-          $('smsStatus').textContent = tt('sending');
-          try {
-            const res = await fetch('/api/sms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: $('phone').value.trim(), message: slip }) });
-            const data = await res.json();
-            $('smsStatus').textContent = res.status === 503 ? tt('sms_not_set') : data.message;
-          } catch (e) { $('smsStatus').textContent = tt('cant_reach'); }
+          const status = $('smsStatus');
+          if (!/^[6-9]\d{9}$/.test(phoneNow())) { status.textContent = tt('sms_need_phone'); return; }
+          status.textContent = tt('sending');
+          // The server writes the slip from its own copy of the ledger, so today's entries go first.
+          if (!(await flushPush())) { status.textContent = tt('sms_not_synced'); return; }
+          const res = await api('POST', '/api/sms', { memberId: id, lang: state.lang }, 15000);
+          if (!res) { status.textContent = tt('cant_reach'); return; }
+          if (res.status === 401) { status.textContent = ''; askPin(null); return; }
+          status.textContent = res.status === 503 ? tt('sms_not_set') : res.status === 200 ? tt('sms_sent') : (res.data && res.data.message) || tt('cant_reach');
         };
       },
     };
   }
 
+  let reportRows = 12; // past meetings shown on the reports page; "show more" adds 24
   function reportsPage() {
     const s = L.computeState(state.group, state.meeting);
     const hist = state.history;
@@ -1384,8 +2058,8 @@
       ? Math.round((hist.reduce((n, h) => n + h.totals.present / ((h.members && h.members.length) || state.group.members.length), 0) / hist.length) * 100)
       : null;
     const moneyIn = (t) => t.saving + t.repay + t.interest + t.fine;
-    const bars = hist.slice(0, 7).reverse().map((h) => ({ label: monthLabel(h.date), a: moneyIn(h.totals), b: h.totals.loan }));
-    if (started) bars.push({ label: monthLabel(state.meeting.date), a: moneyIn(s.totals), b: s.totals.loan });
+    const bars = hist.slice(0, 7).reverse().map((h) => ({ label: monthLabel(h.date), a: moneyIn(h.totals), b: h.totals.loan + (h.totals.withdraw || 0) }));
+    if (started) bars.push({ label: monthLabel(state.meeting.date), a: moneyIn(s.totals), b: s.totals.loan + s.totals.withdraw });
     const count = (h) => (h.members && h.members.length) || state.group.members.length;
     const row = (h, t, open, close, live) => {
       const d = close - open;
@@ -1406,19 +2080,24 @@
         ${statHtml('ask', 'users', tt('avg_attendance'), avgAtt === null ? '—' : cnt('r-att', avgAtt, 'p'), esc(tt('meetings_held')) + ': ' + hist.length)}
       </section>
       <section class="g2 mt">
-        <div class="card"><div class="card-head"><h3>${esc(tt('savings_growth'))}</h3></div>${lineChart(savingsSeries(s))}</div>
+        <div class="card"><div class="card-head"><h3>${esc(tt('savings_growth'))}</h3></div>${chartSlot('line', savingsSeries(s))}</div>
         <div class="card"><div class="card-head"><h3>${esc(tt('money_in_out'))}</h3>
           <div class="legend"><span><i style="background:var(--money)"></i>${esc(tt('money_in'))}</span><span><i style="background:var(--loan)"></i>${esc(tt('money_out'))}</span></div></div>
-          ${bars.length ? barChart(bars) : `<div class="empty"><div class="big">📊</div>${esc(tt('chart_empty'))}</div>`}</div>
+          ${bars.length ? chartSlot('bar', bars) : `<div class="empty"><div class="big">📊</div>${esc(tt('chart_empty'))}</div>`}</div>
       </section>
       <section class="card mt">
-        <div class="card-head"><h3>${esc(tt('past_meetings'))}</h3><div class="head-acts"><a class="btn ghost sm" href="#/register">${icon('register')}${esc(tt('nav_register'))}</a><button class="btn ghost sm" id="csvBtn">${icon('list')}${esc(tt('download_csv'))}</button></div></div>
+        <div class="card-head"><h3>${esc(tt('past_meetings'))}</h3><div class="head-acts"><a class="btn ghost sm" href="#/bankfile">${icon('shield')}${esc(tt('bf_btn'))}</a><a class="btn ghost sm" href="#/register">${icon('register')}${esc(tt('nav_register'))}</a><button class="btn ghost sm" id="csvBtn">${icon('list')}${esc(tt('download_csv'))}</button></div></div>
         <div class="rows">
           ${started ? row(state.meeting, s.totals, state.group.openingCash, s.cash, true) : ''}
-          ${hist.length ? hist.map((h) => row(h, h.totals, h.openingCash, h.closingCash, false)).join('') : `<div class="empty">${esc(tt('no_history'))}</div>`}
+          ${hist.length ? hist.slice(0, reportRows).map((h) => row(h, h.totals, h.openingCash, h.closingCash, false)).join('') : `<div class="empty">${esc(tt('no_history'))}</div>`}
+          ${hist.length > reportRows ? `<button class="btn ghost more-rows" id="moreRows">${icon('list')}${esc(tt('show_more', { n: Math.min(24, hist.length - reportRows) }))}</button>` : ''}
         </div>
       </section>`,
-      bind() { $('csvBtn').onclick = downloadCsv; },
+      bind() {
+        $('csvBtn').onclick = downloadCsv;
+        const more = $('moreRows');
+        if (more) more.onclick = () => { reportRows += 24; render(); };
+      },
     };
   }
 
@@ -1446,7 +2125,7 @@
         if (cols[i].live && c.state !== 'saved' && c.state !== 'absent') {
           return `<td class="live ${c.state}"><button class="cell-btn" data-tick="${r.id}" aria-label="${esc(nm(m))}: ${esc(tt('add_saving', { v: R(g.monthlySaving) }))}"><span class="tk"></span><i>+</i></button></td>`;
         }
-        return `<td class="${c.state}${cols[i].live ? ' live' : ''}">${mark(c)}</td>`;
+        return `<td class="${c.state}${c.absent ? ' away' : ''}${cols[i].live ? ' live' : ''}"${c.absent ? ` title="${esc(tt('saved_absent'))}"` : ''}>${mark(c)}</td>`;
       }).join('');
       return `<tr><th scope="row" class="who"><a href="#/members/${r.id}"><span class="avatar xs" style="background:${avatarColor(r.id)}">${esc(nm(m)[0])}</span><span class="nm">${esc(nm(m))}</span></a></th>${cells}<td class="reg-sum"><b>${r.saved}</b>/${r.of}</td></tr>`;
     }).join('');
@@ -1457,7 +2136,7 @@
       html: `
       <section class="card reg-card">
         <div class="card-head"><div><h3>${esc(g.name)}</h3><p class="hint">${esc(tt('tap_to_tick', { v: R(g.monthlySaving) }))}</p></div>
-          <div class="legend reg-legend"><span><i class="lg saved">${icon('check')}</i>${esc(tt('legend_saved'))}</span><span><i class="lg came">•</i>${esc(tt('legend_came'))}</span><span><i class="lg absent">${icon('x')}</i>${esc(tt('absent'))}</span></div></div>
+          <div class="legend reg-legend"><span><i class="lg saved">${icon('check')}</i>${esc(tt('legend_saved'))}</span><span><i class="lg came">•</i>${esc(tt('legend_came'))}</span><span><i class="lg absent">${icon('x')}</i>${esc(tt('absent'))}</span>${reg.rows.some((r) => r.cells.some((c) => c.absent)) ? `<span><i class="lg saved away">${icon('check')}</i>${esc(tt('legend_saved_away'))}</span>` : ''}</div></div>
         <div class="reg-scroll" id="regScroll"><table class="reg">
           <thead><tr><th scope="col" class="who">${esc(tt('member'))}</th>${head}<th scope="col" class="reg-sum">${icon('check')}</th></tr></thead>
           <tbody>${body}</tbody><tfoot>${foot}</tfoot>
@@ -1469,6 +2148,25 @@
         sc.scrollLeft = sc.scrollWidth;
       },
     };
+  }
+
+  // Voice passbook links (passbook.js): the member's balance travels inside the link, read aloud on her phone.
+  const passbookUrl = (data) => { const u = new URL('passbook.html', location.href); u.hash = PB.encode(data); return u.href; };
+  const waLink = (phone, text) => `https://wa.me/${/^[6-9]\d{9}$/.test(phone || '') ? '91' + phone : ''}?text=${encodeURIComponent(text)}`;
+  function passbooksHtml(h, rows, ids, sealText) {
+    if (!ids.some((rid) => rows[rid] && rows[rid].savingsAfter !== undefined)) return ''; // meetings saved by older versions have no balances
+    const day = fmtDate(h.date, { day: 'numeric', month: 'long' });
+    const items = ids.map((rid) => {
+      const r = rows[rid];
+      const m = memberOf(rid) || (r && { id: rid, name: r.name || '?', names: {} });
+      if (!r || !m || r.savingsAfter === undefined) return '';
+      const url = passbookUrl(PB.make({ lang: state.lang, groupName: state.group.name, date: h.date, member: m, row: r, seal: sealText }));
+      const msg = tt('pb_message', { m: nm(m), d: day, link: url });
+      return `<div class="row pb-row"><span class="avatar" style="background:${avatarColor(rid)}">${esc(nm(m)[0])}</span><div class="grow"><div class="title">${esc(nm(m))}</div></div>
+        <a class="btn ghost sm" href="${esc(url)}" target="_blank" rel="noopener" data-pb-open="${esc(rid)}">${icon('sound')}${esc(tt('pb_open'))}</a>
+        <a class="btn whatsapp sm" href="${esc(waLink(m.phone, msg))}" target="_blank" rel="noopener">${icon('sms')}${esc(tt('pb_send'))}</a></div>`;
+    }).join('');
+    return `<section class="card mt"><div class="card-head"><div><h3>${esc(tt('pb_cards'))}</h3><p class="hint">${esc(tt('pb_sub'))}</p></div>${icon('sound')}</div><div class="rows">${items}</div></section>`;
   }
 
   // A closed meeting: its date, notes, each member's line and what was said.
@@ -1489,6 +2187,13 @@
     for (const ty of L.TYPES) if (t[ty]) lines.push(`${I.typeWord(state.lang, ty)}: ${R(t[ty])}`);
     lines.push(`${tt('cash_after')}: ${R(h.closingCash)}`);
     if (h.notes) lines.push('', `${tt('meeting_notes')}: ${h.notes}`);
+    const { seals, changed } = witnessCheck();
+    const seal = seals.get(h.id);
+    const change = changed.get(h.id);
+    lines.push('', `${tt('seal_label')}: ${L.sealCode(seal.seal)}`);
+    const sealCard = change
+      ? `<section class="card seal-card bad mt">${icon('alert')}<div class="grow"><b>${esc(tt('seal_changed_title'))}</b><p>${esc(tt('seal_changed', { d: fmtDate(change.was.at), was: L.sealCode(change.was.s), now: L.sealCode(seal.seal) }))}</p></div><button class="btn" id="sealAccept">${esc(tt('seal_accept'))}</button></section>`
+      : `<section class="card seal-card mt">${icon('shield')}<div class="grow"><b>${esc(tt('seal_label'))} <span class="seal-code">${esc(L.sealCode(seal.seal))}</span></b><p>${esc(tt('seal_sub'))}</p></div></section>`;
     const memberRows = ids.map((rid) => {
       const r = rows[rid];
       const st = !r ? 'none' : r.saving > 0 ? 'saved' : r.present === false ? 'absent' : '';
@@ -1511,6 +2216,7 @@
           <div class="acts"><a class="btn whatsapp" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}">${icon('sms')}${esc(tt('share_whatsapp'))}</a></div>
         </div>
       </section>
+      ${sealCard}
       <section class="g4 mt">
         ${statHtml('sky', 'users', tt('attendance'), `<span class="num">${t.present}/${count}</span>`, esc(tt('absent_count', { n: Math.max(0, count - t.present) })))}
         ${statHtml('money', 'piggy', tt('savings_collected'), `<span class="num">${R(t.saving)}</span>`, '')}
@@ -1523,8 +2229,117 @@
           ${notesHtml(h.notes)}
           <div class="card"><div class="card-head"><h3>${esc(tt('what_was_said'))}</h3>${icon('mic')}</div>${said || `<div class="empty">${esc(tt('no_entries_yet'))}</div>`}</div>
         </div>
-      </section>`,
-      bind() { bindNotes(h); },
+      </section>
+      ${passbooksHtml(h, rows, ids, L.sealCode(seal.seal))}`,
+      bind() { bindNotes(h); if ($('sealAccept')) $('sealAccept').onclick = () => acceptChange(h.id); },
+    };
+  }
+
+  // The loan file for the bank: one printable page from the group's own records, in the app's language
+  // or in English for the bank officer. It shows the five checks banks use, money today, each member's
+  // record, the last six meetings with their seals, and lines for signatures.
+  let fileLang = null;
+  function bankFilePage() {
+    const lang = fileLang || state.lang;
+    const tf = (k, p) => I.t(lang, k, p);
+    const nmL = (m) => I.nameOf(m, lang);
+    const fmtL = (d, o) => (d ? new Date(d + 'T00:00:00').toLocaleDateString(I.locale(lang), o || { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+    const g = state.group;
+    const hist = state.history;
+    const head = `<a class="back bf-noprint" href="#/reports">${icon('left')}${esc(tt('back'))}</a>`;
+    if (!hist.length) return { title: tf('bf_title'), sub: g.name, html: `${head}<section class="card"><div class="empty">${esc(tf('bf_none'))}</div></section>` };
+    const s = L.computeState(g, state.meeting);
+    const health = L.groupHealth(g, state.meeting, hist, L.localDate());
+    const { seals } = witnessCheck();
+    const recent = hist.slice(0, 6);
+    const sum = (f) => hist.reduce((n, h) => n + (h.totals[f] || 0), 0);
+    const yearAgo = new Date(Date.parse(L.localDate() + 'T00:00:00Z') - 365 * 86400000).toISOString().slice(0, 10);
+    const lent = hist.filter((h) => h.date >= yearAgo).reduce((n, h) => n + (h.totals.loan || 0), 0);
+    const short = (d) => fmtL(d, { day: 'numeric', month: 'short' });
+    const detail = (x) => {
+      const q = x.p;
+      if (x.key === 'meetings') return x.state === 'wait' ? tf('h_meetings_wait') : tf('h_meetings_on', q);
+      if (x.key === 'savings') return x.state === 'wait' ? tf('first_close_wait') : tf('h_savings_on', q);
+      if (x.key === 'lending') return x.state === 'ok' ? tf('h_lending_on', { v: R(q.v), n: q.n }) : x.state === 'warn' ? tf('h_lending_idle', { v: R(q.v) }) : tf('h_lending_wait');
+      if (x.key === 'repay') return x.state === 'wait' ? tf('h_repay_wait') : tf('h_repay_on', q);
+      return x.state === 'warn' ? tf('h_books_open', { d: short(q.date) }) : x.state === 'ok' ? tf('h_books_ok', { d: short(q.date) }) : tf('first_close_wait');
+    };
+    const mark = { ok: '✓', warn: '!', wait: '…' };
+    const per = g.members.map((m) => {
+      let came = 0; let counted = 0; let owed = 0; let paid = 0;
+      for (const h of recent) {
+        const r = (h.members || []).find((x) => x.id === m.id);
+        if (!r) continue;
+        counted++;
+        if (r.present === true) came++;
+        if ((r.loanAfter || 0) - (r.loan || 0) + (r.repay || 0) > 0) { owed++; if (r.repay > 0 || r.interest > 0) paid++; }
+      }
+      return `<tr><td>${esc(nmL(m))}</td><td class="n">${R(s.rows[m.id].savingsAfter)}</td><td class="n">${R(s.rows[m.id].loanAfter)}</td><td class="n">${counted ? `${came}/${counted}` : '—'}</td><td class="n">${owed ? `${paid}/${owed}` : '—'}</td></tr>`;
+    }).join('');
+    const meetings = recent.map((h) => {
+      const t = h.totals;
+      const count = (h.members && h.members.length) || g.members.length;
+      return `<tr><td>${esc(fmtL(h.date, { day: 'numeric', month: 'short', year: 'numeric' }))}</td><td class="n">${t.present}/${count}</td><td class="n">${R(t.saving)}</td><td class="n">${R(t.repay + t.interest)}</td><td class="n">${R(t.loan)}</td><td class="n">${R(h.closingCash)}</td><td class="seal-code">${esc(L.sealCode(seals.get(h.id).seal))}</td></tr>`;
+    }).join('');
+    const kv = (k, v) => `<div class="bf-kv"><span>${esc(k)}</span><b>${v}</b></div>`;
+    const other = fileLang ? state.lang : 'en';
+    return {
+      title: tf('bf_title'),
+      sub: g.name,
+      html: `${head}
+      <article class="bankfile" lang="${esc(lang)}">
+        <section class="card">
+          <div class="bf-top">
+            <div><div class="eyebrow">${esc(tf('bf_title'))}</div><h2>${esc(g.name)}</h2><div class="names">${esc(g.village)}</div>
+              <p class="hint">${esc(tf('bf_sub', { d: fmtL(L.localDate()) }))}</p></div>
+            <div class="acts bf-noprint"><button class="btn primary" id="bfPrint">${icon('list')}${esc(tf('bf_print'))}</button>
+              ${lang === other ? '' : `<button class="btn ghost" id="bfLang">${icon('globe')}${esc(other === 'en' ? tf('bf_english') : tf('bf_back_lang', { lang: I.langInfo(other).native }))}</button>`}</div>
+          </div>
+          <h3>${esc(tf('bf_group'))}</h3>
+          <div class="bf-grid">
+            ${kv(tf('nav_members'), g.members.length)}
+            ${kv(tf('meets_every'), esc(tf('freq_' + (g.meetingFrequency || 'monthly'))))}
+            ${kv(tf('meetings_held'), hist.length)}
+            ${kv(tf('bf_first'), esc(fmtL(hist[hist.length - 1].date)))}
+            ${kv(tf('fixed_saving'), R(g.monthlySaving))}
+            ${kv(tf('interest_rate'), esc(String(g.interestRatePct)) + '%')}
+            ${kv(tf('bf_rule'), esc(Number(g.loanMultiple) > 0 ? tf('bf_rule_val', { x: g.loanMultiple }) : tf('bf_rule_none')))}
+          </div>
+        </section>
+        <section class="card mt">
+          <div class="card-head"><div><h3>${esc(tf('health_title'))}: ${health.score}/${health.total}</h3><p class="hint">${esc(tf('health_sub'))}</p></div></div>
+          <table class="bf-table"><tbody>${health.items.map((x) => `<tr class="${x.state}"><td class="bf-mark">${mark[x.state]}</td><td><b>${esc(tf('h_' + x.key))}</b></td><td>${esc(detail(x))}</td></tr>`).join('')}</tbody></table>
+        </section>
+        <section class="card mt">
+          <h3>${esc(tf('bf_money'))}</h3>
+          <div class="bf-grid">
+            ${kv(tf('bf_savings'), R(s.savingsTotal))}
+            ${kv(tf('loans_out'), R(s.loansTotal))}
+            ${kv(tf('cash_in_hand'), R(s.cash))}
+            ${kv(tf('interest_earned'), R(sum('interest')))}
+            ${kv(tf('bf_fines'), R(sum('fine')))}
+            ${kv(tf('bf_lent_year'), R(lent))}
+          </div>
+        </section>
+        <section class="card mt">
+          <h3>${esc(tf('nav_members'))}</h3>
+          <table class="bf-table"><thead><tr><th></th><th class="n">${esc(tf('total_saved'))}</th><th class="n">${esc(tf('loan_due'))}</th><th class="n">${esc(tf('bf_col_att', { t: recent.length }))}</th><th class="n">${esc(tf('bf_col_paid', { t: recent.length }))}</th></tr></thead><tbody>${per}</tbody></table>
+        </section>
+        <section class="card mt">
+          <h3>${esc(tf('bf_meetings', { n: recent.length }))}</h3>
+          <table class="bf-table"><thead><tr><th>${esc(tf('bf_date'))}</th><th class="n">${esc(tf('attendance'))}</th><th class="n">${esc(tf('savings_collected'))}</th><th class="n">${esc(tf('repaid_today'))}</th><th class="n">${esc(tf('loans_today'))}</th><th class="n">${esc(tf('cash_after'))}</th><th>${esc(tf('seal_label'))}</th></tr></thead><tbody>${meetings}</tbody></table>
+          <p class="hint bf-seal">${esc(tf('bf_seal_line', { code: L.sealCode(seals.get(hist[0].id).seal) }))}</p>
+        </section>
+        <section class="card mt bf-sign">
+          <h3>${esc(tf('bf_sign'))}</h3>
+          <div class="bf-lines">${['bf_president', 'bf_secretary', 'bf_treasurer'].map((k) => `<div><span></span><small>${esc(tf(k))}</small></div>`).join('')}</div>
+          <div class="bf-lines two"><div><span></span><small>${esc(tf('bf_date_place'))}</small></div><div><span></span><small>${esc(tf('bf_bank'))}</small></div></div>
+        </section>
+      </article>`,
+      bind() {
+        $('bfPrint').onclick = () => window.print();
+        if ($('bfLang')) $('bfLang').onclick = () => { fileLang = fileLang ? null : 'en'; render(); };
+      },
     };
   }
 
@@ -1539,10 +2354,10 @@
     };
     const row = (cells) => cells.map(q).join(',');
     const lines = [row([g.name, g.village, liveDate()]), ''];
-    lines.push(row(['Member', 'Present', 'Saving', 'Repayment', 'Interest', 'New loan', 'Fine', 'Total saved', 'Loan due', 'Phone']));
+    lines.push(row(['Member', 'Present', 'Saving', 'Repayment', 'Interest', 'New loan', 'Fine', 'Savings withdrawn', 'Total saved', 'Loan due', 'Phone']));
     for (const m of g.members) {
       const r = s.rows[m.id];
-      lines.push(row([m.name, r.attendance === true ? 'yes' : r.attendance === false ? 'no' : '', r.saving, r.repay, r.interest, r.loan, r.fine, r.savingsAfter, r.loanAfter, m.phone || '']));
+      lines.push(row([m.name, r.attendance === true ? 'yes' : r.attendance === false ? 'no' : '', r.saving, r.repay, r.interest, r.loan, r.fine, r.withdraw, r.savingsAfter, r.loanAfter, m.phone || '']));
     }
     const reg = L.registerData(g, state.meeting, state.history, 100000);
     const shown = reg.columns.map((c, i) => ({ c, i })).filter(({ c }) => !c.live || c.started);
@@ -1550,15 +2365,15 @@
     for (const r of reg.rows) {
       const cells = shown.map(({ i }) => {
         const c = r.cells[i];
-        return c.state === 'saved' ? c.saving : c.state === 'absent' ? 'absent' : c.state === 'came' ? 'present, no saving' : '';
+        return c.state === 'saved' ? (c.absent ? `${c.saving} (absent)` : c.saving) : c.state === 'absent' ? 'absent' : c.state === 'came' ? 'present, no saving' : '';
       });
       lines.push(row([memberOf(r.id).name, ...cells, `${r.saved}/${r.of}`]));
     }
-    lines.push('', row(['Meeting date', 'Present', 'Savings', 'Repaid', 'Interest', 'New loans', 'Fines', 'Cash before', 'Cash after', 'Notes']));
+    lines.push('', row(['Meeting date', 'Present', 'Savings', 'Repaid', 'Interest', 'New loans', 'Fines', 'Savings withdrawn', 'Cash before', 'Cash after', 'Notes']));
     const meetings = [...(state.meeting.started ? [{ date: state.meeting.date, totals: s.totals, openingCash: g.openingCash, closingCash: s.cash, notes: state.meeting.notes }] : []), ...state.history];
     for (const h of meetings) {
       const t = h.totals;
-      lines.push(row([h.date, t.present, t.saving, t.repay, t.interest, t.loan, t.fine, Math.round(h.openingCash), Math.round(h.closingCash), h.notes || '']));
+      lines.push(row([h.date, t.present, t.saving, t.repay, t.interest, t.loan, t.fine, t.withdraw || 0, Math.round(h.openingCash), Math.round(h.closingCash), h.notes || '']));
     }
     const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -1588,6 +2403,7 @@
         <div class="card">
           <div class="card-head"><h3>${esc(tt('voice'))}</h3>${icon('sound')}</div>
           <div class="switch-row"><span style="font-weight:600">${esc(tt('speak_replies'))}</span><button class="switch" id="speakSwitch" role="switch" aria-checked="${state.speak}" aria-label="${esc(tt('speak_replies'))}"></button></div>
+          <div class="switch-row"><span><span style="font-weight:600">${esc(tt('confirm_each'))}</span><small class="hint" style="display:block">${esc(tt('confirm_each_sub'))}</small></span><button class="switch" id="confirmSwitch" role="switch" aria-checked="${state.confirm}" aria-label="${esc(tt('confirm_each'))}"></button></div>
           <div class="status-line${voice || !voiceKnown ? '' : ' off'}"><span class="dotc"></span>${esc(tt(voice || !voiceKnown ? 'voice_ok' : 'voice_missing', { lang: info.native }))}</div>
           <div class="status-line${SR ? '' : ' off'}"><span class="dotc"></span>${esc(tt(SR ? 'mic_ready' : 'mic_unsupported'))}</div>
           <div class="mic-test">
@@ -1609,6 +2425,7 @@
           <label class="field">${esc(tt('fixed_saving'))}<input name="monthlySaving" type="number" min="1" value="${g.monthlySaving}" required></label>
           <label class="field">${esc(tt('interest_rate'))}<input name="interestRatePct" type="number" min="0" step="0.5" value="${g.interestRatePct}" required></label>
           <label class="field full">${esc(tt('meets_every'))}<select name="meetingFrequency">${freqOptions(g)}</select><small class="hint">${esc(tt('freq_hint'))}</small></label>
+          <label class="field full">${esc(tt('loan_limit'))}<input name="loanMultiple" type="number" min="0" max="20" step="0.5" value="${Number(g.loanMultiple) || 0}"><small class="hint">${esc(tt('loan_limit_hint'))}</small></label>
           <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" value="${Math.round(L.computeState(g, state.meeting).cash)}"></label>
           <div class="full"><button class="btn dark">${icon('check')}${esc(tt('save'))}</button></div>
         </form>
@@ -1626,7 +2443,7 @@
       </section>
       <section class="card mt">
         <div class="card-head"><h3>${esc(tt('how_to_speak'))} · ${esc(info.native)}</h3>${icon('mic')}</div>
-        <div class="rows">${state.group.members.length ? '' : `<div class="empty">${esc(tt('members_needed'))}</div>`}${I.samples(state.lang, state.group).map((p) => `<div class="row"><span class="avatar" style="background:var(--accent-soft);color:var(--accent)">${icon('mic')}</span><div class="grow title">${esc(p)}</div><button class="btn ghost sm" data-try="${esc(p)}">${icon('play')}${esc(tt('try_it'))}</button></div>`).join('')}</div>
+        <div class="rows">${state.group.members.length ? '' : `<div class="empty">${esc(tt('members_needed'))}</div>`}${I.samples(state.lang, state.group, L.computeState(state.group, state.meeting)).filter(Boolean).map((p) => `<div class="row"><span class="avatar" style="background:var(--accent-soft);color:var(--accent)">${icon('mic')}</span><div class="grow title">${esc(p)}</div><button class="btn ghost sm" data-try="${esc(p)}">${icon('play')}${esc(tt('try_it'))}</button></div>`).join('')}</div>
       </section>
       <section class="card mt">
         <div class="card-head"><div><h3>${esc(tt('start_over'))}</h3><p class="hint">${esc(tt('start_over_sub'))}</p></div><button class="btn danger" id="resetBtn">${icon('trash')}${esc(tt('start_over'))}</button></div>
@@ -1634,6 +2451,7 @@
       bind(v) {
         v.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); toast(I.langInfo(b.dataset.lang).native); }; });
         $('speakSwitch').onclick = () => { state.speak = !state.speak; if (!state.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
+        $('confirmSwitch').onclick = () => { state.confirm = !state.confirm; if (!state.confirm) pendingConfirm = null; save(); render(); };
         v.querySelectorAll('#themeSeg [data-t]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.t); render(); }; });
         $('csvBtn2').onclick = downloadCsv;
         if ($('installBtn')) {
@@ -1661,6 +2479,7 @@
           g.monthlySaving = Math.max(1, Number(f.get('monthlySaving')) || g.monthlySaving);
           g.interestRatePct = Math.max(0, Number(f.get('interestRatePct')) || 0);
           if (FREQS.includes(f.get('meetingFrequency'))) g.meetingFrequency = f.get('meetingFrequency');
+          g.loanMultiple = Math.min(20, Math.max(0, Number(f.get('loanMultiple')) || 0));
           // "cash now" includes today's entries, so keep today's movement and correct the opening amount
           const todayNet = L.computeState(g, state.meeting).cash - g.openingCash;
           if (f.get('cashNow') !== '') g.openingCash = Math.round(Number(f.get('cashNow')) || 0) - todayNet;
@@ -1720,10 +2539,29 @@
   }
 
   // ---------- first-run setup: language, group, members ----------
+  // A made-up group with six past meetings (sample.js), for trying Baithak in a few seconds.
+  // Settings → Start over removes it like any other group.
+  function useSample() {
+    const { group, history } = window.BaithakSample.buildSample(P, L, { name: tt('sample_name'), today: L.localDate() });
+    state.group = group;
+    state.history = history;
+    state.meeting = L.nextMeeting();
+    state.feed = [];
+    state.removed = { batches: [], members: [] };
+    state.onboarded = true;
+    state.setupStep = 0;
+    save();
+    location.hash = '#/home';
+    renderOnboarding();
+    render();
+    toast(tt('sample_ready'));
+  }
+
   function renderOnboarding() {
     const ob = $('onboard');
     if (state.onboarded) { ob.hidden = true; ob.innerHTML = ''; return; }
     ob.hidden = false;
+    if (pinJoin) { renderJoin(ob); return; }
     const step = state.setupStep || 0;
     const g = state.group;
     const dots = `<div class="ob-steps">${[0, 1, 2].map((i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}<span>${esc(tt('step_n', { n: step + 1, t: 3 }))}</span></div>`;
@@ -1736,7 +2574,8 @@
         <div class="ob-langs">${I.LANGS.map((l) => `<button class="ob-lang${l.code === state.lang ? ' on' : ''}" data-lang="${l.code}"><b>${esc(l.native)}</b><small>${esc(l.english)}</small></button>`).join('')}</div>
         <div class="ob-feats"><span>${icon('mic')}${esc(tt('feat_1'))}</span><span>${icon('shield')}${esc(tt('feat_2'))}</span><span>${icon('sound')}${esc(tt('feat_3'))}</span></div>
         ${dots}
-        <div class="ob-actions"><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div>`;
+        <div class="ob-actions"><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div>
+        <div class="ob-sample"><button class="btn glass" id="obSample">${icon('spark')}${esc(tt('try_sample'))}</button><small>${esc(tt('try_sample_sub'))}</small></div>`;
     } else if (step === 1) {
       body = `
         <h1>${esc(tt('setup_group_title'))}</h1>
@@ -1769,7 +2608,7 @@
     }
     ob.innerHTML = `<div class="ob-card">${body}</div>`;
     const go = (n) => { state.setupStep = n; save(); renderOnboarding(); };
-    ob.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { state.lang = b.dataset.lang; save(); renderOnboarding(); render(); }; });
+    ob.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { state.lang = b.dataset.lang; loadFonts(state.lang); save(); renderOnboarding(); render(); }; });
     const keepGroup = (form) => {
       const f = new FormData(form);
       g.name = String(f.get('name')).trim();
@@ -1781,7 +2620,10 @@
     };
     const back = $('obBack');
     if (back) back.onclick = () => { if (step === 1) keepGroup($('obGroup')); go(step - 1); };
-    if (step === 0) $('obNext').onclick = () => go(1);
+    if (step === 0) {
+      $('obNext').onclick = () => go(1);
+      $('obSample').onclick = useSample;
+    }
     if (step === 1) {
       const form = $('obGroup');
       const next = () => { if (!form.reportValidity()) return; keepGroup(form); go(2); };
@@ -1803,6 +2645,37 @@
   }
 
 
+  function renderJoin(ob) {
+    ob.innerHTML = `<div class="ob-card">
+        <div class="ob-logo"><span>बै</span></div>
+        <h1>${esc(tt('join_title'))}</h1>
+        <p>${esc(tt('join_sub'))}</p>
+        <div class="ob-langs">${I.LANGS.map((l) => `<button class="ob-lang${l.code === state.lang ? ' on' : ''}" data-lang="${l.code}"><b>${esc(l.native)}</b><small>${esc(l.english)}</small></button>`).join('')}</div>
+        <form class="ob-panel pin-form join-form" id="joinForm">
+          ${pinJoinMsg ? `<p class="join-msg" role="alert">${esc(tt(pinJoinMsg))}</p>` : ''}
+          <label class="ob-field full">${esc(tt('pin_label'))}<input id="joinPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="64" required></label>
+          <label class="check-line"><input type="checkbox" id="joinKeep" checked><span>${esc(tt('pin_remember'))}</span></label>
+          <button type="submit" class="btn primary lg">${icon('lock')}${esc(tt('pin_unlock'))}</button>
+        </form>
+      </div>`;
+    ob.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { state.lang = b.dataset.lang; loadFonts(state.lang); renderJoin(ob); render(); }; });
+    const input = $('joinPin');
+    setTimeout(() => input.focus(), 50);
+    $('joinForm').onsubmit = (e) => {
+      e.preventDefault();
+      const pin = input.value.trim();
+      if (!pin) return;
+      input.blur(); // a focused box counts as typing, and would hold back the ledger that arrives
+      setPin(pin, $('joinKeep').checked);
+      pinSnoozed = false;
+      pinJoinMsg = '';
+      try { localStorage.removeItem('baithak.pinQuiet'); } catch (e2) { /* ignore */ }
+      setSync('saving');
+      const waiting = pinWaiting.splice(0);
+      if (waiting.length) waiting.forEach((f) => f()); else syncStart(false);
+    };
+  }
+
   // ---------- shell and router ----------
   const NAV = [['home', 'home', 'nav_home'], ['meeting', 'mic', 'nav_meeting'], ['register', 'register', 'nav_register'],
     ['members', 'users', 'nav_members'], ['reports', 'chart', 'nav_reports'], ['settings', 'settings', 'nav_settings']];
@@ -1813,7 +2686,7 @@
   }
   let lastRouteKey = '';
   function renderShell(page) {
-    const nav = page === 'meetings' ? 'reports' : page;
+    const nav = page === 'meetings' || page === 'bankfile' ? 'reports' : page;
     document.documentElement.lang = state.lang;
     $('brandTag').textContent = tt('tagline');
     const liveCount = state.meeting.batches.length;
@@ -1838,12 +2711,14 @@
   }
 
   function render() {
+    if (notesFlush) notesFlush();
     const { page, id } = route();
     renderShell(page);
     const view = $('view');
     const builder = { home: homePage, meeting: meetingPage, register: registerPage, members: id ? () => memberPage(id) : membersPage,
-      meetings: id ? () => meetingRecordPage(decodeURIComponent(id)) : reportsPage, reports: reportsPage, settings: settingsPage }[page] || homePage;
+      meetings: id ? () => meetingRecordPage(decodeURIComponent(id)) : reportsPage, reports: reportsPage, settings: settingsPage, bankfile: bankFilePage }[page] || homePage;
     chartId = 0;
+    chartSlots.length = 0;
     const pageData = builder();
     const key = page + '/' + (id || '');
     const entering = key !== lastRouteKey;
@@ -1859,9 +2734,47 @@
     $('pageSub').textContent = pageData.sub || '';
     document.title = `${pageData.title} · Baithak`;
     if (pageData.bind) pageData.bind(view);
+    drawCharts(view);
     animateCounts(view, entering);
     feedSeen = state.feed.length;
     renderOnboarding();
+  }
+
+  // Fonts: the Latin and Devanagari faces, and the faces of the chosen language's script, asked for
+  // without holding up the first paint (until they arrive the phone's own fonts are used). The
+  // service worker keeps them, so later visits have them at once.
+  const FONT_FAMILIES = {
+    base: ['Plus+Jakarta+Sans:wght@400;500;600;700;800', 'Baloo+2:wght@500;600;700;800'],
+    hi: ['Noto+Sans+Devanagari:wght@400;500;600;700'],
+    mr: ['Noto+Sans+Devanagari:wght@400;500;600;700'],
+    bn: ['Baloo+Da+2:wght@500;700;800', 'Noto+Sans+Bengali:wght@400;500;600;700'],
+    ta: ['Baloo+Thambi+2:wght@500;700;800', 'Noto+Sans+Tamil:wght@400;500;600;700'],
+    te: ['Baloo+Tammudu+2:wght@500;700;800', 'Noto+Sans+Telugu:wght@400;500;600;700'],
+  };
+  const fontsAsked = new Set();
+  function loadFonts(lang) {
+    const families = [...FONT_FAMILIES.base, ...(FONT_FAMILIES[lang] || [])].filter((f) => !fontsAsked.has(f));
+    if (!families.length) return;
+    families.forEach((f) => fontsAsked.add(f));
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.crossOrigin = 'anonymous';
+    link.href = 'https://fonts.googleapis.com/css2?' + families.map((f) => 'family=' + f).join('&') + '&display=swap';
+    document.head.append(link);
+  }
+  loadFonts(state.lang);
+
+  // A new version of the app was saved by the service worker in the background: it is opened when
+  // nothing is being said, typed or read out, at most once a minute.
+  let updateReady = false;
+  function applyUpdate() {
+    if (!updateReady || isBusy() || notesFlush || orbMode === 'speaking') return;
+    updateReady = false;
+    let last = 0;
+    try { last = Number(sessionStorage.getItem('baithak.updatedAt')) || 0; } catch (e) { /* ignore */ }
+    if (Date.now() - last < 60000) return;
+    try { sessionStorage.setItem('baithak.updatedAt', String(Date.now())); } catch (e) { /* ignore */ }
+    location.reload();
   }
 
   // ---------- global controls ----------
@@ -1882,15 +2795,21 @@
     // A new phone: wait a moment for the server, so a group set up on another device opens straight away.
     Promise.race([syncStart(false), new Promise((r) => setTimeout(r, 1500))]).then(() => render());
   }
-  setInterval(poll, 10000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  setInterval(() => { poll(); applyUpdate(); }, 10000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (notesFlush) notesFlush(); } else poll(); });
+  window.addEventListener('pagehide', () => { if (notesFlush) notesFlush(); });
+  let chartTimer;
+  window.addEventListener('resize', () => { clearTimeout(chartTimer); chartTimer = setTimeout(() => drawCharts($('view')), 150); });
   window.addEventListener('online', poll);
-  window.addEventListener('storage', (e) => { if (e.key === SYNC_KEY) setTimeout(poll, 100); });
+  window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) setTimeout(poll, 100); });
   $('modal').addEventListener('close', () => { if (pendingRemote) setTimeout(poll, 200); });
 
   // Installable app: a service worker keeps a copy of the app so it opens without internet.
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* still works as a web page */ }); });
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'baithak-updated') { updateReady = true; setTimeout(applyUpdate, 1500); }
+    });
   }
   window.addEventListener('beforeinstallprompt', (e) => { installPrompt = e; if (route().page === 'settings') render(); });
   window.addEventListener('appinstalled', () => { installPrompt = null; toast(tt('installed')); if (route().page === 'settings') render(); });

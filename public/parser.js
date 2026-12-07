@@ -9,13 +9,13 @@
   // ---------- vocabulary ----------
   const KEYWORDS = {
     saving: [
-      'bachat', 'bachaat', 'saving', 'savings', 'save', 'saved', 'jama', 'jamaa', 'sanchay', 'semippu', 'podupu',
+      'bachat', 'bachaat', 'saving', 'savings', 'save', 'saved', 'deposit', 'deposited', 'deposits', 'jama', 'jamaa', 'sanchay', 'semippu', 'podupu',
       'बचत', 'जमा', 'সঞ্চয়', 'জমা', 'சேமிப்பு', 'పొదుపు',
     ],
     repay: [
       'kist', 'kisht', 'qist', 'kishth', 'installment', 'instalment', 'repayment', 'repaid', 'repay', 'wapas', 'vapas',
       'hapta', 'hafta', 'thavanai', 'vayida', 'vaayida', 'chukaya', 'chukaye', 'chukayi', 'chukai', 'chukana', 'lautaya',
-      'lautaye', 'lautayi', 'lautana', 'returned', 'चुकाया', 'चुकाए', 'चुकाई', 'चुकाना', 'लौटाया', 'लौटाए', 'लौटाई', 'लौटाना',
+      'lautaye', 'lautayi', 'lautana', 'lauta', 'lautai', 'returned', 'लौटा', 'लौटाये', 'लौटाएं', 'चुकाया', 'चुकाए', 'चुकाई', 'चुकाना', 'लौटाया', 'लौटाए', 'लौटाई', 'लौटाना',
       'किस्त', 'किश्त', 'वापस', 'हप्ता', 'हफ्ता', 'परतफेड', 'কিস্তি', 'ফেরত', 'தவணை', 'திருப்பி', 'వాయిదా', 'కిస్తీ',
     ],
     interest: [
@@ -23,16 +23,23 @@
       'ब्याज', 'सूद', 'बियाज', 'व्याज', 'সুদ', 'வட்டி', 'వడ్డీ',
     ],
     loan: [
-      'loan', 'loans', 'lon', 'karz', 'karj', 'karza', 'karja', 'rin', 'udhaar', 'udhar', 'kadan', 'appu', 'runam',
+      'loan', 'loans', 'lon', 'borrowed', 'borrow', 'borrows', 'karz', 'karj', 'karza', 'karja', 'rin', 'udhaar', 'udhar', 'kadan', 'appu', 'runam',
       'लोन', 'कर्ज', 'कर्जा', 'ऋण', 'उधार', 'ঋণ', 'লোন', 'ধার', 'கடன்', 'லோன்', 'అప్పు', 'రుణం', 'లోన్',
     ],
     fine: [
       'jurmana', 'jurmaana', 'fine', 'penalty', 'dand', 'jarimana', 'abaradham',
       'जुर्माना', 'दंड', 'दण्ड', 'জরিমানা', 'அபராதம்', 'జరిమానా',
     ],
+    // A member taking her own savings back out: "Sunita ne 500 nikale", "Sunita ki bachat 500 wapas".
+    withdraw: [
+      'nikala', 'nikale', 'nikali', 'nikaala', 'nikaale', 'nikaali', 'nikasi', 'nikaasi', 'withdraw', 'withdrew', 'withdrawal', 'withdrawn',
+      'निकाला', 'निकाले', 'निकाली', 'निकासी', 'काढले', 'काढली', 'काढला', 'তুলল', 'তুলেছে', 'ఉపసంహరణ',
+    ],
   };
+  // Repayment words that mean "given back": after "bachat" they mean the savings were paid out.
+  const GIVE_BACK = ['wapas', 'vapas', 'returned', 'lautaya', 'lautaye', 'lautayi', 'lauta', 'लौटा', 'लौटाया', 'लौटाए', 'लौटाई', 'वापस', 'परत', 'ফেরত', 'திருப்பி'];
   const PRESENT = ['haazir', 'hazir', 'haajir', 'hajir', 'hajar', 'present', 'हाजिर', 'हाज़िर', 'हजर', 'উপস্থিত', 'এসেছে',
-    'வந்தார்', 'வந்தாங்க', 'வந்தாள்', 'வருகை', 'వచ్చింది', 'వచ్చారు', 'హాజరు'];
+    'வந்தார்', 'வந்தாங்க', 'வந்தாள்', 'வந்தனர்', 'வந்தார்கள்', 'வந்திருக்கிறார்கள்', 'வருகை', 'వచ్చింది', 'వచ్చారు', 'హాజరు'];
   const ABSENT = ['absent', 'gairhaazir', 'gairhazir', 'chutti', 'chhutti', 'leave', 'छुट्टी', 'छुट्टीवर', 'रजेवर', 'रजा', 'ছুটি', 'லீவு', 'విరామం', 'సెలవు',
     'गैरहाजिर', 'ग़ैरहाज़िर', 'गैरहजर', 'अनुपस्थित', 'অনুপস্থিত', 'আসেনি',
     'வரவில்லை', 'வரலை', 'రాలేదు', 'గైర్హాజరు'];
@@ -56,7 +63,16 @@
   // "560 kist byaaj milake": one amount that includes the interest
   const MIX = ['milake', 'milakar', 'milaake', 'including', 'sahit', 'samet', 'मिलाके', 'मिलाकर', 'सहित', 'समेत'];
   const MINUS = ['minus', 'माइनस'];
-  const DATE_WORDS = ['tarikh', 'tareekh', 'tarik', 'date', 'saal', 'year', 'san', 'तारीख', 'तारिख', 'साल', 'सन'];
+  const DATE_WORDS = ['tarikh', 'tareekh', 'tarik', 'date', 'saal', 'year', 'san', 'तारीख', 'तारिख', 'साल', 'सन',
+    // Months: "6 दिसंबर 2026" is a date, not two amounts. ("may", "mai" and "jan" are left out: they are everyday words too.)
+    'january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
+    'feb', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec', 'janvari', 'farvari', 'aprail', 'julai', 'agast',
+    'sitambar', 'aktubar', 'navambar', 'disambar',
+    'जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'सितम्बर', 'अक्टूबर', 'अक्तूबर', 'नवंबर', 'नवम्बर',
+    'दिसंबर', 'दिसम्बर', 'जानेवारी', 'फेब्रुवारी', 'एप्रिल', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर',
+    'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর',
+    'ஜனவரி', 'பிப்ரவரி', 'மார்ச்', 'ஏப்ரல்', 'ஜூன்', 'ஜூலை', 'ஆகஸ்ட்', 'செப்டம்பர்', 'அக்டோபர்', 'நவம்பர்', 'டிசம்பர்',
+    'జనవరి', 'ఫిబ్రవరి', 'మార్చి', 'ఏప్రిల్', 'జూన్', 'జూలై', 'ఆగస్టు', 'సెప్టెంబర్', 'అక్టోబర్', 'నవంబర్', 'డిసెంబర్'];
 
   // Asking about one member: "रेखा का हिसाब बताओ", "Rekha's balance", "ரேகாவின் கணக்கு".
   const QUERY = ['hisaab', 'hisab', 'hisaabkitaab', 'balance', 'baaki', 'baki', 'kitna', 'kitni', 'kitne', 'account', 'owe', 'owes',
@@ -64,6 +80,14 @@
     'হিসাব', 'হিসেব', 'ব্যালেন্স', 'বাকি', 'কত', 'கணக்கு', 'கணக்கை', 'இருப்பு', 'பாக்கி', 'எவ்வளவு', 'பேலன்ஸ்',
     'లెక్క', 'లెక్కలు', 'నిల్వ', 'బాకీ', 'ఎంత', 'బ్యాలెన్స్',
     'batao', 'bolo', 'sunao', 'tell', 'बताओ', 'बोलो', 'सुनाओ', 'सांगा', 'বলো', 'சொல்லு', 'చెప్పు'];
+
+  // "can" in a question about a loan: "Meena ko kitna loan de sakte hain?", "मीनाला किती कर्ज देऊ शकतो?",
+  // "মীনাকে কত ঋণ দেওয়া যায়?", "மீனாவுக்கு எவ்வளவு கடன் கொடுக்கலாம்?", "మీనాకు ఎంత అప్పు ఇవ్వవచ్చు?"
+  const CAN = ['sakte', 'sakti', 'sakta', 'sakenge', 'sakengi', 'skte', 'can', 'could', 'सकते', 'सकती', 'सकता', 'सकेंगे', 'सकेगी',
+    'शकतो', 'शकते', 'शकता', 'शकतात', 'शकू', 'शकेल', 'পারি', 'পারব', 'পারবো', 'পারে', 'যায়', 'যাবে'];
+  const CAN_ENDINGS = ['லாம்', 'முடியும்', 'వచ్చు', 'గలం', 'గలము', 'గలరు'];
+  // Words for borrowing that are not themselves the loan keyword.
+  const LEND = ['lend', 'borrow', 'udhaar', 'udhar', 'उधार'];
 
   const COMMANDS = [
     { cmd: 'undo', phrases: ['pichla hatao', 'pichhla hatao', 'pichli entry hatao', 'galti', 'undo', 'remove last', 'पिछला हटाओ', 'पिछली एंट्री हटा',
@@ -98,7 +122,11 @@
     ஒன்று: 1, இரண்டு: 2, மூன்று: 3, நான்கு: 4, ஐந்து: 5, ஆறு: 6, ஏழு: 7, எட்டு: 8, ஒன்பது: 9, பத்து: 10, இருபது: 20,
     முப்பது: 30, நாற்பது: 40, ஐம்பது: 50, அறுபது: 60, எழுபது: 70, எண்பது: 80, தொண்ணூறு: 90, நூறு: 100, இருநூறு: 200,
     முந்நூறு: 300, நானூறு: 400, ஐநூறு: 500, ஐந்நூறு: 500, அறுநூறு: 600, எழுநூறு: 700, எண்ணூறு: 800, தொள்ளாயிரம்: 900,
-    இரண்டாயிரம்: 2000, மூவாயிரம்: 3000, நாலாயிரம்: 4000, ஐயாயிரம்: 5000,
+    இரண்டாயிரம்: 2000, மூவாயிரம்: 3000, நாலாயிரம்: 4000, நான்காயிரம்: 4000, ஐயாயிரம்: 5000, ஆறாயிரம்: 6000,
+    ஏழாயிரம்: 7000, எட்டாயிரம்: 8000, ஒன்பதாயிரம்: 9000, பத்தாயிரம்: 10000,
+    // "இரண்டாயிரத்து ஐநூறு" (2,500): the joining form of the thousands
+    இரண்டாயிரத்து: 2000, மூவாயிரத்து: 3000, நாலாயிரத்து: 4000, நான்காயிரத்து: 4000, ஐயாயிரத்து: 5000, ஆறாயிரத்து: 6000,
+    ஏழாயிரத்து: 7000, எட்டாயிரத்து: 8000, ஒன்பதாயிரத்து: 9000, பத்தாயிரத்து: 10000,
     // Telugu
     ఒకటి: 1, రెండు: 2, మూడు: 3, నాలుగు: 4, ఐదు: 5, ఆరు: 6, ఏడు: 7, ఎనిమిది: 8, తొమ్మిది: 9, పది: 10, ఇరవై: 20,
     ముప్పై: 30, నలభై: 40, యాభై: 50, అరవై: 60, డెబ్బై: 70, ఎనభై: 80, తొంభై: 90,
@@ -149,6 +177,7 @@
     t = t.replace(INDIC_DIGITS, (d) => String((d.charCodeAt(0) & 0x7f) - 0x66));
     t = t.replace(/(\d),(?=\d)/g, '$1'); // 1,200 -> 1200
     t = t.replace(/\b(\d+)\s*-\s*\1\b/g, '$1'); // "100-100" (100 each) -> 100
+    t = t.replace(/(\d+(?:\.\d+)?)k\b/gi, (m, n) => String(Math.round(parseFloat(n) * 1000))); // "2k" = 2000, "1.5k" = 1500
     t = t.replace(/₹\s*/g, ' ').replace(/(\d)(rs|रु)\b/gi, '$1 ');
     t = t.replace(/(^|\s)[-−]\s*(?=\d)/g, '$1 minus '); // "-100" is a negative amount, not 100
     t = t.replace(/(\d)\.(\d)/g, '$1\u0001$2'); // keep decimal points
@@ -194,12 +223,15 @@
   const ALL_SET = toSet(ALL);
   const FILLER_SET = toSet(FILLERS);
   const QUERY_SET = toSet(QUERY);
+  const CAN_SET = toSet(CAN);
+  const LEND_SET = toSet(LEND);
   const EXCEPT_SET = toSet(EXCEPT);
   const WEAK_SET = toSet(WEAK_REPAY);
   const MIX_SET = toSet(MIX);
   const MINUS_SET = toSet(MINUS);
   const DATE_SET = toSet(DATE_WORDS);
   const TOO_SET = toSet(TOO);
+  const GIVE_BACK_SET = toSet(GIVE_BACK);
   const normMap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [normalizeWord(k), v]));
   const UNITS_N = normMap(UNITS);
   const MULT_N = normMap(MULTIPLIERS);
@@ -419,8 +451,33 @@
         i++;
         continue;
       }
+      // "didn't come today", "did not come", "has not come": absent
+      if (['didn', 'didnt', 'not'].includes(tok) && nextTok && ['come', 'came', 'turn', 'attend', 'here'].includes(tokens[i + (tokens[i + 1] === 't' ? 2 : 1)])) {
+        out.push({ kind: 'att', present: false, raw: tok + ' ' + nextTok });
+        i += tokens[i + 1] === 't' ? 2 : 1;
+        continue;
+      }
       if (NOT_SET.has(tok) && nextTok && PRESENT_SET.has(nextTok)) { out.push({ kind: 'att', present: false, raw: tok + ' ' + nextTok }); i++; continue; }
       if (PRESENT_SET.has(tok) && nextTok && NOT_SET.has(nextTok)) { out.push({ kind: 'att', present: false, raw: tok + ' ' + nextTok }); i++; continue; }
+      // "byaaj saath rupaye": साठ (sixty) and साथ (with) are both written "saath". Right after the interest
+      // word, with no "ke" before it and a rupee word, "aur" or another money word after it, it is the amount.
+      if ((tok === 'saath' || tok === 'साथ') && out.length && out[out.length - 1].kind === 'kw' && out[out.length - 1].type === 'interest'
+        && !['ke', 'के', 'ki', 'की'].includes(tokens[i - 1]) && nextTok
+        && (['rupaye', 'rupay', 'rupees', 'rupee', 'rs', 'रुपये', 'रुपए', 'रुपया'].includes(nextTok) || AND_SET.has(nextTok) || matchKeyword(nextTok))) {
+        out.push({ kind: 'num', value: 60, paise: false, raw: tok });
+        continue;
+      }
+      // "with interest", "byaj ke saath": one amount that includes the interest
+      if ((tok === 'with' && nextTok && matchKeyword(nextTok) === 'interest')
+        || ((tok === 'saath' || tok === 'साथ') && out.length && out[out.length - 1].kind === 'kw' && out[out.length - 1].type === 'interest')) {
+        out.push({ kind: 'mix', raw: tok });
+        continue;
+      }
+      // "took out 200 from savings" is a withdrawal; "took out a loan" is not
+      if (tok === 'out' && ['took', 'take', 'taken', 'takes', 'taking'].includes(tokens[i - 1])) {
+        if (tokens.slice(i + 1, i + 5).some((x) => matchKeyword(x) === 'saving')) out.push({ kind: 'kw', type: 'withdraw', raw: 'took out' });
+        continue;
+      }
       const kw = QUERY_SET.has(tok) ? null : matchKeyword(tok);
       if (WEAK_SET.has(tok)) out.push({ kind: 'weak', raw: tok });
       else if (MIX_SET.has(tok)) out.push({ kind: 'mix', raw: tok });
@@ -484,6 +541,18 @@
     // A question about one member, with no amount in it, is answered and nothing is recorded.
     // Checked before the commands, so "रेखा का हिसाब बताओ" is Rekha's balance, not the group summary.
     const named = items.find((x) => x.kind === 'name');
+    // A question about a loan for one member ("can" and a loan word): answered with what the group can lend
+    // her, never recorded, even when it carries an amount ("Meena ko 3000 loan de sakte hain?").
+    const words = normalizeText(text).split(' ').filter(Boolean);
+    const canWord = words.some((w) => CAN_SET.has(w) || CAN_ENDINGS.some((e) => w.length > e.length && w.endsWith(e)));
+    const loanWord = items.some((x) => x.kind === 'kw' && x.type === 'loan') || words.some((w) => LEND_SET.has(w));
+    if (canWord && loanWord && items.filter((x) => x.kind === 'name').length === 1 && !items.some((x) => x.kind === 'att' || x.kind === 'all')) {
+      result.command = 'loanq';
+      result.memberId = named.id;
+      const num = items.find((x) => x.kind === 'num');
+      result.amount = num ? num.value : 0;
+      return result;
+    }
     if (named && items.some((x) => x.kind === 'query') && !items.some((x) => x.kind === 'num' || x.kind === 'att' || x.kind === 'all')) {
       result.command = 'balance';
       result.memberId = named.id;
@@ -499,15 +568,40 @@
     items.forEach((x, i) => { if (x.kind === 'date') for (const k of [i - 1, i + 1]) if (items[k] && items[k].kind === 'num') items[k].kind = 'skip'; });
     // "560 kist byaaj milake": one amount that includes the interest due
     const mixed = items.some((x) => x.kind === 'mix');
-    if (mixed) items.forEach((x) => { if (x.kind === 'kw' && x.type === 'interest') x.kind = 'skip'; });
+    if (mixed) {
+      // "560 byaj ke saath", "paid 560 with interest": no repayment word, so the interest word stands for it
+      let stands = !items.some((x) => x.kind === 'kw' && x.type === 'repay');
+      items.forEach((x) => {
+        if (x.kind !== 'kw' || x.type !== 'interest') return;
+        if (stands) { x.type = 'repay'; stands = false; } else x.kind = 'skip';
+      });
+    }
     if (items.some((x) => x.kind === 'minus')) { result.issues.push({ kind: 'negative' }); return result; }
     result.paise = items.some((x) => x.kind === 'num' && x.paise);
-    // "loan 500 wapas", "loan chukaya": the loan is what is being repaid, not a new loan
+    // "loan 500 wapas", "loan chukaya": the loan is what is being repaid, not a new loan.
+    // "bachat 500 wapas", "bachat nikali": the savings are being paid out.
+    // Only when the word names what the next amount is for: in "2000 loan 500 kist" the loan has its own amount.
+    const kwAt = (k) => (items[k] && items[k].kind === 'kw' ? items[k] : null);
+    const followedBy = (i, ok) => {
+      if (kwAt(i + 1) && ok(kwAt(i + 1))) return kwAt(i + 1);
+      const ownAmount = items[i - 1] && items[i - 1].kind === 'num';
+      if (!ownAmount && items[i + 1] && items[i + 1].kind === 'num' && kwAt(i + 2) && ok(kwAt(i + 2))) return kwAt(i + 2);
+      return null;
+    };
+    // "100 bachat jama ki": two words for the same thing name one entry
+    for (let i = items.length - 1; i > 0; i--) {
+      if (kwAt(i) && kwAt(i - 1) && kwAt(i).type === kwAt(i - 1).type) items[i].kind = 'skip';
+    }
     for (let i = 0; i < items.length; i++) {
-      if (items[i].kind !== 'kw' || items[i].type !== 'loan') continue;
-      for (let j = i + 1; j < items.length && !['name', 'all', 'ambiguous'].includes(items[j].kind); j++) {
-        if (items[j].kind === 'kw' && items[j].type === 'repay') { items[i].kind = 'skip'; break; }
-        if (items[j].kind === 'kw') break;
+      const it = kwAt(i);
+      if (!it) continue;
+      if (it.type === 'loan' && followedBy(i, (k) => k.type === 'repay')) it.kind = 'skip';
+      if (it.type === 'saving') {
+        const k = followedBy(i, (x) => x.type === 'withdraw' || (x.type === 'repay' && GIVE_BACK_SET.has(x.raw)));
+        if (k) { it.kind = 'skip'; k.type = 'withdraw'; }
+        // "withdrew 300 savings": the savings word only says where the money came from
+        const back = kwAt(i - 1) || (items[i - 1] && items[i - 1].kind === 'num' ? kwAt(i - 2) : null);
+        if (back && back.type === 'withdraw') it.kind = 'skip';
       }
     }
 
@@ -524,13 +618,19 @@
     let sawAmbiguous = false;
     let asked = null;
     const one = () => (targets.length === 1 ? targets[0] : null);
-    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; };
+    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; adjacent = false; };
 
     let correcting = false;
+    let adjacent = false; // "Sunita Rekha ko 500 loan": names in a row with no "aur" between them
+    let correctingPending = false;
+    let corrected = null;
     const emit = (type, amount, raw) => {
       if (!(amount > 0)) { result.issues.push({ kind: 'no_amount', memberId: one(), type }); used = true; return; } // "Sunita 0 bachat"
       if (!targets.length) { if (!sawAmbiguous) result.issues.push({ kind: 'no_name', type, amount, raw }); }
-      else for (const t of targets) result.entries.push(mixed && type === 'repay' ? { memberId: t, type, amount, withInterest: true } : { memberId: t, type, amount });
+      else if (adjacent && targets.length > 1 && (type === 'loan' || type === 'withdraw')) {
+        // Money going out is never shared out on a guess: each name is said with its own amount.
+        result.issues.push({ kind: 'multi_out', ids: targets.slice(), type, amount });
+      } else for (const t of targets) result.entries.push(mixed && type === 'repay' ? { memberId: t, type, amount, withInterest: true } : { memberId: t, type, amount });
       for (const d of deferred.splice(0)) for (const t of d.targets) result.entries.push({ memberId: t, type, amount: d.num.value });
       curEmits.push({ type, amount });
       used = true;
@@ -550,8 +650,10 @@
           if (pendingNum && pendingNum.beforeAnd && targets.length && !used) { deferred.push({ targets: targets.slice(), num: pendingNum }); pendingNum = null; waiting = true; }
           else flushNumber();
           pendingKw = null;
-          if (!waiting && prevKind === 'and' && targets.length && !used && targets[0] !== 'ALL' && !targets.includes(item.id)) targets.push(item.id);
-          else setTargets([item.id]);
+          if (!waiting && (prevKind === 'and' || prevKind === 'name') && targets.length && !used && targets[0] !== 'ALL' && !targets.includes(item.id)) {
+            targets.push(item.id);
+            if (prevKind === 'name') adjacent = true;
+          } else setTargets([item.id]);
           used = false;
           if (item.fuzzy) result.fuzzy.push({ memberId: item.id, heard: item.raw });
           break;
@@ -585,7 +687,8 @@
           break;
         case 'not':
           result.negated = true;
-          if (curEmits.length) correcting = true; // a number after "nahi" may correct the entry
+          if (pendingNum && !pendingKw) correctingPending = true; // "Rekha 500 nahi 600 kist": 600 replaces 500
+          else if (curEmits.length) correcting = true; // a number after "nahi" may correct the entry
           break;
         case 'weak':
           if (pendingNum && !pendingKw && !pendingNum.beforeAnd) { emit('repay', pendingNum.value, pendingNum.raw); pendingNum = null; }
@@ -597,12 +700,19 @@
         case 'skip':
           break;
         case 'num':
+          if (correctingPending) {
+            pendingNum = item;
+            correctingPending = false;
+            result.negated = false;
+            break;
+          }
           if (correcting) { // "Sunita 100 bachat, nahi nahi 200": the last amount is replaced
             const last = curEmits[curEmits.length - 1];
             for (const e of result.entries) if (targets.includes(e.memberId) && e.type === last.type) e.amount = item.value;
             last.amount = item.value;
             correcting = false;
             result.negated = false;
+            corrected = last.type; // "100 bachat, nahi 200 bachat": the repeated word adds nothing
             break;
           }
           if (pendingKw) {
@@ -618,6 +728,8 @@
           if (pendingNum) pendingNum.beforeAnd = true;
           break;
         case 'kw':
+          if (corrected && corrected === item.type && !pendingNum) { corrected = null; break; }
+          corrected = null;
           if (pendingNum && pendingNum.beforeAnd) {
             flushNumber();
             pendingKw = item.type;
@@ -639,6 +751,18 @@
       prevKind = item.kind;
     }
     flushNumber();
+    // "ढाई हज़ार का लोन गीता को", "500 loan Sunita ko": the amounts come first and the one name last.
+    // Only when that is the only name and nothing else follows it, so no amount can belong to someone else.
+    const said = items.filter((x) => ['name', 'ambiguous', 'all', 'num', 'kw', 'att'].includes(x.kind));
+    const names = said.filter((x) => x.kind === 'name');
+    if (names.length === 1 && said[said.length - 1] === names[0] && !result.entries.length && !result.attendance.length && !sawAmbiguous) {
+      const orphans = result.issues.filter((x) => x.kind === 'no_name' && x.type !== 'attendance' && x.amount > 0);
+      if (orphans.length) {
+        result.issues = result.issues.filter((x) => !orphans.includes(x));
+        for (const o of orphans) result.entries.push({ memberId: names[0].id, type: o.type, amount: o.amount });
+        used = true;
+      }
+    }
     for (const d of deferred) result.issues.push({ kind: 'no_type', memberId: d.targets.length === 1 ? d.targets[0] : null, amount: d.num.value, raw: d.num.raw });
     if (pendingKw) result.issues.push({ kind: 'no_amount', memberId: one(), type: pendingKw });
     // a member named last with nothing for them ("Sunita 100 bachat, Rekha") is asked about, not dropped
@@ -661,7 +785,32 @@
     return hit ? { id: hit.id, fuzzy: hit.fuzzy } : null;
   }
 
-  const api = { parse, findMember, normalizeText, normalizeWord, readNumber, levenshtein, romanize, phoneticKey, cleanName, KEYWORDS };
+  // An amount said on its own, such as the cash counted at the end ("do hazaar ek sau", "2100").
+  // Returns the first amount in the speech, or null if there is none.
+  function amountOf(text) {
+    const tokens = normalizeText(text).split(' ').filter(Boolean);
+    for (let i = 0; i < tokens.length; i++) if (isNumberToken(tokens[i])) return readNumber(tokens, i).value;
+    return null;
+  }
+
+  // "haan" or "nahi" on its own, in any of the six languages, as the answer to "Is this right?".
+  // Returns 'yes', 'no' (if any word says no: "sahi nahi hai"), or null for anything else.
+  const YES_WORDS = 'haan han haa ha haanji sahi theek thik bilkul yes yeah yep right correct ok okay हाँ हां हा सही ठीक बिल्कुल बिलकुल हो होय बरोबर হ্যাঁ হাঁ ঠিক ஆமாம் ஆம் சரி అవును సరే సరి';
+  const NO_WORDS = 'nahi nahin nai na galat no nope wrong नहीं नही ना गलत ग़लत नाही चूक না ভুল இல்லை தவறு కాదు తప్పు లేదు';
+  const FILLER_WORDS = 'ji hai he जी है आहे আছে hain';
+  const wordSet = (list) => new Set(list.split(' ').flatMap((w) => [w, ...normalizeText(w).split(' ')]).filter(Boolean));
+  let yesNoSets = null;
+  function yesNo(text) {
+    if (!yesNoSets) yesNoSets = { yes: wordSet(YES_WORDS), no: wordSet(NO_WORDS), filler: wordSet(FILLER_WORDS) };
+    const tokens = normalizeText(text).split(' ').filter(Boolean);
+    if (!tokens.length || tokens.length > 5) return null;
+    const { yes, no, filler } = yesNoSets;
+    if (!tokens.every((w) => yes.has(w) || no.has(w) || filler.has(w))) return null;
+    if (tokens.some((w) => no.has(w))) return 'no';
+    return tokens.some((w) => yes.has(w)) ? 'yes' : null;
+  }
+
+  const api = { parse, findMember, amountOf, yesNo, normalizeText, normalizeWord, readNumber, levenshtein, romanize, phoneticKey, cleanName, KEYWORDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

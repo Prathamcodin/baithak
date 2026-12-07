@@ -1,14 +1,20 @@
-// Baithak service worker: keeps a copy of the app so it opens without internet.
-// Records are not cached here: the app keeps them on the device and sends them to the
-// server database itself. Files are fetched from the network first, so a new version
-// shows at once; the saved copy is used only when the network is not there.
-const CACHE = 'baithak-v1';
-const APP_FILES = ['./', 'index.html', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'app.js',
+// Baithak service worker: keeps a copy of the app so it opens at once, even without internet.
+// Records are not cached here: the app keeps them on the device and sends them to the server
+// database itself.
+// - App files come from the saved copy straight away, so a slow network never holds up opening.
+//   Each time the app is opened the newest files are fetched in the background, and saved only
+//   if every one of them arrived, all together, so the copy is never half old and half new. The
+//   open app is then told, and it opens the new version when nothing is being said or typed.
+// - Font files never change at the same address, so a saved font is used without the network;
+//   the small font lists are used from the saved copy and refreshed in the background.
+const CACHE = 'baithak-v2';
+const APP_FILES = ['./', 'index.html', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'passbook.js', 'app.js', 'passbook.html',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE)
+    .then((cache) => cache.addAll(APP_FILES.map((f) => new Request(f, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -17,21 +23,76 @@ self.addEventListener('activate', (event) => {
     .then(() => self.clients.claim()));
 });
 
+const sameBytes = (a, b) => {
+  if (a.byteLength !== b.byteLength) return false;
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return true;
+};
+
+// Fetches every app file; saves them all, and tells the open app, only if all arrived and one changed.
+let refreshing = null;
+let refreshedAt = 0;
+function refresh() {
+  if (refreshing) return refreshing;
+  if (Date.now() - refreshedAt < 10000) return Promise.resolve();
+  refreshedAt = Date.now();
+  refreshing = (async () => {
+    const cache = await caches.open(CACHE);
+    const fresh = await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'no-cache' })));
+    if (!fresh.every((r) => r.ok)) return;
+    const bodies = await Promise.all(fresh.map((r) => r.clone().arrayBuffer()));
+    let changed = false;
+    for (let i = 0; i < APP_FILES.length && !changed; i++) {
+      const old = await cache.match(APP_FILES[i]);
+      changed = !old || !sameBytes(await old.arrayBuffer(), bodies[i]);
+    }
+    if (!changed) return;
+    await Promise.all(fresh.map((r, i) => cache.put(APP_FILES[i], r)));
+    for (const w of await self.clients.matchAll({ type: 'window' })) w.postMessage({ type: 'baithak-updated' });
+  })().catch(() => { /* offline or a file missing: the saved copy stays as it is */ }).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+const keep = (cache, req, res) => { if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone()).catch(() => {}); return res; };
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  // A voice note shared to Baithak from another app (the share target in the manifest): kept for the app
+  // to write down, then the app is opened on the Meeting page.
+  if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/share')) {
+    event.respondWith((async () => {
+      try {
+        const form = await req.formData();
+        const file = form.getAll('audio').find((f) => f && typeof f !== 'string' && f.size);
+        if (file) await (await caches.open('baithak-shared')).put('shared-audio', new Response(file, { headers: { 'content-type': file.type || 'audio/ogg' } }));
+      } catch (e) { /* nothing usable was shared: the app just opens */ }
+      return Response.redirect('./?shared=1#/meeting', 303);
+    })());
+    return;
+  }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const own = url.origin === self.location.origin;
-  if (own && url.pathname.startsWith('/api/')) return; // the ledger always comes from the server
-  if (!own && !FONT_HOSTS.includes(url.hostname)) return;
-  event.respondWith(fetch(req)
-    .then((res) => {
-      if (res && (res.ok || res.type === 'opaque')) {
-        const copy = res.clone();
-        caches.open(CACHE).then((cache) => cache.put(req, copy));
-      }
-      return res;
-    })
-    .catch(() => caches.match(req, { ignoreSearch: true })
-      .then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
+  if (url.origin === self.location.origin) {
+    if (url.pathname.startsWith('/api/')) return; // the ledger always comes from the server
+    event.respondWith(caches.open(CACHE).then(async (cache) => {
+      const hit = (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('index.html') : undefined);
+      return hit || fetch(req);
+    }).catch(() => Response.error()));
+    if (req.mode === 'navigate') event.waitUntil(refresh());
+    return;
+  }
+  if (url.hostname === 'fonts.gstatic.com') {
+    event.respondWith(caches.open(CACHE).then(async (cache) => (await cache.match(req, { ignoreVary: true })) || keep(cache, req, await fetch(req))));
+    return;
+  }
+  if (url.hostname === 'fonts.googleapis.com') {
+    event.respondWith(caches.open(CACHE).then(async (cache) => {
+      const hit = await cache.match(req, { ignoreVary: true });
+      const update = fetch(req).then((res) => keep(cache, req, res));
+      if (!hit) return update;
+      event.waitUntil(update.catch(() => {}));
+      return hit;
+    }));
+  }
 });
