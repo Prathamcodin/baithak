@@ -1,5 +1,7 @@
 # Baithak · बैठक
 
+[![tests](https://github.com/Prathamcodin/baithak/actions/workflows/test.yml/badge.svg)](https://github.com/Prathamcodin/baithak/actions/workflows/test.yml)
+
 A voice-first ledger for women's self-help group (SHG) meetings, in six Indian languages.
 
 About 10 crore women in India belong to self-help groups. At every meeting, members deposit savings, take small internal loans and repay them with interest, and a bookkeeper writes it all into paper registers that many members cannot read. Baithak lets the bookkeeper simply say what happened, in her own language:
@@ -19,6 +21,18 @@ Built for **India Runs on Voice**, the Scaler × Wispr Flow hackathon, by **Team
 
 **Live demo:** https://baithak-amber.vercel.app (open in Chrome; allow the microphone). The live link is static hosting, so records stay on your own device there; run it with Docker to get the shared SQLite database.
 
+### For the judges: try it in 60 seconds
+
+1. Open the live demo in Chrome (or run `docker compose up --build` and open http://localhost:3000). Choose a language, name the group, put ₹5,000 as the cash in hand, and add three members: Sunita, Rekha and Meena (say or type their names).
+2. On **Meeting**, tap the mic and say *"Sunita 100 bachat. Rekha 100 bachat. Meena ko do hazaar loan."* The ledger fills in and Baithak reads it back.
+3. Say something wrong on purpose: *"Meena 200 byaaj"*. Her loan was given today, so no interest is due yet; Baithak says so instead of writing it down.
+4. Say *"baithak band"*: Baithak asks for the cash counted. Type ₹3,100, which is ₹100 short, and it names the savings that may not have been paid.
+5. Open the closed meeting: it has a **seal**, also in its WhatsApp summary, that changes if any amount is edited later.
+
+In a hurry? On the first screen tap **Try with a sample group**: 10 members and 6 past meetings are ready. Start a meeting and ask *"Meena ko kitna loan de sakte hain?"*, open a closed meeting to send its **voice passbooks**, or open **Reports → Bank loan file**.
+
+How well the voice-to-ledger step works, measured: [Measured, not claimed](#measured-not-claimed).
+
 ## Languages
 
 हिन्दी · English · मराठी · বাংলা · தமிழ் · తెలుగు
@@ -37,40 +51,44 @@ Without Docker:
 
 ```bash
 npm start      # or: npm run dev   (restarts by itself when server code changes)
-npm test   # 68 tests: parser, ledger, register, interest, group health, translations, database and API
+npm test   # 121 tests: parser, ledger, register, interest, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security
+npm run eval   # the accuracy sets: 118 sentences in six languages (see "Measured, not claimed")
+npm run test:browser   # 16 browser tests on a phone-sized Chromium (first: npm ci && npx playwright install chromium)
 ```
 
 Node 22.5 or newer stores the ledger in SQLite (`data/baithak.db`, built into Node, nothing to install). Older Node versions (18+) use a JSON file (`data/baithak.json`) with the same behaviour. Set `DATA_DIR` to keep the data somewhere else.
 
-Use **Chrome** for voice input (it uses the browser's built-in speech recognition). Voice works on `localhost` or HTTPS, not inside embedded preview windows; if the microphone is blocked, Baithak shows how to allow it. Settings → Test microphone shows exactly what was heard and which member it matched. Every feature also works by typing or tapping the sample phrases. Spoken replies use the device's voices; if a device has no voice for a language, Baithak says so and shows replies as text.
+Use **Chrome** for voice input. Without a Wispr Flow key it uses the browser's built-in speech recognition; with one, Wispr Flow writes down what was said (see [Speech](#speech-wispr-flow-or-the-browser)). Voice works on `localhost` or HTTPS, not inside embedded preview windows; if the microphone is blocked, Baithak shows how to allow it. Settings → Test microphone shows exactly what was heard and which member it matched. Every feature also works by typing or tapping the sample phrases. Spoken replies use the device's voices; if a device has no voice for a language, Baithak says so and shows replies as text.
 
 ## First launch
 
-The app starts empty, with no sample data. A three-step setup asks for:
+The app starts empty. The first screen offers **Try with a sample group**: a made-up group (10 members, 6 past monthly meetings, a loan rule) built by saying ordinary sentences into the real parser and ledger, so every balance, register tick, health check and seal in it agrees. It has no phone numbers, and Settings → Start over removes it. Otherwise a three-step setup asks for:
 
 1. **Language**: one of the six.
 2. **Group**: name, village, fixed saving per meeting, interest per month, how often the group meets (every week, two weeks or month), and cash in hand now.
 3. **Members**: type each name (or several separated by commas), or tap the mic and say it.
 
-Names only need to be entered once, in any script. Baithak compares names by sound, so a member saved as "Sunita" is recognised when someone says सुनीता, সুনীতা, சுனிதா or సునీత, and "Kamla Devi" is recognised as just "Kamla". Names are cleaned as they are saved (speech often adds a full stop), and a member can be renamed on their profile page. Members who join with existing savings or a loan can have those balances set there too. Settings → Start over deletes everything, on the device and in the database.
+Names only need to be entered once, in any script. Baithak compares names by sound, so a member saved as "Sunita" is recognised when someone says सुनीता, সুনীতা, சுனிதா or సునీత, and "Kamla Devi" is recognised as just "Kamla". Names are cleaned as they are saved (speech often adds a full stop), and a member can be renamed on their profile page. Members who join with existing savings or a loan can have those balances set there too. If a balance is changed after meetings have been held, Baithak asks whether that money really came in or went out (then the cash in hand changes with it) or only the number was written wrong (then the cash stays), and keeps a note of the correction. Settings → Start over deletes everything, on the device and in the database.
 
 ## A meeting, start to finish
 
 1. **Start**: the Meeting page asks for the date (today, or an earlier day if the meeting is being entered late) and starts the meeting. Tapping the mic or ticking a name also starts today's meeting. Every entry is stored under that date.
-2. **Record**: speak or type entries, or tap names in **Today's register**: one tap records the fixed saving and puts a green tick on the member. Absent members show a cross; members who came without saving show a ring.
+2. **Record**: speak or type entries, or tap names in **Today's register**: one tap records the fixed saving and puts a green tick on the member. Absent members show a cross; members who came without saving show a ring. With Settings → **Ask "Is this right?"** turned on, Baithak reads each sentence back and asks; the member says *haan* to keep it or *nahi* to remove it (or taps Yes / No). Going on to the next sentence counts as a yes.
 3. **Fix mistakes**: every recorded sentence in the activity list has an × to remove just that sentence, and every entry on a member's page has an × to remove just that entry. "Undo last" removes the most recent sentence.
 4. **Notes**: write the meeting's notes (decisions, problems, things to do), or tap "Speak notes" and say them. They save as you type. The date can be corrected at any time.
-5. **Close**: balances carry forward and the meeting is kept as a record: its date, notes, every member's line and every sentence that was said. The next meeting gets its own date when it starts.
+5. **Count the cash**: before closing, Baithak says how much should be in the cash box and asks for the amount counted (spoken or typed). If it does not match, it says by how much and points to the entries that would explain the gap: a payment written down but perhaps not made, a loan written down but not handed over, the same entry said twice, an amount with a zero too many or too few, or a member present with no saving written. The group can count again, fix the entries, or close and keep the difference in the meeting's notes. Counting can also be skipped.
+6. **Close**: balances carry forward and the meeting is kept as a record: its date, notes, every member's line and every sentence that was said. The next meeting gets its own date when it starts.
 
 ## Pages
 
 - **Welcome**: language, group and members on first launch.
-- **Home**: cash in hand, group savings, loans outstanding, attendance, savings growth chart and active loans.
+- **Home**: cash in hand, group savings, loans outstanding, attendance, savings growth chart and the five largest active loans (the rest are one tap away).
 - **Meeting**: the voice studio, Today's register (one-tap ticks), the guided meeting steps, the activity list and the meeting notes.
-- **Register**: the savings register. Members down the side, meeting dates across, a tick and the amount for every saving, a cross for absence, a running count like "5/6 meetings saved", and totals for each meeting. The "Now" column can be tapped to record savings.
+- **Register**: the savings register. Members down the side, meeting dates across, a tick and the amount for every saving, a cross for absence, a red dot on a saving from a member marked absent (the saving was sent with someone), a running count like "5/6 meetings saved", and totals for each meeting. The "Now" column can be tapped to record savings.
 - **Members**: search and filter (present, with loans, needs check); each member has a profile page with balances, their savings record across meetings, quick entries, a spoken balance, and a balance slip to send on WhatsApp (no key needed) or by SMS.
-- **Reports**: savings growth, money in vs out, every meeting (each opens its full record), and a CSV download with this meeting, the savings register and every meeting's totals and notes, for the bank or LokOS.
-- **Meeting record**: one closed meeting with attendance, money totals, each member's line with ticks, editable notes, everything that was said, and a WhatsApp share.
+- **Reports**: savings growth, money in vs out, every meeting, newest first and 12 at a time (each opens its full record), and a CSV download with this meeting, the savings register and every meeting's totals and notes, for the bank or LokOS.
+- **Bank loan file** (from Reports or the group-health card): one printable page for the bank from the group's own records: the five checks, money today, each member's savings, loan, attendance and repayments over the last six meetings, the last six meetings with their seals, and lines for the president, secretary, treasurer and the bank's remarks. It prints (or saves as PDF) without the app around it, in the app's language or as an English copy for the bank officer.
+- **Meeting record**: one closed meeting with attendance, money totals, each member's line with ticks, editable notes, everything that was said, a WhatsApp share, and **voice passbooks** for every member (see below).
 - **Settings**: language, spoken replies, microphone test, where the records are kept, light or dark theme, group details and a phrase guide for each language.
 
 ## What you can say (Hindi / Hinglish)
@@ -84,16 +102,58 @@ Names only need to be entered once, in any script. Baithak compares names by sou
 | `Kamla nahi aayi` | Absent |
 | `sab ne 100 bachat` | ₹100 saving for every member present |
 | `pichla hatao` / `hisaab sunao` / `baithak band` | Undo, read summary, close meeting |
+| `haan` / `nahi` (when "Is this right?" is on) | Keep or remove the sentence just recorded |
 | `Rekha ka hisaab batao` / `रेखा का हिसाब बताओ` | Says Rekha's savings, loan due and interest due now (nothing is recorded) |
+| `Meena ko kitna loan de sakte hain?` / `Meena ko 3000 loan de sakte hain?` | How much the group can lend Meena today, and why (nothing is recorded) |
 
 The same phrases in every other language are in Settings → How to speak. Numbers can be digits (including Devanagari or Bengali digits) or words: `paanch sau pachaas` (550), `dedh hazaar` (1,500), `दोन हजार पाचशे` (2,500), `আড়াই হাজার` (2,500), `இரண்டாயிரம்` (2,000), `రెండు వేల ఐదు వందలు` (2,500).
+
+## Speech: Wispr Flow or the browser
+
+Without a key, Baithak uses the browser's own speech recognition (in Chrome, Google's speech service). Wispr Flow gives API keys only to organisations it approves ([quickstart](https://api-docs.wisprflow.ai/quickstart)), so Baithak works fully without one. With `WISPR_API_KEY` set on the server, the meeting mic uses [Wispr Flow](https://api-docs.wisprflow.ai/quickstart) instead:
+
+1. The phone records the sentence, trims the silence at both ends and turns it into 16 kHz mono WAV, the format Wispr Flow's [transcribe API](https://api-docs.wisprflow.ai/rest_api_transcribe) takes.
+2. The Baithak server checks the audio, adds the key (which never leaves the server) and sends it to Wispr Flow with the language and, as dictionary words, the members' names, so names come back spelled the way the ledger has them.
+3. While Wispr Flow writes it down, the mic shows "Writing it down…" and cannot start another recording, so sentences are always recorded in the order they were said.
+
+If Wispr Flow cannot write a sentence down, Baithak asks for it again. After three failures in a row, or when the server has no key or the day's limit (`WISPR_DAILY_LIMIT`, default 1,000) is reached, it switches to the browser's own speech recognition (where the browser has one) until the app is opened again.
+
+### Voice notes from WhatsApp
+
+Bookkeepers often get the meeting's numbers as a WhatsApp voice note. With Wispr Flow set up, **Voice note** on the Meeting page takes a recorded file (WhatsApp's Opus, MP3, M4A, WAV and more). On an Android phone with Baithak installed, a voice note can also be shared straight to Baithak from WhatsApp (Share → Baithak). Baithak turns the note into 16 kHz audio on the phone, cuts a long note into pieces of at most 50 seconds, each at the quietest moment so no word is cut in two, has Wispr Flow write each piece down in order, and records every entry as if it had been said into the mic, with the same checks and read-back. Notes up to about 8 minutes are taken.
+
+**Privacy.** For each sentence, Wispr Flow receives the audio, the language and, as dictionary words, every member's name (in each script and spelling saved) plus a few SHG words such as *bachat* and *kist*. No balances, phone numbers, notes or other records are sent. A group that does not want its members' names to leave its own server can leave `WISPR_API_KEY` unset.
+
+## Measured, not claimed
+
+`npm run eval` puts sentences written the way a bookkeeper says them through the same parser and ledger the app uses, on a fresh meeting of a test group, and counts a sentence as right only if every member, type and amount is right with nothing extra. Where the right answer is to ask (no type said, a loan bigger than the cash box), it counts as right only if Baithak records nothing and asks.
+
+| Set | Sentences | First run | Now |
+|---|---|---|---|
+| [`eval/sentences.json`](eval/sentences.json): written before the first run | 70 (hi 20, mr 12, bn 10, ta 10, te 10, en 8) | 67 right (95.7%) | 70 (100%) |
+| [`eval/holdout.json`](eval/holdout.json): written after those fixes, never tuned on | 48 (8 per language) | 39 right as written | 48 (100%) |
+
+- **What the first runs found, and what changed.** The 70-sentence set found three parser bugs: a name said last ("ढाई हज़ार का लोन गीता को"), "लौटा दिए" (gave back) read as a loan, and the Tamil "இரண்டாயிரத்து ஐநூறு" read as ₹500 instead of ₹2,500. The unseen set found two more: "didn't come" not read as absent, and "byaaj saath rupaye", where *saath* is sixty, read as "with", which split a repayment. Each is fixed and has a test. Seven of the unseen set's nine misses were mistakes in the set itself: loans of ₹5,000 when the group had ₹4,200 in cash, and a repayment from a member with no loan. Baithak rightly asks about both, so those sentences now expect a question; [`eval/holdout.json`](eval/holdout.json) says so at the top.
+- **What this does not measure.** These are sentences as text, as Wispr Flow or the browser hands them over. How often speech comes back as the right text depends on the speech engine, the phone and the room, and is not measured here yet. Wrong amounts are the costly mistake, so Baithak reads every entry back, can ask "Is this right?" after each sentence, and checks the cash box at closing.
+
+## How it is tested
+
+| Layer | What | Run |
+|---|---|---|
+| Unit tests | 121 tests: parser, ledger, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
+| Accuracy sets | 118 sentences in six languages, scored entry by entry (above) | `npm run eval` |
+| Browser tests | 16 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
+| CI | GitHub Actions runs all three on every push, and checks that `docker compose up` starts and answers on a fresh clone | [`.github/workflows/test.yml`](.github/workflows/test.yml) |
+
+The browser tests cover: a new group set up by typing, then this README's walkthrough for judges step by step; entries in Hinglish reaching the ledger, the register, the cash and the server; a wrong amount flagged and Undo; "Is this right?" with yes and *nahi*; a balance question; the whole app in Tamil; the cash count finding a missing ₹500 and keeping the difference in the notes; the seal in the WhatsApp summary and the warning when a closed meeting is changed later; two phones on one ledger; entries made with no internet reaching the server later; a new phone joining with the group PIN; a WhatsApp voice note cut at its pauses and written down (by a stand-in for Wispr Flow); the sample group; loan advice following the group's rule and recording nothing; a voice passbook link shown and read aloud in Hindi; and the bank loan file with its English copy and print.
 
 ## Interest, loans and cash
 
 - Interest is set per month, as SHGs quote it. At each meeting the interest due is that rate on the loan a member had **before** the meeting: all of it for monthly groups, half for groups that meet every two weeks, a quarter for weekly groups. So it goes down as the loan is repaid, and a loan given today pays interest from the next meeting.
 - Interest and fines are the group's income: they go into the cash, not into the member's loan or savings.
-- Cash after a meeting = cash before + savings + repayments + interest + fines − new loans.
+- Cash after a meeting = cash before + savings + repayments + interest + fines − new loans. At closing this is checked against the cash actually counted (see step 5 above).
 - Every entry is checked and anything odd is said aloud (wrong interest, repaying more than is owed, interest from someone with no loan, a loan larger than the cash in hand). The entry is still recorded, so nothing is lost; the × removes it if it was a mistake.
+- **Loan advice.** Asked *"Meena ko kitna loan de sakte hain?"* (or *"मीनाला किती कर्ज देऊ शकतो?"*, *"মীনাকে কত ঋণ দেওয়া যায়?"*, *"மீனாவுக்கு எவ்வளவு கடன் கொடுக்கலாம்?"*, *"మీనాకు ఎంత అప్పు ఇవ్వవచ్చు?"*), Baithak says the most the group can lend her today and why: the group's loan limit (Settings: up to that many times a member's savings, less any loan still due), the cash in the box, and whether she paid at her last six meetings with a loan. With an amount (*"Meena ko 3000 loan de sakte hain?"*) it says yes or no. A question is never recorded as a loan; the bookkeeper then says the entry as usual. It works from the group's own rule and records only, so it never guesses; groups with no limit set are told so.
 
 ## Group health
 
@@ -107,13 +167,19 @@ Home checks the group against the five rules (Panchasutra) that banks and the Na
 
 A group that meets all five shows **Bank-ready**. Rules that need more meetings to judge say so instead of failing.
 
+## Voice passbooks
+
+After a meeting is closed, its record lists every member with **Send** (WhatsApp, to her saved number) and **Open**. The message carries a link to her passbook: the date, what was written for her at that meeting, her total savings, the loan still due and the meeting's seal, with a large **Listen** button that reads it aloud in her language using the phone's own voice, and buttons for the other five languages. Members who cannot read the register can hear their own balance. The passbook travels inside the link (after the `#`, which browsers do not send to any server), so it opens on any phone, needs no account, and also works from the static live link. Anyone the link is forwarded to can see that balance, as with a balance slip. Everything read from a link is checked and shown as plain text. A member's profile page adds the same link, for today's balance, to her WhatsApp slip.
+
 ## Install on a phone
 
-Baithak is an installable web app: Chrome offers "Install app" / "Add to Home screen" (or use Settings → Install on this phone). It then opens full screen from the home screen and keeps a copy of itself, so it opens even without internet. Typing works offline and is saved on the phone until the server can be reached; voice input needs internet because it uses the browser's speech service.
+Baithak is an installable web app: Chrome offers "Install app" / "Add to Home screen" (or use Settings → Install on this phone). It then opens full screen from the home screen and keeps a copy of itself, so it opens even without internet. It always opens from that copy at once, even on a slow connection, and checks for a newer version in the background; a new version is put in place at a quiet moment, never while someone is recording, listening to a reply or typing notes. Fonts are loaded only for the language in use. Typing works offline and is saved on the phone until the server can be reached; voice input needs internet because it uses the browser's speech service.
 
 ## Where the records are kept
 
 Every change is written on the device at once (so nothing is lost if the network drops) and then sent to the server database within half a second. The top bar shows the state: **Saved**, **Saving…**, or **Offline: saved on this device**. Changes made offline are sent as soon as the server can be reached again.
+
+A save sends the group, its members and the open meeting. Closed meetings the server already has are sent as a short fingerprint instead of in full, and the server writes only what changed, so a save stays small however many years of meetings the group has: on a test ledger of 5 years of weekly meetings with 20 members, the first download was 2.5 MB and each later check about 28 KB. On the phone each closed meeting is kept on its own, so a save rewrites only what changed there too. If the phone's storage is full, Baithak says so, and while the server cannot be reached the top bar shows **Phone full: not saved** instead of claiming the change is on the phone.
 
 Other phones and computers opened on the same server pick up changes within about 10 seconds. Each save carries the revision it started from; if another device saved first, the server refuses the stale save (HTTP 409) and the app keeps the ledger that changed last, saving the replaced copy on that device as a backup. An empty ledger (for example a new phone) never replaces one with records.
 
@@ -138,9 +204,50 @@ WHERE r.saving > 0 ORDER BY m.date;
 
 If the app is hosted as plain static files with no server, it still works fully and keeps the records on the device ("Saved on this device"); the CSV download is the backup.
 
+## Sealed records
+
+Every closed meeting has a **seal**: a SHA-256 hash of everything in it except the notes (which stay editable), chained to the seal of the meeting before. Change any amount, tick or attendance in any closed meeting and its seal and every later seal change, so the newest seal stands for the whole history. The seal is printed on the meeting's page and goes out in its WhatsApp summary, so every member who got the message holds a copy to compare.
+
+Each phone also remembers the hash of every closed meeting the first time it sees it. If a meeting later arrives changed, from the server or another phone, that phone shows a red warning on Home and on the meeting's page, with the seal it saw and the seal now, until someone confirms the group agreed to the change. Every member's phone is a witness.
+
+## Honest limits
+
+- **Speech accuracy is not measured on real recordings yet** (see [Measured, not claimed](#measured-not-claimed)). The sets above test the step after speech.
+- **Six languages.** Kannada, Malayalam, Odia and others are not there yet; adding one means its number words, money words and translations.
+- **One group per server.** A federation or block office with many groups would run one Baithak per group for now.
+- **Seals** show a change only on phones that saw the meeting before it changed; a phone that joins later trusts what it is given, which is why the seal also goes out on WhatsApp.
+- **The PIN is one shared group PIN**, not an account for each member.
+- **Voice notes need Wispr Flow** on the server; sharing straight from WhatsApp needs the app installed from Chrome on Android.
+- **Banks and LokOS** get a CSV download and a printable loan file; there is no direct link to their systems.
+- **Loan advice** follows the group's own rule, cash and repayment record; it is not a credit score and does not replace the group's decision.
+- **A passbook link** shows the balance to anyone it is forwarded to, and its seal is for comparing with the group's record, not a proof by itself.
+
+## What it depends on, and what happens if it gets costly
+
+| Dependency | Used for | If it is unavailable or too costly |
+|---|---|---|
+| Wispr Flow API (optional; keys by approval from Wispr) | speech to text for the mic and voice notes | Baithak uses the browser's own speech recognition; `WISPR_DAILY_LIMIT` caps daily use. Voice notes need Wispr Flow. |
+| Chrome's speech recognition (Google) | speech without Wispr Flow | everything works by typing and tapping |
+| The phone's voices | spoken replies | replies are shown as text, and Baithak says so |
+| SMS gateway (optional) | balance slips by SMS | slips go by WhatsApp instead (free) |
+| Node.js 22 (`node:sqlite`, built in) | the database | Node 18+ keeps the same data in a JSON file |
+| Google Fonts | the typefaces | saved on the phone after the first visit; system fonts otherwise |
+
+No other service, no account and no paid key is needed: `docker compose up` runs the whole thing on one machine.
+
 ## Security
 
-The Vercel link has no server API, so records stay on each device. For Docker or `npm start`, set `ACCESS_PIN` in `.env` to require a PIN for reading or saving the ledger; without it, anyone who can reach the server on your network can read and change it. SMS slips go only to a phone number saved on a member, at most 30 an hour.
+The Vercel link has no server API, so records stay on each device. It sends the same security headers as the server: a strict Content-Security-Policy (scripts only from the app itself), no framing by other sites and no referrer.
+
+For Docker or `npm start` (all settings go in `.env`; see `.env.example`):
+
+- **`ACCESS_PIN`** (6 or more characters) protects the ledger, speech and SMS. The app asks for it in a small form, hidden as it is typed, and can remember it on the phone; "Not now" and "Don't ask again" keep everything on the phone until the PIN is given. Five wrong PINs from one phone lock that phone out for 10 minutes; other phones carry on.
+- Without a PIN, anyone who can reach the server on your network can read and change the ledger. So that a web page on some other site cannot reach it through a visitor's browser, the ledger then answers only at `localhost`, IP addresses and the names in **`ALLOWED_HOSTS`**. A tunnel or hosted address (ngrok, Cloudflare Tunnel, your own domain) therefore needs `ACCESS_PIN`, or its name in `ALLOWED_HOSTS`.
+- Changes must be JSON and come from the app's own page (checked with the `Origin` and `Sec-Fetch-Site` headers).
+- The server checks every amount: it must be a real number of rupees under ₹100 crore, and no entry can be below zero. Entries for people who are not members are dropped, and checks and the meeting feed keep only known fields with plain values, so nothing stored can turn into HTML in the app (the app also escapes everything it shows).
+- SMS slips are written by the server from its own copy of the ledger and go only to the number saved for that member: at most 30 an hour, and 3 an hour to one member.
+- Speech: the audio must be a real 16 kHz mono WAV between a quarter of a second and a minute long; at most 15 requests a minute from one phone, 60 a minute in all, and `WISPR_DAILY_LIMIT` a day.
+- Behind one reverse proxy (nginx, a tunnel, a cloud host), set **`TRUST_PROXY=1`** so that these limits count each phone instead of the proxy.
 
 ## How it works
 
@@ -151,7 +258,9 @@ The Vercel link has no server API, so records stay on each device. For Docker or
 - `db.js` stores the ledger: SQLite tables written in one transaction per save, with a revision check, or a JSON file on older Node.
 - `public/sw.js` keeps a copy of the app for offline use (never the records), and `public/manifest.webmanifest` makes it installable.
 - `server.js` serves the app with no dependencies:
-  - `GET /api/state` returns the ledger and its revision; `PUT /api/state` saves it (`{baseRev, state}`, 409 if someone saved first); `GET /api/rev` is the cheap check other devices poll.
-  - `POST /api/sms` sends a member's balance slip by SMS if `SMS_API_KEY` and `SMS_API_URL` are set; otherwise it shows "SMS key not set".
+  - `GET /api/rev` is the cheap check other devices poll. `POST /api/pull` (`{have}`: the fingerprints of the closed meetings the app already holds) returns the ledger with those meetings as stubs; `GET /api/state` returns all of it.
+  - `PUT /api/state` saves the ledger (`{baseRev, state}`, with closed meetings the server has sent as stubs); if someone saved first it answers 409 with the newer ledger.
+  - `POST /api/stt` (`{audio, lang}`) sends a sentence's audio to Wispr Flow when `WISPR_API_KEY` is set.
+  - `POST /api/sms` (`{memberId, lang}`) sends that member's balance slip by SMS if `SMS_API_KEY` and `SMS_API_URL` are set; otherwise the app shows "SMS key not set" and offers WhatsApp.
 
 `test/fixtures.js` holds a sample group used only by the automated tests.
