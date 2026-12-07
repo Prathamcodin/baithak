@@ -29,7 +29,8 @@ test('a wrong amount is flagged, and Undo removes the whole sentence', async ({ 
   await page.locator('[data-cmd="undo"]').click();
   await expectCash(page, 4200);
   await expect(page.locator('#feed')).toContainText('Removed: “Rekha 200 byaaj”'); // the activity list is a log: it says what was removed
-  await expect(page.locator('[data-cmd="undo"]')).toBeDisabled();
+  await expect(page.locator('[data-cmd="undo"]')).toHaveCount(0); // nothing left to undo: the meeting can be cancelled instead
+  await expect(page.locator('#cancelMeeting')).toBeVisible();
   await saved(page);
   expect((await serverState(request)).meeting.batches).toEqual([]);
 });
