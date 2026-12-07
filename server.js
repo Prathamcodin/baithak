@@ -74,9 +74,7 @@ function send(res, status, headers, body) {
   res.end(body);
 }
 function sendJson(res, status, body) {
-  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
-  if (status === 413) headers.Connection = 'close'; // do not keep reading an oversized upload
-  send(res, status, headers, JSON.stringify(body));
+  send(res, status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, JSON.stringify(body));
 }
 
 // Collects the raw bytes first, so a Hindi letter split across two network chunks stays whole.
