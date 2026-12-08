@@ -51,9 +51,9 @@ Without Docker:
 
 ```bash
 npm start      # or: npm run dev   (restarts by itself when server code changes)
-npm test   # 121 tests: parser, ledger, register, interest, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security
+npm test   # 129 tests: parser, ledger, register, interest, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security
 npm run eval   # the accuracy sets: 118 sentences in six languages (see "Measured, not claimed")
-npm run test:browser   # 16 browser tests on a phone-sized Chromium (first: npm ci && npx playwright install chromium)
+npm run test:browser   # 21 browser tests on a phone-sized Chromium (first: npm ci && npx playwright install chromium)
 ```
 
 Node 22.5 or newer stores the ledger in SQLite (`data/baithak.db`, built into Node, nothing to install). Older Node versions (18+) use a JSON file (`data/baithak.json`) with the same behaviour. Set `DATA_DIR` to keep the data somewhere else.
@@ -140,12 +140,12 @@ Bookkeepers often get the meeting's numbers as a WhatsApp voice note. With Wispr
 
 | Layer | What | Run |
 |---|---|---|
-| Unit tests | 121 tests: parser, ledger, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
+| Unit tests | 129 tests: parser, ledger, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
 | Accuracy sets | 118 sentences in six languages, scored entry by entry (above) | `npm run eval` |
-| Browser tests | 16 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
+| Browser tests | 21 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
 | CI | GitHub Actions runs all three on every push, and checks that `docker compose up` starts and answers on a fresh clone | [`.github/workflows/test.yml`](.github/workflows/test.yml) |
 
-The browser tests cover: a new group set up by typing, then this README's walkthrough for judges step by step; entries in Hinglish reaching the ledger, the register, the cash and the server; a wrong amount flagged and Undo; "Is this right?" with yes and *nahi*; a balance question; the whole app in Tamil; the cash count finding a missing ₹500 and keeping the difference in the notes; the seal in the WhatsApp summary and the warning when a closed meeting is changed later; two phones on one ledger; entries made with no internet reaching the server later; a new phone joining with the group PIN; a WhatsApp voice note cut at its pauses and written down (by a stand-in for Wispr Flow); the sample group; loan advice following the group's rule and recording nothing; a voice passbook link shown and read aloud in Hindi; and the bank loan file with its English copy and print.
+The browser tests cover: a new group set up by typing, then this README's walkthrough for judges step by step; entries in Hinglish reaching the ledger, the register, the cash and the server; a wrong amount flagged and Undo; "Is this right?" with yes and *nahi*; a balance question; the whole app in Tamil; the cash count finding a missing ₹500 and keeping the difference in the notes; the seal in the WhatsApp summary and the warning when a closed meeting is changed later; two phones on one ledger, and two phones lending the same cash at once (both loans kept, the later one flagged); entries made with no internet reaching the server later; a new phone joining with the group PIN; a WhatsApp voice note cut at its pauses and written down (by a stand-in for Wispr Flow), with a lone *nahi* in it removing nothing; the sample group; loan advice following the group's rule and recording nothing; a voice passbook link shown and read aloud in Hindi; and the bank loan file with its English copy and print.
 
 ## Interest, loans and cash
 
@@ -181,7 +181,7 @@ Every change is written on the device at once (so nothing is lost if the network
 
 A save sends the group, its members and the open meeting. Closed meetings the server already has are sent as a short fingerprint instead of in full, and the server writes only what changed, so a save stays small however many years of meetings the group has: on a test ledger of 5 years of weekly meetings with 20 members, the first download was 2.5 MB and each later check about 28 KB. On the phone each closed meeting is kept on its own, so a save rewrites only what changed there too. If the phone's storage is full, Baithak says so, and while the server cannot be reached the top bar shows **Phone full: not saved** instead of claiming the change is on the phone.
 
-Other phones and computers opened on the same server pick up changes within about 10 seconds. Each save carries the revision it started from; if another device saved first, the server refuses the stale save (HTTP 409) and the app keeps the ledger that changed last, saving the replaced copy on that device as a backup. An empty ledger (for example a new phone) never replaces one with records.
+Other phones and computers opened on the same server pick up changes within about 10 seconds. Each save carries the revision it started from; if another device saved first, the server refuses the stale save (HTTP 409) and the app puts the two together: every sentence from both phones is kept (minus anything removed on either), or, if one phone has closed more meetings, that ledger is kept and the other is saved on its device as a backup. Each phone checked only its own sentences, so the combined meeting is checked again: an entry recorded on both phones, or a loan, payout or repayment that the cash box, her savings or her loan cannot cover once both phones count, is flagged on every phone for the group to check. Nothing is removed on a guess. An empty ledger (for example a new phone) never replaces one with records.
 
 The database has one table per kind of record, so it can be queried directly:
 

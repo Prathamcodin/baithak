@@ -694,8 +694,63 @@
     return out;
   }
 
+  // mergeLedgers puts two phones' sentences together, but each phone checked only its own. This looks at
+  // the merged meeting as a whole, in the order things were said: an entry recorded on both phones, and
+  // money the cash box, her savings or her loan cannot cover once both phones' entries count. Each finding
+  // is a warning on the later sentence, so that member is flagged on every phone, and is returned for the
+  // app to show. Nothing is removed: the people at the meeting decide which one stands.
+  function mergeChecks(merged, mine, theirs) {
+    const found = [];
+    if (!merged || merged === mine || merged === theirs) return found; // one side was kept whole: nothing was combined
+    const onMine = new Set(mine.meeting.batches.map((b) => b.id));
+    const onTheirs = new Set(theirs.meeting.batches.map((b) => b.id));
+    const sideOf = (b) => (onMine.has(b.id) && onTheirs.has(b.id) ? 'both' : onMine.has(b.id) ? 'mine' : 'theirs');
+    const warn = (b, code, p) => {
+      const n = { level: 'warn', code, p };
+      const same = JSON.stringify(n);
+      if ((b.notes || []).some((x) => JSON.stringify(x) === same)) return; // flagged at an earlier merge
+      b.notes = [...(b.notes || []), n];
+      found.push(n);
+    };
+    const run = {};
+    for (const m of merged.group.members) run[m.id] = { saved: m.savings || 0, due: m.loan || 0 };
+    let cash = merged.group.openingCash || 0;
+    const firstSide = new Map(); // "member|type|amount" -> the phone it was first recorded on
+    for (const b of merged.meeting.batches) {
+      const side = sideOf(b);
+      const alone = side !== 'both'; // a sentence both phones had was checked with everything before it
+      for (const e of b.entries) {
+        const r = run[e.memberId];
+        if (!r) continue;
+        const key = `${e.memberId}|${e.type}|${e.amount}`;
+        const first = firstSide.get(key);
+        if (alone && first && first !== 'both' && first !== side) warn(b, 'merge_twice', { m: e.memberId, type: e.type, v: e.amount });
+        if (!first) firstSide.set(key, side);
+        const left = Math.max(0, Math.round(cash));
+        if (e.type === 'loan') {
+          if (alone && e.amount > cash + 0.5) warn(b, 'merge_cash', { m: e.memberId, type: e.type, v: e.amount, cash: left });
+          cash -= e.amount;
+        } else if (e.type === 'withdraw') {
+          if (alone && e.amount > r.saved + 0.5) warn(b, 'merge_saved', { m: e.memberId, v: e.amount, saved: Math.max(0, Math.round(r.saved)) });
+          else if (alone && e.amount > cash + 0.5) warn(b, 'merge_cash', { m: e.memberId, type: e.type, v: e.amount, cash: left });
+          r.saved -= e.amount;
+          cash -= e.amount;
+        } else {
+          // a loan given at this meeting is repaid from the next one, so only the loan she came with is due
+          if (e.type === 'repay') {
+            if (alone && e.amount > r.due + 0.5) warn(b, 'merge_due', { m: e.memberId, v: e.amount, due: Math.max(0, Math.round(r.due)) });
+            r.due -= e.amount;
+          }
+          if (e.type === 'saving') r.saved += e.amount;
+          cash += e.amount;
+        }
+      }
+    }
+    return found;
+  }
+
   const api = { TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
-    closeMeeting, recordRows, registerData, mergeLedgers, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
+    closeMeeting, recordRows, registerData, mergeLedgers, mergeChecks, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
     sha256, recordHash, sealChain, sealCode, loanAdvice };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakLedger = api;

@@ -461,3 +461,65 @@ test('cash count: a saving that was paid but not said, at most 3 causes', () => 
   say(g3, mt3, 'Sunita 100 bachat');
   assert.equal(L.cashCheck(g3, mt3, 4400).causes.length, 3); // nine could have saved: only three are named
 });
+
+// Two phones in the same meeting, each sentence stamped with the time it was said.
+function twoPhonesAt() {
+  const [a, b] = twoPhones(); // cash ₹4,300 after "Sunita 100 bachat"
+  for (const st of [a, b]) st.meeting.batches[0].at = '2026-11-30T10:00:00.000Z';
+  const sayAt = (st, text, at) => { say(st.group, st.meeting, text); st.meeting.batches[st.meeting.batches.length - 1].at = at; };
+  return [a, b, sayAt];
+}
+const mergeBoth = (a, b) => { a.updatedAt = 2; b.updatedAt = 3; const m = L.mergeLedgers(a, b); return [m, L.mergeChecks(m, a, b)]; };
+
+test('merge check: two loans that each fit the cash, but not together, are flagged on every phone', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  sayAt(a, 'Meena ko 4000 loan', '2026-11-30T10:01:00.000Z');
+  sayAt(b, 'Geeta ko 4000 loan', '2026-11-30T10:02:00.000Z');
+  const [m, warns] = mergeBoth(a, b);
+  assert.deepEqual(warns, [{ level: 'warn', code: 'merge_cash', p: { m: 'm4', type: 'loan', v: 4000, cash: 300 } }]);
+  assert.deepEqual([...L.flaggedMembers(m.meeting)], ['m4'], 'the later loan is the one to check');
+  assert.equal(L.computeState(m.group, m.meeting).cash, -3700, 'nothing is removed: the people at the meeting decide');
+});
+
+test('merge check: the same saving recorded on both phones is flagged, not silently counted twice', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  sayAt(a, 'Rekha 100 bachat', '2026-11-30T10:01:00.000Z');
+  sayAt(b, 'Rekha 100 bachat', '2026-11-30T10:01:05.000Z');
+  const [m, warns] = mergeBoth(a, b);
+  assert.deepEqual(warns.map((n) => [n.code, n.p.m, n.p.v]), [['merge_twice', 'm2', 100]]);
+  assert.equal(L.computeState(m.group, m.meeting).rows.m2.saving, 200);
+});
+
+test('merge check: payouts and repayments that only fit on one phone are flagged', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  sayAt(a, 'Kamla 2000 nikala', '2026-11-30T10:01:00.000Z'); // Kamla has ₹2,200 saved
+  sayAt(b, 'Kamla 1500 nikala', '2026-11-30T10:02:00.000Z');
+  sayAt(a, 'Rekha 3000 kist', '2026-11-30T10:03:00.000Z'); // Rekha owes ₹3,000
+  sayAt(b, 'Rekha 500 kist', '2026-11-30T10:04:00.000Z');
+  const [, warns] = mergeBoth(a, b);
+  assert.deepEqual(warns.map((n) => [n.code, n.p.m]), [['merge_saved', 'm5'], ['merge_due', 'm2']]);
+  assert.equal(warns[0].p.saved, 200);
+  assert.equal(warns[1].p.due, 0);
+});
+
+test('merge check: different entries on two phones raise nothing, and a check is never added twice', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  sayAt(a, 'Rekha 100 bachat', '2026-11-30T10:01:00.000Z');
+  sayAt(b, 'Meena 100 bachat. Geeta ko 1000 loan', '2026-11-30T10:02:00.000Z');
+  assert.deepEqual(mergeBoth(a, b)[1], []);
+  const [c, d, sayAt2] = twoPhonesAt();
+  sayAt2(c, 'Meena ko 4000 loan', '2026-11-30T10:01:00.000Z');
+  sayAt2(d, 'Geeta ko 4000 loan', '2026-11-30T10:02:00.000Z');
+  const [m] = mergeBoth(c, d);
+  assert.deepEqual(L.mergeChecks(m, c, d), [], 'checked again: the warning is already there');
+  assert.equal(m.meeting.batches.flatMap((x) => x.notes).filter((n) => n.code === 'merge_cash').length, 1);
+});
+
+test('merge check: when one phone’s ledger is kept whole, nothing was combined and nothing is flagged', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  L.closeMeeting(a.group, a.meeting, a.history);
+  a.meeting = L.nextMeeting();
+  sayAt(b, 'Meena ko 4000 loan', '2026-11-30T10:01:00.000Z');
+  const m = L.mergeLedgers(a, b);
+  assert.deepEqual(L.mergeChecks(m, a, b), []);
+});

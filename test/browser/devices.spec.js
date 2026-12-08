@@ -26,6 +26,35 @@ test('two phones see the same ledger', async ({ page, browser }) => {
   await other.close();
 });
 
+test('two phones lending the same cash at once: both loans are kept and the later one is flagged for checking', async ({ page, browser, request }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await say(page, 'Sunita 100 bachat');
+  await saved(page); // ₹4,300 in the box
+
+  const other = await phone(browser);
+  const second = await other.newPage();
+  await useLanguage(second, 'en');
+  await second.goto('/#/meeting');
+  await expectCash(second, 4300);
+  await other.setOffline(true); // the second phone loses its connection
+
+  await say(page, 'Meena ko 4000 loan'); // fits the cash on this phone
+  await saved(page);
+  await say(second, 'Geeta ko 4000 loan'); // and on that one
+  await expectCash(second, 300);
+  await other.setOffline(false);
+  // Back online, its save meets the other phone's: the two meetings are merged and checked together.
+  await expect.poll(async () => (await serverState(request)).meeting.batches.map((b) => b.text), { timeout: 30000 })
+    .toEqual(['Sunita 100 bachat', 'Meena ko 4000 loan', 'Geeta ko 4000 loan']);
+  const batches = (await serverState(request)).meeting.batches;
+  expect(batches[2].notes.map((n) => n.code)).toContain('merge_cash'); // kept with the sentence, so every phone flags it
+  await second.reload(); // the phone opened again: what it shows comes from what it saved
+  await expect(second.locator('#feed')).toContainText('Two phones recorded money going out at the same time');
+  await expect(second.locator('#feed')).toContainText('is more than the cash left (₹300)');
+  await other.close();
+});
+
 test('with no internet, entries wait on the phone and reach the server when it is back', async ({ page, context, request }) => {
   await useLanguage(page, 'en');
   await startMeeting(page);
@@ -71,4 +100,17 @@ test('a WhatsApp voice note is cut at pauses, written down by Wispr Flow and rec
     expect(piece.rate).toBe(16000);
     expect(piece.seconds).toBeLessThanOrEqual(50.5);
   }
+});
+
+test('a lone "nahi" inside a voice note is conversation, not an answer: no entry is removed', async ({ page, request }) => {
+  // "Is this right?" is on, but it is for people answering live, not for pieces of a recording.
+  await setWispr(request, ['Sunita 100 bachat. Rekha 500 kist 60 byaaj', 'nahi', 'Meena ko 2000 loan', 'Geeta 100 bachat']);
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await page.locator('#noteFile').setInputFiles({ name: 'meeting-note.wav', mimeType: 'audio/wav', buffer: wavNote(120, 22050, 2) });
+  await expect(page.locator('#feed')).toContainText('Geeta · saving ₹100', { timeout: 30000 }); // the last of the 4 pieces
+  await expectCash(page, 2960);
+  await expect(page.locator('#feed')).not.toContainText('Removed');
+  await expect(page.locator('[data-confirm]')).toHaveCount(0);
+  expect((await wisprLog(request)).seen).toHaveLength(4);
 });

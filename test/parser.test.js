@@ -375,3 +375,23 @@ test('names that sound alike are asked about, never guessed (found testing "Soum
   const twins = [mk('x', 'Sunita Devi'), mk('y', 'Sunita Bai')];
   assert.deepEqual(parse('Sunita 100 bachat', twins).issues.find((i) => i.kind === 'ambiguous').pending, [{ type: 'saving', amount: 100 }]);
 });
+
+
+test('"nahi" and then another name never crashes: nothing is guessed, the sentence is asked about (found by fuzzing)', () => {
+  for (const said of ['Sunita 500 bachat nahi Rekha 600', 'bachat sau nahi Sunita hazaar', 'Sunita 100 bachat nahi sab 200', 'जमा सौ नहीं Sunita सौ']) {
+    const r = p(said);
+    assert.deepEqual(r.entries, [], said);
+  }
+  assert.ok(p('Sunita 500 bachat nahi Rekha 600').issues.some((i) => i.kind === 'negated'));
+  assert.deepEqual(entries('Sunita 100 bachat, nahi, Sunita 200'), [['m1', 'saving', 200]]); // the same name again: a correction
+  assert.deepEqual(entries('Sunita 100 bachat, nahi nahi 200'), [['m1', 'saving', 200]]);
+});
+
+test('everyday words are never taken for an unknown name, so tapping a member never teaches them as her name', () => {
+  for (const w of ['Akka', 'Maine', 'bhabhi', 'usne', 'kal', 'phir', 'madam', 'अक्का', 'मैंने', 'அக்கா', 'అక్క']) {
+    assert.deepEqual(p(`${w} 500 bachat`).unknown, [], w);
+  }
+  assert.deepEqual(p('Swami 500 bachat').unknown, ['swami'], 'a misheard name can still be learned');
+  const amma = [{ id: 'a', name: 'Amma Devi', names: {}, aliases: [] }];
+  assert.deepEqual(parse('Amma 300 bachat', amma).entries.map((e) => e.memberId), ['a'], 'a member really called by one of them is still found');
+});

@@ -486,16 +486,19 @@
     if (!hasData(state)) { adopt(remote, true); return; }
     const merged = L.mergeLedgers(state, theirs);
     if (merged === theirs) { adopt(remote, true); return; }
+    // Each phone checked only its own sentences: the merged meeting is checked as a whole.
+    const warns = L.mergeChecks(merged, state, theirs);
     const changed = merged !== state && (JSON.stringify(merged.meeting.batches) !== JSON.stringify(state.meeting.batches) || merged.group.members.length !== state.group.members.length);
     state = merged;
+    if (warns.length) pushFeed({ role: 'app', notes: warns });
     sync.rev = remote.rev;
     sync.sigs = remote.sigs || {};
     sync.dirty = true;
     changeNo++;
     writeLocal();
-    if (changed) {
+    if (changed || warns.length) {
       if (!isBusy()) render();
-      toast(tt('sync_updated'));
+      toast(tt(warns.length ? 'sync_check' : 'sync_updated'));
     }
     schedulePush(0);
   }
@@ -946,7 +949,7 @@
     }
     done();
     if (!texts.length) return micError('no-speech', true);
-    for (const t of texts) handleText(t, []);
+    for (const t of texts) handleText(t, [], true);
   }
 
   async function startWispr() {
@@ -1175,7 +1178,9 @@
     return read.find((x) => understood(x) && !x.r.issues.length) || read.find(understood) || read[0];
   }
 
-  function handleText(input, alts) {
+  // fromNote: a piece of a voice note. "Is this right?" is for people answering live: in a recording, a
+  // lone "nahi" is part of the conversation, never an answer, so pieces are not asked about.
+  function handleText(input, alts, fromNote) {
     if (pendingPick) {
       // "Soumy" said on its own answers "whose was it?"; anything else is a new entry
       for (const t of [input, ...(alts || [])]) {
@@ -1186,7 +1191,7 @@
       clearPick();
     }
     if (pendingConfirm) {
-      const answer = [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
+      const answer = fromNote ? null : [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
       if (answer) { pushFeed({ role: 'user', text: String(input).trim() }); answerConfirm(answer === 'yes'); return; }
       pendingConfirm = null; // the next entry was said instead: the last one stands
       for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q');
@@ -1198,7 +1203,7 @@
     if (!parsed.command) ensureStarted();
     pushFeed({ role: 'user', text });
     if (parsed.command) return command(parsed.command, true, parsed);
-    record(text, parsed, true);
+    record(text, parsed, !fromNote);
   }
 
   // Quick entries from a member's page or the register, without speaking.

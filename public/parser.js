@@ -222,6 +222,27 @@
   const AND_SET = toSet(AND);
   const ALL_SET = toSet(ALL);
   const FILLER_SET = toSet(FILLERS);
+  // Words that are never a member's name, though no member is called by them: pronouns, the way women
+  // are addressed (akka, bhabhi, amma), and time words. Kept out of the "unknown name" list, so tapping a
+  // member after "Akka 500 bachat" or "Maine 500 jama kiye" does not teach Baithak that "akka" is her name.
+  // A member who really is called by one of them is still found: these are only used when no name matched.
+  const NOT_NAMES_SET = toSet([
+    'maine', 'mainne', 'meine', 'humne', 'hamne', 'usne', 'unhone', 'unhonne', 'inhone', 'isne', 'aapne', 'apne', 'tumne',
+    'main', 'mai', 'hum', 'ham', 'woh', 'wo', 'vo', 'voh', 'yeh', 'ye', 'yah', 'uska', 'uski', 'unka', 'unki', 'iska', 'iski',
+    'inka', 'inki', 'mera', 'meri', 'hamara', 'hamari', 'apna', 'apni', 'khud', 'koi', 'kisi', 'kisne', 'kaun', 'log', 'logon', 'logo',
+    'bhabhi', 'bhabi', 'bhabhiji', 'behen', 'bahen', 'behenji', 'bahenji', 'amma', 'ammi', 'ammaji', 'maa', 'mummy', 'mausi',
+    'chachi', 'kaki', 'kaaki', 'tai', 'taiji', 'bua', 'buaji', 'nani', 'dadi', 'saas', 'sasu', 'bahu', 'beti', 'mataji',
+    'madam', 'maam', 'mam', 'sister', 'aunty', 'auntie', 'aunti', 'aai', 'aaji', 'maushi', 'kaku', 'vahini', 'akka', 'akkaa',
+    'boudi', 'bou', 'mashi', 'kakima', 'anni', 'athai', 'chithi', 'paati', 'vadina', 'pinni', 'atta', 'ammamma',
+    'kal', 'parso', 'parson', 'phir', 'fir', 'pehle', 'pahle', 'baad', 'tab', 'ab', 'roz', 'hafte', 'mahine', 'pichhle', 'pichle',
+    'agle', 'last', 'next', 'yesterday', 'tomorrow', 'again', 'member', 'members', 'sadasya', 'group', 'samuh', 'leader', 'sachiv',
+    'मैंने', 'हमने', 'उसने', 'उन्होंने', 'इसने', 'आपने', 'मैं', 'हम', 'वह', 'वो', 'यह', 'ये', 'उसका', 'उसकी', 'उनका', 'उनकी',
+    'मेरा', 'मेरी', 'अपना', 'अपनी', 'कोई', 'किसी', 'किसने', 'कौन', 'भाभी', 'बहन', 'बहनजी', 'अम्मा', 'अम्मी', 'माँ', 'मम्मी',
+    'मौसी', 'चाची', 'काकी', 'बुआ', 'नानी', 'दादी', 'सास', 'बहू', 'बेटी', 'मैडम', 'आंटी', 'आई', 'आजी', 'मावशी', 'काकू',
+    'वहिनी', 'अक्का', 'कल', 'परसों', 'फिर', 'पहले', 'बाद', 'तब', 'अब', 'पिछले', 'अगले', 'सदस्य', 'समूह',
+    'আমি', 'সে', 'তিনি', 'বৌদি', 'মাসি', 'কাকিমা', 'মা', 'দিদি', 'অক্কা', 'நான்', 'அவர்', 'அவங்க', 'அக்கா', 'அம்மா', 'அண்ணி',
+    'அத்தை', 'சித்தி', 'பாட்டி', 'నేను', 'ఆమె', 'ఆవిడ', 'అక్క', 'అమ్మ', 'వదిన', 'పిన్ని', 'అత్త',
+  ]);
   const QUERY_SET = toSet(QUERY);
   const CAN_SET = toSet(CAN);
   const LEND_SET = toSet(LEND);
@@ -533,7 +554,7 @@
         const name = matchName(tok, index);
         if (name && name.ambiguous) out.push({ kind: 'ambiguous', ids: name.ambiguous, raw: tok });
         else if (name) out.push({ kind: 'name', id: name.id, fuzzy: name.fuzzy, raw: tok });
-        else out.push({ kind: 'unknown', raw: tok });
+        else out.push({ kind: NOT_NAMES_SET.has(tok) ? 'skip' : 'unknown', raw: tok });
       }
     }
     return out;
@@ -638,7 +659,9 @@
     let sawAmbiguous = false;
     let asked = null;
     const one = () => (targets.length === 1 ? targets[0] : null);
-    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; adjacent = false; };
+    // A new name ends any correction of the last name's entry ("Sunita 500 bachat nahi Rekha 600": the
+    // "nahi" stays unplaced, so the sentence is asked about instead of guessed).
+    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; adjacent = false; correcting = false; };
 
     let correcting = false;
     let adjacent = false; // "Sunita Rekha ko 500 loan": names in a row with no "aur" between them
@@ -672,6 +695,7 @@
       switch (item.kind) {
         case 'name': {
           if (excluding) { result.exclude.push(item.id); break; }
+          if (correcting && targets.length === 1 && targets[0] === item.id) break; // "Sunita 100 bachat, nahi, Sunita 200": the same entry, corrected
           let waiting = false;
           if (pendingNum && pendingNum.beforeAnd && targets.length && !used) { deferred.push({ targets: targets.slice(), num: pendingNum }); pendingNum = null; waiting = true; }
           else flushNumber();
