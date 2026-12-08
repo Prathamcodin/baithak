@@ -219,3 +219,58 @@ test('a sentence naming a member and the bank with amounts books nothing and ask
     assert.ok(text && !/undefined|\{/.test(text), lang);
   }
 });
+
+test('old records without her balances mark what is overdue as an estimate', () => {
+  const g = group();
+  const hist = [];
+  const mt = run(g, [['Asha ko 5000 loan'], ['Asha 100 byaaj']], hist);
+  for (const h of hist) for (const r of h.members) delete r.loanAfter; // as saved by a very old version
+  const r = L.repaySchedule(g, mt, hist).rows.a;
+  assert.equal(r.estimated, true);
+  const g2 = group();
+  const h2 = [];
+  const mt2 = run(g2, [['Asha ko 5000 loan']], h2);
+  assert.equal('estimated' in L.repaySchedule(g2, mt2, h2).rows.a, false, 'complete records: no flag');
+  assert.match(I.duesSpeech('en', g, { ...L.repaySchedule(g, mt, hist), due: [{ id: 'a', left: 1000, interestLeft: 0, overdue: 500 }] }), /estimate/);
+});
+
+test('two phones repaying the same bank loan: shown as more than owed, and undo of either is allowed', () => {
+  const g = group({ openingCash: 50000, funds: { bank: 10000, cif: 0, rf: 0 } });
+  const mt = L.newMeeting('2026-01-10');
+  const a = say(g, mt, 'bank kist 10000');
+  mt.batches.push({ ...JSON.parse(JSON.stringify(a)), id: 'other-phone' }); // what a merge of two phones can give
+  const s = L.computeState(g, mt);
+  assert.equal(s.funds.bank.over, 10000);
+  assert.equal(L.removalBreaks(g, mt, (m) => L.removeBatch(m, 'other-phone')), false, 'removing the duplicate fixes it');
+  assert.equal('over' in L.computeState(group({ funds: { bank: 10000, cif: 0, rf: 0 } }), L.newMeeting()).funds.bank, false);
+});
+
+test('undo cannot leave bank interest paid on nothing owed', () => {
+  const g = group({ openingCash: 50000 });
+  const mt = L.newMeeting('2026-01-10');
+  const got = say(g, mt, 'bank se 20000 loan mila');
+  say(g, mt, 'bank byaaj 300');
+  assert.equal(L.removalBreaks(g, mt, (m) => L.removeBatch(m, got.id)), true);
+});
+
+test('sqlite: a damaged row of words opens empty; a damaged row of money is named, never read as zero', () => {
+  const { DamagedRow } = require('../db.js');
+  const st = sampleState();
+  st.group.funds = { bank: 18000, cif: 0, rf: 0 };
+  const store = openStore(tempDir(), { kind: 'sqlite' });
+  store.write(0, st);
+  const err = console.error;
+  const logged = [];
+  console.error = (m) => logged.push(String(m));
+  try {
+    store.db.exec("UPDATE members SET names = '{broken' WHERE rowid = (SELECT min(rowid) FROM members)");
+    const back = store.read().state;
+    assert.deepEqual(back.group.members[0].names, {});
+    assert.ok(logged.some((m) => /damaged/.test(m)));
+    store.db.exec("UPDATE shg SET funds = '{broken'");
+    assert.throws(() => store.read(), (e) => e instanceof DamagedRow && /shg funds/.test(e.message));
+  } finally {
+    console.error = err;
+    store.close();
+  }
+});

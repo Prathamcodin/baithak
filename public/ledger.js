@@ -54,6 +54,8 @@
     for (const src of FUND_SOURCES) {
       const f = out[src];
       f.after = src === 'rf' ? f.before + f.in : Math.max(0, f.before + f.in - f.repay);
+      // More repaid than was owed: only possible when two phones' entries are merged. Shown, and closing waits.
+      if (src !== 'rf' && f.repay - f.before - f.in > 0.5) f.over = f.repay - f.before - f.in;
     }
     return out;
   }
@@ -322,7 +324,10 @@
   // or a repayment whose cash a later loan was paid from, makes savings or cash go below zero.
   function removalBreaks(group, meeting, change) {
     const sound = (s) => s.cash >= -0.5 && group.members.every((m) => s.rows[m.id].savingsAfter >= -0.5 && s.rows[m.id].loanAfter >= -0.5)
-      && FUND_SOURCES.every((src) => src === 'rf' || s.funds[src].before + s.funds[src].in - s.funds[src].repay >= -0.5); // never repay more than was owed
+      && FUND_SOURCES.every((src) => { // never repay more than was owed, nor pay interest on nothing owed
+        const f = s.funds[src];
+        return src === 'rf' || (!f.over && !(f.interest > 0 && f.before + f.in <= 0));
+      });
     const trial = JSON.parse(JSON.stringify(meeting));
     change(trial);
     return sound(computeState(group, meeting)) && !sound(computeState(group, trial));
@@ -561,6 +566,8 @@
       const tranches = [];
       let paidBefore = 0;
       const first = rowsAt.findIndex((r) => r[m.id] && Number.isFinite(r[m.id].loanAfter));
+      // Old records without her balances: the loan's start is not known, so what is overdue is a guess.
+      let estimated = (first === -1 ? rowsAt : rowsAt.slice(0, first)).some((r) => r[m.id]); // a row of hers without balances
       if (first === -1) tranches.push({ amount: today.loanBefore, start: n - 1 });
       else {
         const r0 = rowsAt[first][m.id];
@@ -585,6 +592,7 @@
       }
       const unpaidBy = (k) => tranches.reduce((a, t) => a + Math.max(0, Math.min(t.amount, t.inst * Math.max(0, k - t.start)) - t.paid), 0);
       const owed = today.loanBefore;
+      if (Math.abs(tranches.reduce((a, t) => a + t.amount, 0) - paidBefore - owed) > 0.5) estimated = true; // the records do not add up to what she owes
       const overdue = Math.min(owed, unpaidBy(n - 1));
       const dueNow = Math.min(owed, unpaidBy(n));
       installment = Math.min(installment, owed);
@@ -594,6 +602,7 @@
         paid: today.repay, left: Math.max(0, dueNow - today.repay), interest, interestPaid: today.interest,
         meetingsLeft: installment > 0 ? Math.ceil(today.loanAfter / installment) : 0,
       };
+      if (estimated) row.estimated = true;
       rows[m.id] = row;
       const interestLeft = Math.max(0, interest - today.interest);
       if (row.left > 0 || interestLeft > 0) due.push({ id: m.id, left: row.left, interestLeft, overdue: Math.max(0, overdue - today.repay) });
@@ -794,8 +803,23 @@
     return Uint8Array.from(out);
   };
   const W256 = new Int32Array(64);
+  // HMAC-SHA256 (RFC 2104) as hex. keyHex: the server's passbook key. Signs a passbook link so the server
+  // can later tell a genuine one from one made up by someone else.
+  function hmacHex(keyHex, message) {
+    const key = new Uint8Array(64);
+    for (let i = 0; i < Math.min(64, keyHex.length / 2); i++) key[i] = parseInt(keyHex.slice(2 * i, 2 * i + 2), 16);
+    const msg = utf8(message);
+    const pad = (x) => { const b = new Uint8Array(64 + (x === 0x36 ? msg.length : 32)); for (let i = 0; i < 64; i++) b[i] = key[i] ^ x; return b; };
+    const inner = pad(0x36);
+    inner.set(msg, 64);
+    const outer = pad(0x5c);
+    const ih = sha256(inner);
+    for (let i = 0; i < 32; i++) outer[64 + i] = parseInt(ih.slice(2 * i, 2 * i + 2), 16);
+    return sha256(outer);
+  }
+
   function sha256(text) {
-    const data = utf8(text);
+    const data = typeof text === 'string' ? utf8(text) : text; // text, or bytes (for hmacHex)
     const len = data.length;
     const total = Math.ceil((len + 9) / 64) * 64;
     const buf = new Uint8Array(total);
@@ -910,7 +934,7 @@
 
   const api = { TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
     closeMeeting, recordRows, registerData, mergeLedgers, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
-    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet, fundState, FUND_SOURCES, FUND_KINDS, repaySchedule, loanTerm };
+    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet, fundState, FUND_SOURCES, FUND_KINDS, repaySchedule, loanTerm, hmacHex };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakLedger = api;
 })(typeof window !== 'undefined' ? window : globalThis);

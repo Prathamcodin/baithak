@@ -21,6 +21,22 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const text = S.text;
 const lenient = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
 const plain = (v) => JSON.parse(JSON.stringify(v)); // the exact form a JSON column gives back
+
+// Reads a JSON column. A damaged one (edited by hand, a disk fault) is named in the server log:
+// - words (notes, names, the feed) fall back to empty, so the ledger still opens;
+// - money (the group's loans, a meeting's totals) stops the load with the row named, because
+//   guessing a rupee amount would be worse than not opening. The phone keeps its own copy meanwhile.
+class DamagedRow extends Error {}
+function col(text, fallback, where, isMoney) {
+  if (text === null || text === undefined || text === '') return fallback;
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    if (isMoney) throw new DamagedRow(`The database row ${where} is damaged and holds money, so the ledger was not opened. Restore it from a backup.`);
+    console.error(`The database row ${where} is damaged; it was read as empty.`);
+    return fallback;
+  }
+}
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 // Money must be a real number of rupees. A blank counts as 0, as it always has; text, Infinity and
@@ -377,9 +393,9 @@ class SqliteStore {
       for (const b of batches) {
         const item = {
           id: b.uid, text: b.text, at: b.at,
-          entries: byBatch.get(b.id) || [], attendance: attendByBatch.get(b.id) || [], notes: JSON.parse(b.notes),
+          entries: byBatch.get(b.id) || [], attendance: attendByBatch.get(b.id) || [], notes: col(b.notes, [], `batches ${b.id} notes`),
         };
-        if (b.funds) item.funds = JSON.parse(b.funds);
+        if (b.funds) item.funds = col(b.funds, [], `batches ${b.id} funds`, true);
         push(out.batches, b.meeting_id, item);
       }
       for (const r of register) {
@@ -397,9 +413,9 @@ class SqliteStore {
     return {
       name: g.name, village: g.village, monthlySaving: g.monthly_saving, interestRatePct: g.interest_rate_pct,
       meetingFrequency: g.meeting_frequency, loanMultiple: g.loan_multiple || 0, loanTerm: g.loan_term || 10, openingCash: g.opening_cash,
-      funds: S.groupFunds(JSON.parse(g.funds || '{}'), money),
+      funds: S.groupFunds(col(g.funds, {}, 'shg funds', true), money),
       members: this.q.members.all().map((m) => ({
-        id: m.id, name: m.name, names: JSON.parse(m.names), aliases: JSON.parse(m.aliases), phone: m.phone, savings: m.savings, loan: m.loan,
+        id: m.id, name: m.name, names: col(m.names, {}, `members ${m.id} names`), aliases: col(m.aliases, [], `members ${m.id} aliases`), phone: m.phone, savings: m.savings, loan: m.loan,
       })),
     };
   }
@@ -416,7 +432,7 @@ class SqliteStore {
     const updatedAt = this.meta('updated_at', '');
     const g = this.q.shg.get();
     if (!g) return { rev, updatedAt, state: null, sigs: {} };
-    const app = JSON.parse(this.meta('app', '{}'));
+    const app = col(this.meta('app', '{}'), {}, 'meta app');
     const want = isObj(have) ? have : null;
     const rows = this.q.meetings.all();
     const same = (m) => want !== null && m.status === 'closed' && Boolean(m.sig) && want[m.id] === m.sig;
@@ -436,10 +452,10 @@ class SqliteStore {
       const rec = {
         id: m.id, date: m.date, notes: m.notes, closedAt: m.closed_at,
         openingCash: m.opening_cash, closingCash: m.closing_cash, savingsTotal: m.savings_total, loansTotal: m.loans_total,
-        totals: JSON.parse(m.totals || '{}'), batches: kids.batches.get(m.id) || [], members: kids.rows.get(m.id) || [],
+        totals: col(m.totals, {}, `meetings ${m.id} totals`, true), batches: kids.batches.get(m.id) || [], members: kids.rows.get(m.id) || [],
       };
       if (kids.flat.has(m.id)) rec.entries = kids.flat.get(m.id);
-      if (m.funds) rec.funds = JSON.parse(m.funds);
+      if (m.funds) rec.funds = col(m.funds, {}, `meetings ${m.id} funds`, true);
       let sig = m.sig;
       if (!sig) { sig = L.recordSig(rec); this.q.setSig.run(sig, m.id); } // saved before fingerprints existed
       sigs[m.id] = sig;
@@ -453,7 +469,7 @@ class SqliteStore {
       group: this.groupOf(g),
       meeting: SqliteStore.openOf(open, kids),
       history,
-      feed: JSON.parse(this.meta('feed', '[]')),
+      feed: col(this.meta('feed', '[]'), [], 'meta feed'),
       removed: app.removed || { batches: [], members: [] },
     };
     return { rev, updatedAt, state, sigs };
@@ -615,4 +631,4 @@ function openStore(dir, opts) {
   return new JsonStore(path.join(dir, 'baithak.json'));
 }
 
-module.exports = { openStore, normalize, BadState };
+module.exports = { openStore, normalize, BadState, DamagedRow };

@@ -310,7 +310,7 @@ async function handleSave(store, req, res) {
 
 // POST /api/pull {have: {meetingId: fingerprint}}: the ledger, with the closed meetings the app
 // already holds sent as stubs that it fills in from its own copy.
-async function handlePull(store, req, res) {
+async function handlePull(store, req, res, signing) {
   let body;
   try {
     body = await readJson(req, 2 * 1024 * 1024);
@@ -318,7 +318,7 @@ async function handlePull(store, req, res) {
     return sendJson(res, e.status || 400, { error: e.message });
   }
   const have = body && body.have && typeof body.have === 'object' && !Array.isArray(body.have) ? body.have : {};
-  return sendJson(res, 200, { ...store.read(have), storage: store.kind });
+  return sendJson(res, 200, { ...store.read(have), storage: store.kind, ...signing }); // the app signs passbook links with it
 }
 
 function serveStatic(req, res, pathname) {
@@ -344,6 +344,51 @@ function serveStatic(req, res, pathname) {
   });
 }
 
+// The key passbook links are signed with: made once, kept beside the ledger, never sent to a member.
+function passbookKey(dir) {
+  if (!dir) return crypto.randomBytes(32).toString('hex'); // tests and a store passed in: a key for this run
+  const file = path.join(dir, 'passbook.key');
+  const read = () => {
+    const k = fs.readFileSync(file, 'utf8').trim();
+    if (!/^[0-9a-f]{64}$/.test(k)) throw new Error(`${file} is damaged: delete it to make a new key (links already sent will then show as not matching).`);
+    if (process.platform !== 'win32' && (fs.statSync(file).mode & 0o077)) fs.chmodSync(file, 0o600); // readable by the server only
+    return k;
+  };
+  try { return read(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  fs.mkdirSync(dir, { recursive: true });
+  // Written once, all at once: a temp file renamed into place only if no key is there yet ('wx' + link),
+  // so two servers starting together end up with the same key.
+  const tmp = `${file}.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmp, crypto.randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' });
+  try { fs.linkSync(tmp, file); } catch (e) { if (e.code !== 'EEXIST') throw e; } finally { fs.unlinkSync(tmp); }
+  return read();
+}
+const passbookSig = (key, payload) => crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(payload, 'utf8').digest('hex').slice(0, 32);
+
+// POST /api/passbook/check {p, s}: does this passbook link match the group's book? Open to members
+// (they have no PIN); answers only yes or no, and is limited per phone.
+async function handlePassbookCheck(ctx, req, res) {
+  const who = ctx.client(req);
+  if (recent(ctx.limits.checks, who, 60000).length >= 120 || recent(ctx.limits.checks, '*', 60000).length >= 1200) {
+    return sendJson(res, 429, { error: 'Too many checks. Try again in a minute.' });
+  }
+  note(ctx.limits.checks, who, 60000);
+  note(ctx.limits.checks, '*', 60000);
+  let body;
+  try {
+    body = await readJson(req, 16 * 1024);
+  } catch (e) {
+    return sendJson(res, e.status || 400, { error: e.message });
+  }
+  const p = body && body.p;
+  const s = body && body.s;
+  if (typeof p !== 'string' || p.length > 8000 || !/^[A-Za-z0-9_-]+$/.test(p) || typeof s !== 'string' || !/^[0-9a-f]{32}$/.test(s)) {
+    return sendJson(res, 400, { error: 'Not a passbook.' });
+  }
+  const ok = crypto.timingSafeEqual(Buffer.from(passbookSig(ctx.passbookKey, p)), Buffer.from(s));
+  return sendJson(res, 200, { ok });
+}
+
 function createServer(opts) {
   const o = opts || {};
   const store = o.store || openStore(DATA_DIR);
@@ -354,10 +399,14 @@ function createServer(opts) {
     store,
     wispr: { key: o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
     sms: { key: o.smsKey !== undefined ? o.smsKey : SMS_API_KEY, url: o.smsUrl !== undefined ? o.smsUrl : SMS_API_URL },
-    limits: { pinFails: new Map(), pinFailsAll: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map() },
+    limits: { pinFails: new Map(), pinFailsAll: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map(), saves: new Map(), checks: new Map() },
+    passbookKey: o.passbookKey || passbookKey(o.store ? o.keyDir : (o.keyDir || DATA_DIR)),
     client: (req) => clientKey(req, trustProxy),
   };
   const { limits } = ctx;
+  // Without a PIN anyone on the network could read the key and make "checked" passbooks, so links are
+  // signed (and shown as checked) only when the ledger has a PIN.
+  const signing = pin ? { passbookKey: ctx.passbookKey } : {};
   // Nothing a request sends can stop the server: an error is logged and answered with 500.
   const fail = (res, e) => {
     console.error(e);
@@ -388,6 +437,7 @@ function createServer(opts) {
         if (!isJson(req)) return sendJson(res, 415, { error: 'Send JSON.' });
         if (!sameOrigin(req, trustProxy)) return sendJson(res, 403, { error: 'Changes must come from the Baithak app itself.' });
       }
+      if (pathname === '/api/passbook/check' && m === 'POST') return handlePassbookCheck(ctx, req, res); // members have no PIN
       if (pin) {
         const who = ctx.client(req);
         // 5 wrong PINs per phone, and 100 from everyone together, in 10 minutes: guessing from many
@@ -402,9 +452,19 @@ function createServer(opts) {
         limits.pinFails.delete(who);
       }
       if (pathname === '/api/rev' && m === 'GET') return sendJson(res, 200, { rev: store.rev() });
-      if (pathname === '/api/state' && m === 'GET') return sendJson(res, 200, { ...store.read(), storage: store.kind });
+      if (pathname === '/api/state' && m === 'GET') return sendJson(res, 200, { ...store.read(), storage: store.kind, ...signing });
+      if ((pathname === '/api/state' && m === 'PUT') || (pathname === '/api/pull' && m === 'POST')) {
+        // Saves and pulls carry up to 12 MB and write to disk: 60 a minute per phone, 300 from everyone,
+        // is far above what a meeting needs, and keeps one device on the Wi-Fi from stalling the rest.
+        const who = ctx.client(req);
+        if (recent(limits.saves, who, 60000).length >= 60 || recent(limits.saves, '*', 60000).length >= 300) {
+          return sendJson(res, 429, { error: 'Too many saves. Try again in a minute.', busy: true });
+        }
+        note(limits.saves, who, 60000);
+        note(limits.saves, '*', 60000);
+      }
       if (pathname === '/api/state' && m === 'PUT') return handleSave(store, req, res);
-      if (pathname === '/api/pull' && m === 'POST') return handlePull(store, req, res);
+      if (pathname === '/api/pull' && m === 'POST') return handlePull(store, req, res, signing);
       if (pathname === '/api/sms' && m === 'POST') return handleSms(ctx, req, res);
       if (pathname === '/api/stt' && m === 'POST') return handleStt(ctx, req, res);
       return sendJson(res, 404, { error: 'Not found.' });

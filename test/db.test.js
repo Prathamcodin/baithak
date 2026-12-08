@@ -86,7 +86,7 @@ test('http: state API saves, refuses stale saves and serves the app', async () =
   const put = (baseRev, state) => fetch(base + '/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev, state }) });
   try {
     let r = await fetch(base + '/api/state');
-    assert.deepEqual(await r.json(), { rev: 0, updatedAt: '', state: null, sigs: {}, storage: 'sqlite' });
+    assert.deepEqual(await r.json(), { rev: 0, updatedAt: '', state: null, sigs: {}, storage: 'sqlite' }, 'no PIN: no signing key');
     r = await put(0, sampleState());
     assert.equal(r.status, 200);
     assert.equal((await r.json()).rev, 1);

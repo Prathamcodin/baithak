@@ -211,3 +211,52 @@ test('app files: an ETag lets the browser and the service worker skip unchanged 
     assert.equal((await call(s.port, 'GET', '/no-such-file.js')).status, 404);
   } finally { s.close(); }
 });
+
+test('saves and pulls are limited per phone, and the answer says the server is busy, not a PIN lockout', async () => {
+  const s = await start({ pin: '246810', trustProxy: true });
+  const pull = (ip) => call(s.port, 'POST', '/api/pull', { headers: { ...JSON_TYPE, 'X-Forwarded-For': ip, 'X-Baithak-Pin': '246810' }, body: { have: {} } });
+  try {
+    for (let i = 0; i < 60; i++) assert.equal((await pull('203.0.113.9')).status, 200);
+    const busy = await pull('203.0.113.9');
+    assert.equal(busy.status, 429);
+    assert.equal(busy.json.busy, true);
+    assert.equal((await pull('203.0.113.10')).status, 200, 'another phone still saves');
+  } finally { s.close(); }
+});
+
+test('passbook links: a signed one checks out, a changed or made-up one does not, and members need no PIN', async () => {
+  const L = require('../public/ledger.js');
+  const PB = require('../public/passbook.js');
+  const s = await start({ pin: '246810' });
+  const H = { ...JSON_TYPE, 'X-Baithak-Pin': '246810' };
+  try {
+    const key = (await call(s.port, 'POST', '/api/pull', { headers: H, body: { have: {} } })).json.passbookKey;
+    assert.match(key, /^[0-9a-f]{64}$/, 'the app gets the signing key with the ledger');
+    assert.equal((await call(s.port, 'POST', '/api/pull', { headers: JSON_TYPE, body: { have: {} } })).json.passbookKey, undefined, 'not without the PIN');
+    const payload = PB.encode(PB.make({ lang: 'hi', groupName: 'Test', date: '2026-12-01', member: { name: 'Asha', names: {} }, row: { saving: 100, savingsAfter: 1100, loanAfter: 0 } }));
+    const sig = L.hmacHex(key, payload).slice(0, 32);
+    const check = (p, sg) => call(s.port, 'POST', '/api/passbook/check', { headers: JSON_TYPE, body: { p, s: sg } });
+    assert.deepEqual((await check(payload, sig)).json, { ok: true });
+    const forged = PB.encode({ ...PB.decode(payload), s: 999999 });
+    assert.deepEqual((await check(forged, sig)).json, { ok: false }, 'balances changed: no longer matches');
+    assert.equal((await check(payload, 'nothex')).status, 400);
+    const d = PB.decode('#' + payload + '.' + sig);
+    assert.equal(d.sig.sig, sig);
+    assert.equal(JSON.stringify(d).includes(sig), false, 'the signature is not part of the data');
+    assert.ok(PB.decode('#' + payload), 'old links without a signature still open');
+  } finally { s.close(); }
+});
+
+test('passbook key is made once and kept beside the ledger', () => {
+  const { createServer } = require('../server.js');
+  const { tempDir } = require('./helpers.js');
+  const fs = require('fs');
+  const dir = tempDir();
+  const a = createServer({ keyDir: dir, store: { close() {} } });
+  const k = fs.readFileSync(require('path').join(dir, 'passbook.key'), 'utf8');
+  assert.match(k, /^[0-9a-f]{64}$/);
+  assert.equal((fs.statSync(require('path').join(dir, 'passbook.key')).mode & 0o077), 0, 'readable by the server only');
+  createServer({ keyDir: dir, store: { close() {} } });
+  assert.equal(fs.readFileSync(require('path').join(dir, 'passbook.key'), 'utf8'), k);
+  a.close();
+});

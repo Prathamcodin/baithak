@@ -1263,3 +1263,4 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .due-row .title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .due-row.late { box-shadow: inset 4px 0 0 var(--danger); }
 #dueCard .card-head { gap: 10px; flex-wrap: wrap; }
+.fund-row small.fund-over { color: var(--danger-ink); font-weight: 700; }

@@ -40,10 +40,14 @@
       e, s: Math.max(0, Math.round(row.savingsAfter || 0)), o: Math.max(0, Math.round(row.loanAfter || 0)), k: seal || '' };
   }
   const encode = (d) => toB64url(JSON.stringify(d));
+  // "#<data>" or "#<data>.<signature>"; the signature is kept as d.sig for the check with the server.
   function decode(text) {
     try {
-      const d = JSON.parse(fromB64url(String(text || '').replace(/^#/, '')));
-      return valid(d) ? d : null;
+      const [payload, sig] = String(text || '').replace(/^#/, '').split('.');
+      const d = JSON.parse(fromB64url(payload));
+      if (!valid(d)) return null;
+      if (sig && /^[0-9a-f]{32}$/.test(sig)) Object.defineProperty(d, 'sig', { value: { payload, sig } }); // not part of the data
+      return d;
     } catch (e) {
       return null;
     }
@@ -68,6 +72,21 @@
     const d = decode(location.hash);
     if (!d) { $('pbBody').textContent = I.t('hi', 'pb_bad') + ' · ' + I.t('en', 'pb_bad'); $('pbListen').hidden = true; return; }
     let lang = d.l;
+    // Checked with the group's book on the server: 'ok', 'bad' (made up or changed), or 'none' (no signature,
+    // or the server cannot be reached). Never shown as genuine unless the server said so.
+    let check = d.sig ? 'wait' : 'none';
+    const showCheck = () => {
+      const el = $('pbCheck');
+      el.className = 'pb-check ' + check;
+      el.textContent = I.t(lang, { wait: 'pb_checking', ok: 'pb_check_ok', bad: 'pb_check_bad', none: 'pb_check_none' }[check]);
+      $('pbCard').classList.toggle('forged', check === 'bad');
+    };
+    if (d.sig) {
+      fetch('api/passbook/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p: d.sig.payload, s: d.sig.sig }) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => { check = j && j.ok === true ? 'ok' : j && j.ok === false ? 'bad' : 'none'; showCheck(); })
+        .catch(() => { check = 'none'; showCheck(); });
+    }
     const show = () => {
       document.documentElement.lang = lang;
       document.title = I.t(lang, 'pb_title') + ' · ' + (d.m.names && d.m.names[lang] ? d.m.names[lang] : d.m.name);
@@ -77,6 +96,7 @@
       body.textContent = '';
       for (const line of sentences(I, d, lang, false)) { const p = document.createElement('p'); p.textContent = line; body.appendChild(p); }
       if (d.k) { const s = document.createElement('p'); s.className = 'pb-small'; s.textContent = I.t(lang, 'pb_seal_note'); body.appendChild(s); }
+      showCheck();
       $('pbListen').textContent = '🔊 ' + I.t(lang, 'pb_listen');
       $('pbVoice').textContent = '';
       for (const b of document.querySelectorAll('[data-pb-lang]')) b.classList.toggle('on', b.dataset.pbLang === lang);
@@ -97,7 +117,9 @@
         || speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
       if (!voice && speechSynthesis.getVoices().length) $('pbVoice').textContent = I.t(lang, 'voice_missing', { lang: I.langInfo(lang).native });
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(sentences(I, d, lang, true).join(' '));
+      // A member who cannot read hears the warning first, before any of the numbers.
+      const warn = check === 'bad' ? [I.t(lang, 'pb_check_bad').replace(/^✗\s*/, '')] : [];
+      const u = new SpeechSynthesisUtterance(warn.concat(sentences(I, d, lang, true)).join(' '));
       u.lang = code;
       if (voice) u.voice = voice;
       u.rate = 0.9;

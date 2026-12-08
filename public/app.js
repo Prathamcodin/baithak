@@ -449,6 +449,7 @@
     }
     if (res.status === 409 && res.data) { resolveConflict(res.data); return; }
     if (res.status === 401) { askPin(() => schedulePush(0)); return; }
+    if (res.status === 429 && res.data && res.data.busy) { setSync('offline'); schedulePush(30000); return; } // server busy: kept here, tried again
     if (res.status === 429) { pinLockedOut(); return; }
     if (res.status === 404 || res.status === 405 || !res.data) { hasServer = false; setSync('local'); return; }
     if (res.status === 400 && !refusedShown) { refusedShown = true; toast(tt('sync_refused')); } // the server refused this ledger
@@ -472,11 +473,21 @@
   }
   // The server's ledger, without the closed meetings this device already has. Falls back to the whole
   // ledger on an older server.
+  // The server's key for signing passbook links: kept on this phone so links made offline are signed too.
+  const PB_KEY = 'baithak-pbkey';
+  let pbKey = (() => { try { return localStorage.getItem(PB_KEY) || ''; } catch (e) { return ''; } })();
+  const keepKey = (r) => {
+    const k = r && r.data && r.data.passbookKey;
+    if (typeof k !== 'string' || !/^[0-9a-f]{64}$/.test(k) || k === pbKey) return;
+    pbKey = k;
+    try { localStorage.setItem(PB_KEY, k); } catch (e) { /* not kept: links made offline later are not signed */ }
+  };
   async function fetchLedger(ms) {
     const have = {};
     for (const h of state.history) have[h.id] = sigOf(h);
     let res = await api('POST', '/api/pull', { have }, ms);
-    if (res && res.status === 404) res = await api('GET', '/api/state', null, ms);
+    keepKey(res);
+    if (res && res.status === 404) { res = await api('GET', '/api/state', null, ms); keepKey(res); }
     if (res && res.status === 200 && res.data && res.data.state) {
       const full = filled(res.data);
       if (full) res.data = full;
@@ -606,6 +617,7 @@
   async function syncStart(hadLocal) {
     const res = await fetchLedger(20000);
     if (res && res.status === 401) { askPin(() => syncStart(hadLocal)); return; }
+    if (res && res.status === 429 && res.data && res.data.busy) { setSync('offline'); setTimeout(() => syncStart(hadLocal), 30000); return; }
     if (res && res.status === 429) { pinLockedOut(); return; }
     if (!res) { setSync('offline'); return; }
     if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) { hasServer = false; setSync('local'); return; }
@@ -1397,6 +1409,7 @@
     if (!state.meeting.batches.length) return confirmCancel(); // nothing to close: offer to cancel instead
     pendingConfirm = null;
     const s = L.computeState(state.group, state.meeting);
+    if (L.FUND_SOURCES.some((src) => s.funds[src].over)) { toast(tt('fund_over_close')); return; } // the books would show a repayment of nothing
     const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
     openModal(`
       <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('count_sub', { v: R(s.cash) }))}</p></div>
@@ -1684,7 +1697,7 @@
       const f = funds[src];
       const now = moved(f);
       return `<div class="fund-row"><span class="avatar" style="background:var(--${src === 'rf' ? 'leaf' : 'sky'}-soft);color:var(--ink)">${icon(src === 'rf' ? 'piggy' : 'org')}</span>
-        <div class="grow"><b>${esc(tr(src === 'rf' ? 'fund_rf_name' : 'fund_' + src))}</b>${now ? `<small>${esc(now)}</small>` : ''}</div>
+        <div class="grow"><b>${esc(tr(src === 'rf' ? 'fund_rf_name' : 'fund_' + src))}</b>${now ? `<small>${esc(now)}</small>` : ''}${f.over ? `<small class="fund-over" role="alert">${esc(tr('fund_over_warn', { v: R(f.over) }))}</small>` : ''}</div>
         <div class="num">${esc(tr(src === 'rf' ? 'fund_rf_got' : 'fund_owed', { v: R(f.after) }))}</div></div>`;
     }).join('');
     return `<section class="card mt"><div class="card-head"><div><h3>${esc(tr('fund_title'))}</h3><p class="hint">${esc(tr('fund_sub'))}</p></div>${icon('org')}</div>
@@ -1769,7 +1782,7 @@
       const r = sched.rows[d.id];
       const bits = [d.left ? tt('due_inst', { v: R(d.left) }) : '', d.interestLeft ? tt('due_int', { v: R(d.interestLeft) }) : ''].filter(Boolean).join(' · ');
       return `<a class="row due-row${d.overdue ? ' late' : ''}" href="#/members/${esc(d.id)}"><span class="avatar" style="background:${avatarColor(d.id)}">${esc(nm(m)[0])}</span>
-        <div class="grow"><div class="title">${esc(nm(m))}${r.missed ? ` <span class="pill no">${esc(tt('due_missed', { n: r.missed }))}</span>` : ''}</div><small>${esc(bits)}</small></div>
+        <div class="grow"><div class="title">${esc(nm(m))}${r.missed ? ` <span class="pill no">${esc(tt('due_missed', { n: r.missed }))}</span>` : ''}${r.estimated ? ` <span class="pill" title="${esc(tt('due_estimate_hint'))}">${esc(tt('due_estimate'))}</span>` : ''}</div><small>${esc(bits)}</small></div>
         <div class="end num">${R(d.left + d.interestLeft)}</div></a>`;
     }).join('');
     return `<div class="card" id="dueCard">
@@ -1934,6 +1947,7 @@
           </div>
         </div>
         <div class="side-col">
+          ${L.FUND_SOURCES.some((src) => s.funds[src].over) ? fundsHtml(s.funds).replace('<section class="card mt">', '<section class="card">') : ''}
           ${dueTodayHtml()}
           ${todayRegisterHtml(s)}
           ${stepsHtml(s)}
@@ -2050,7 +2064,8 @@
   function planLine(id) {
     const r = L.repaySchedule(state.group, state.meeting, state.history).rows[id];
     if (!r || !r.installment) return '';
-    return tt('due_plan', { v: R(r.installment), n: r.meetingsLeft }) + (r.overdue > r.paid ? ' · ' + tt('due_overdue', { v: R(r.overdue - r.paid) }) : '');
+    return tt('due_plan', { v: R(r.installment), n: r.meetingsLeft }) + (r.overdue > r.paid ? ' · ' + tt('due_overdue', { v: R(r.overdue - r.paid) }) : '')
+      + (r.estimated ? ` (${tt('due_estimate')})` : '');
   }
 
   function memberPage(id) {
@@ -2306,7 +2321,13 @@
   }
 
   // Voice passbook links (passbook.js): the member's balance travels inside the link, read aloud on her phone.
-  const passbookUrl = (data) => { const u = new URL('passbook.html', location.href); u.hash = PB.encode(data); return u.href; };
+  // passbook.html#<data>.<signature>: the signature lets the passbook page ask the server if the link is genuine.
+  const passbookUrl = (data) => {
+    const u = new URL('passbook.html', location.href);
+    const payload = PB.encode(data);
+    u.hash = pbKey ? payload + '.' + L.hmacHex(pbKey, payload).slice(0, 32) : payload;
+    return u.href;
+  };
   const waLink = (phone, text) => `https://wa.me/${/^[6-9]\d{9}$/.test(phone || '') ? '91' + phone : ''}?text=${encodeURIComponent(text)}`;
   function passbooksHtml(h, rows, ids, sealText) {
     if (!ids.some((rid) => rows[rid] && rows[rid].savingsAfter !== undefined)) return ''; // meetings saved by older versions have no balances
@@ -2688,7 +2709,7 @@
           <label class="field full">${esc(tt('loan_term'))}<input name="loanTerm" type="number" min="1" max="60" step="1" inputmode="numeric" value="${L.loanTerm(g)}"><small class="hint">${esc(tt('loan_term_hint'))}</small></label>
           <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" value="${Math.round(L.computeState(g, state.meeting).cash)}"></label>
           <fieldset class="full fund-fields"><legend>${esc(tt('fund_settings'))}</legend><small class="hint">${esc(tt('fund_settings_sub'))}</small>
-            ${L.FUND_SOURCES.map((src) => `<label class="field">${esc(tt(src === 'rf' ? 'fund_rf_total' : 'fund_' + src + '_owed'))}<input name="fund_${src}" type="number" min="0" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).funds[src].after)}"></label>`).join('')}
+            ${L.FUND_SOURCES.map((src) => `<label class="field">${esc(tt(src === 'rf' ? 'fund_rf_total' : 'fund_' + src + '_owed'))}<input name="fund_${src}" type="number" min="0" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).funds[src].after)}" data-orig="${Math.round(L.computeState(g, state.meeting).funds[src].after)}"></label>`).join('')}
           </fieldset>
           <div class="full"><button class="btn dark">${icon('check')}${esc(tt('save'))}</button></div>
         </form>
@@ -2737,6 +2758,14 @@
         $('groupForm').onsubmit = (e) => {
           e.preventDefault();
           const f = new FormData(e.target);
+          // Checked before anything is changed, so a refused save changes nothing at all.
+          const today = L.computeState(g, state.meeting).funds;
+          const tooLow = L.FUND_SOURCES.find((src) => {
+            const raw = f.get('fund_' + src);
+            if (src === 'rf' || raw === null || raw === '' || raw === e.target.elements['fund_' + src].dataset.orig) return false;
+            return Math.round(Number(raw)) - today[src].in + today[src].repay < 0;
+          });
+          if (tooLow) { toast(tt('fund_below_today', { src: I.fundName(state.lang, tooLow) })); return; }
           g.name = String(f.get('name')).trim() || g.name;
           g.village = String(f.get('village')).trim();
           g.monthlySaving = Math.max(1, Number(f.get('monthlySaving')) || g.monthlySaving);
@@ -2748,16 +2777,11 @@
           const todayNet = L.computeState(g, state.meeting).cash - g.openingCash;
           if (f.get('cashNow') !== '') g.openingCash = Math.round(Number(f.get('cashNow')) || 0) - todayNet;
           // Like the cash, what is owed now includes today's payments: keep them and correct what was owed before.
-          const today = L.computeState(g, state.meeting).funds;
-          const tooLow = L.FUND_SOURCES.find((src) => {
-            const raw = f.get('fund_' + src);
-            return src !== 'rf' && raw !== null && raw !== '' && Math.round(Number(raw)) - today[src].in + today[src].repay < 0;
-          });
-          if (tooLow) { toast(tt('fund_below_today', { src: I.fundName(state.lang, tooLow) })); return; }
           g.funds = Object.fromEntries(L.FUND_SOURCES.map((src) => {
             const raw = f.get('fund_' + src);
             const t = today[src];
-            if (raw === null || raw === '') return [src, t.before];
+            // left as it was shown: keep what was owed, so saving the name never changes a loan
+            if (raw === null || raw === '' || raw === e.target.elements['fund_' + src].dataset.orig) return [src, t.before];
             const now = Math.max(0, Math.round(Number(raw) || 0));
             return [src, Math.max(0, src === 'rf' ? now - t.in : now - t.in + t.repay)];
           }));
