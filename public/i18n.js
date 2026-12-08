@@ -503,8 +503,30 @@
     n_fund_none: T('Baithak does not know of a {src} for this group yet, so the {kind} of {v} was not recorded. Add the loan in Settings first.', 'Baithak को अभी इस समूह के किसी {src} का पता नहीं, इसलिए {v} की {kind} नहीं लिखी। पहले सेटिंग्स में लोन जोड़ें।', 'Baithak ला अजून या गटाच्या {src} ची माहिती नाही, म्हणून {v} चा {kind} नोंदला नाही. आधी सेटिंग्जमध्ये कर्ज जोडा.', 'Baithak এখনো এই দলের কোনো {src}-এর কথা জানে না, তাই {v}-এর {kind} লেখা হয়নি। আগে সেটিংসে ঋণটি যোগ করুন।', 'இந்தக் குழுவின் {src} பற்றி Baithak-க்கு இன்னும் தெரியாது, எனவே {v} {kind} பதிவாகவில்லை. முதலில் அமைப்புகளில் கடனைச் சேர்க்கவும்.', 'ఈ గుంపు {src} గురించి Baithakకు ఇంకా తెలియదు, కాబట్టి {v} {kind} నమోదు కాలేదు. ముందుగా సెట్టింగ్స్‌లో రుణాన్ని జోడించండి.'),
     n_fund_cash: T('The group has only {cash} in hand, so the {src} {kind} of {v} was not recorded.', 'समूह के पास सिर्फ़ {cash} नकद है, इसलिए {src} की {v} की {kind} नहीं लिखी।', 'गटाकडे फक्त {cash} रोख आहे, म्हणून {src} चा {v} चा {kind} नोंदला नाही.', 'দলের হাতে মাত্র {cash} নগদ, তাই {src}-এর {v}-এর {kind} লেখা হয়নি।', 'குழுவிடம் {cash} ரொக்கம் மட்டுமே உள்ளது, எனவே {src} {kind} {v} பதிவாகவில்லை.', 'గుంపు దగ్గర {cash} నగదు మాత్రమే ఉంది, కాబట్టి {src} {kind} {v} నమోదు కాలేదు.'),
     n_fund_rf: T('The revolving fund is a grant and is never repaid, so the {kind} of {v} was not recorded.', 'रिवॉल्विंग फंड अनुदान है, इसे लौटाया नहीं जाता, इसलिए {v} की {kind} नहीं लिखी।', 'फिरता निधी अनुदान आहे, तो परत करायचा नसतो, म्हणून {v} चा {kind} नोंदला नाही.', 'রিভলভিং ফান্ড অনুদান, এটা ফেরত দিতে হয় না, তাই {v}-এর {kind} লেখা হয়নি।', 'சுழல் நிதி ஒரு மானியம், அதைத் திருப்பிச் செலுத்த வேண்டியதில்லை, எனவே {v} {kind} பதிவாகவில்லை.', 'రివాల్వింగ్ ఫండ్ గ్రాంటు, దాన్ని తిరిగి చెల్లించరు, కాబట్టి {v} {kind} నమోదు కాలేదు.'),
+    n_fund_mixed: T('Nothing written: this names a member and the {src} together. Say the group’s money in its own sentence, e.g. “bank kist 2000”.', 'कुछ नहीं लिखा: इसमें सदस्य और {src} दोनों हैं। समूह का पैसा अलग वाक्य में बोलें, जैसे “बैंक किस्त 2000”।', 'काहीही लिहिले नाही: यात सदस्य आणि {src} दोन्ही आहेत. गटाचे पैसे वेगळ्या वाक्यात सांगा, उदा. “बँक हप्ता 2000”.', 'কিছু লেখা হয়নি: এতে সদস্য আর {src} দুটোই আছে। দলের টাকা আলাদা বাক্যে বলুন, যেমন “ব্যাংক কিস্তি 2000”।', 'எதுவும் எழுதவில்லை: இதில் உறுப்பினரும் {src}-உம் சேர்ந்துள்ளனர். குழுவின் பணத்தைத் தனி வாக்கியத்தில் சொல்லுங்கள், எ.கா. “வங்கி தவணை 2000”.', 'ఏమీ రాయలేదు: ఇందులో సభ్యురాలు, {src} రెండూ ఉన్నాయి. గ్రూప్ డబ్బును వేరే వాక్యంలో చెప్పండి, ఉదా. “బ్యాంకు వాయిదా 2000”.'),
     n_fund_no_kind: T('What was the {v} for the {src}: received, repayment or interest?', '{src} के {v} किसके थे: मिले, किस्त या ब्याज?', '{src} चे {v} कशाचे होते: मिळाले, हप्ता की व्याज?', '{src}-এর {v} কীসের ছিল: পাওয়া, কিস্তি না সুদ?', '{src} {v} எதற்கு: கிடைத்ததா, தவணையா, வட்டியா?', '{src} {v} దేనికి: వచ్చిందా, వాయిదానా, వడ్డీనా?'),
     n_too_big_fund: T('{v} is too large for one entry, so it was not recorded. Please say the amount again.', '{v} एक एंट्री के लिए बहुत बड़ी रकम है, इसलिए नहीं लिखी। रकम फिर से बोलें।', '{v} ही एका नोंदीसाठी खूप मोठी रक्कम आहे, म्हणून नोंदली नाही. रक्कम पुन्हा सांगा.', '{v} একটি এন্ট্রির জন্য খুব বড়, তাই লেখা হয়নি। টাকাটা আবার বলুন।', '{v} ஒரு பதிவுக்கு மிகப் பெரியது, எனவே பதிவாகவில்லை. தொகையை மீண்டும் சொல்லுங்கள்.', '{v} ఒక ఎంట్రీకి చాలా పెద్దది, కాబట్టి నమోదు కాలేదు. మొత్తాన్ని మళ్ళీ చెప్పండి.'),
+    sp_dues_none: T('No instalments are due today.', 'आज किसी की किस्त बाकी नहीं है।', 'आज कोणाचाही हप्ता बाकी नाही.', 'আজ কারো কিস্তি বাকি নেই।', 'இன்று யாருக்கும் தவணை பாக்கி இல்லை.', 'ఈరోజు ఎవరి వాయిదా బాకీ లేదు.'),
+    sp_dues_intro: T('Due today:', 'आज बाकी:', 'आज बाकी:', 'আজ বাকি:', 'இன்று பாக்கி:', 'ఈరోజు బాకీ:'),
+    sp_due_inst: T('instalment {v}', 'किस्त {v}', 'हप्ता {v}', 'কিস্তি {v}', 'தவணை {v}', 'వాయిదా {v}'),
+    sp_due_int: T('interest {v}', 'ब्याज {v}', 'व्याज {v}', 'সুদ {v}', 'வட்டி {v}', 'వడ్డీ {v}'),
+    sp_due_over: T('{v} of it overdue', 'इसमें {v} पिछला बाकी', 'त्यात {v} मागील थकबाकी', 'এর মধ্যে {v} আগের বকেয়া', 'அதில் {v} முந்தைய நிலுவை', 'అందులో {v} పాత బాకీ'),
+    sp_due_more: T('and {n} more.', 'और {n} और।', 'आणि आणखी {n}.', 'আর আরও {n} জন।', 'மேலும் {n} பேர்.', 'ఇంకా {n} మంది.'),
+    n_dues: T('Said aloud who is due today. The list is under “Due today”.', 'आज किसकी किस्त बाकी है, यह सुना दिया। सूची “आज की किस्तें” में है।', 'आज कोणाचा हप्ता बाकी आहे ते सांगितले. यादी “आजचे हप्ते” मध्ये आहे.', 'আজ কার কিস্তি বাকি, শুনিয়ে দিলাম। তালিকা “আজকের কিস্তি”-তে আছে।', 'இன்று யாருக்குத் தவணை பாக்கி என்று சொன்னேன். பட்டியல் “இன்றைய தவணைகள்” பகுதியில் உள்ளது.', 'ఈరోజు ఎవరి వాయిదా బాకీ అని చెప్పాను. జాబితా “ఈరోజు వాయిదాలు”లో ఉంది.'),
+    n_due_member: T('{m} still has an instalment of {v} to pay today.', '{m} को आज {v} की किस्त भरनी है।', '{m} यांना आज {v} चा हप्ता भरायचा आहे.', '{m}-কে আজ {v} কিস্তি দিতে হবে।', '{m} இன்று {v} தவணை செலுத்த வேண்டும்.', '{m} ఈరోజు {v} వాయిదా చెల్లించాలి.'),
+    due_title: T('Due today', 'आज की किस्तें', 'आजचे हप्ते', 'আজকের কিস্তি', 'இன்றைய தவணைகள்', 'ఈరోజు వాయిదాలు'),
+    due_sub: T('Each loan is repaid in {n} equal instalments, from the meeting after it was given.', 'हर लोन {n} बराबर किस्तों में लौटता है, देने के बाद वाली बैठक से।', 'प्रत्येक कर्ज {n} समान हप्त्यांत फेडले जाते, दिल्यानंतरच्या बैठकीपासून.', 'প্রতিটি ঋণ {n}টি সমান কিস্তিতে শোধ হয়, দেওয়ার পরের সভা থেকে।', 'ஒவ்வொரு கடனும் {n} சம தவணைகளில், கொடுத்த அடுத்த கூட்டத்திலிருந்து திருப்பப்படும்.', 'ప్రతి రుణం {n} సమాన వాయిదాల్లో, ఇచ్చిన తర్వాతి సమావేశం నుండి చెల్లించబడుతుంది.'),
+    due_none: T('Everyone with a loan has paid what is due today.', 'जिनका लोन है, सबने आज की किस्त भर दी।', 'ज्यांचे कर्ज आहे त्या सर्वांनी आजचा हप्ता भरला.', 'যাদের ঋণ আছে, সবাই আজকের কিস্তি দিয়েছেন।', 'கடன் உள்ள அனைவரும் இன்றைய தவணையைச் செலுத்திவிட்டனர்.', 'రుణం ఉన్న అందరూ ఈరోజు వాయిదా చెల్లించారు.'),
+    due_read: T('Read out', 'सुनाओ', 'वाचून दाखवा', 'শোনাও', 'சொல்லு', 'వినిపించు'),
+    due_inst: T('Instalment {v}', 'किस्त {v}', 'हप्ता {v}', 'কিস্তি {v}', 'தவணை {v}', 'వాయిదా {v}'),
+    due_int: T('Interest {v}', 'ब्याज {v}', 'व्याज {v}', 'সুদ {v}', 'வட்டி {v}', 'వడ్డీ {v}'),
+    due_missed: T('{n} missed', '{n} छूटी', '{n} चुकले', '{n}টি বাকি পড়েছে', '{n} தவறியது', '{n} తప్పింది'),
+    due_plan: T('{v} a meeting · {n} meetings left', 'हर बैठक {v} · {n} बैठकें बाकी', 'दर बैठक {v} · {n} बैठका बाकी', 'প্রতি সভায় {v} · আর {n}টি সভা', 'ஒவ்வொரு கூட்டமும் {v} · இன்னும் {n} கூட்டங்கள்', 'ప్రతి సమావేశం {v} · ఇంకా {n} సమావేశాలు'),
+    due_overdue: T('{v} overdue', '{v} पिछला बाकी', '{v} थकबाकी', '{v} বকেয়া', '{v} நிலுவை', '{v} బాకీ'),
+    loan_term: T('Loans are repaid in (meetings)', 'लोन कितनी बैठकों में लौटे', 'कर्ज किती बैठकांत फेडायचे', 'ঋণ কতগুলি সভায় শোধ হবে', 'கடன் எத்தனை கூட்டங்களில் திருப்பப்படும்', 'రుణం ఎన్ని సమావేశాల్లో తీర్చాలి'),
+    fund_below_today: T('{src}: what is owed now cannot be less than today’s entries allow. Undo today’s entry first.', '{src}: अभी का बाकी आज की एंट्री से कम नहीं हो सकता। पहले आज की एंट्री हटाएँ।', '{src}: आताची थकबाकी आजच्या नोंदींपेक्षा कमी असू शकत नाही. आधी आजची नोंद काढा.', '{src}: এখনকার বাকি আজকের এন্ট্রির চেয়ে কম হতে পারে না। আগে আজকের এন্ট্রি সরান।', '{src}: இப்போதைய நிலுவை இன்றைய பதிவுகளைவிடக் குறைவாக இருக்க முடியாது. முதலில் இன்றைய பதிவை நீக்குங்கள்.', '{src}: ఇప్పటి బాకీ ఈరోజు నమోదుల కంటే తక్కువ ఉండకూడదు. ముందు ఈరోజు నమోదు తీసేయండి.'),
+    loan_term_hint: T('10 means each loan is repaid in 10 equal instalments. Baithak uses this to say who is due or overdue.', '10 का मतलब हर लोन 10 बराबर किस्तों में लौटेगा। इसी से Baithak बताता है किसकी किस्त बाकी है।', '10 म्हणजे प्रत्येक कर्ज 10 समान हप्त्यांत फेडले जाईल. यावरून Baithak सांगते कोणाचा हप्ता बाकी आहे.', '10 মানে প্রতিটি ঋণ 10টি সমান কিস্তিতে শোধ হবে। এ থেকে Baithak বলে কার কিস্তি বাকি।', '10 என்றால் ஒவ்வொரு கடனும் 10 சம தவணைகளில் திருப்பப்படும். இதைக் கொண்டு யாருக்குத் தவணை பாக்கி என்று Baithak சொல்லும்.', '10 అంటే ప్రతి రుణం 10 సమాన వాయిదాల్లో తీరుతుంది. దీనితో ఎవరి వాయిదా బాకీ అని Baithak చెబుతుంది.'),
+    read_dues: T('Who is due?', 'किसकी किस्त बाकी?', 'कोणाचा हप्ता बाकी?', 'কার কিস্তি বাকি?', 'யாருக்கு தவணை பாக்கி?', 'ఎవరి వాయిదా బాకీ?'),
     lk_btn: T('LokOS entry sheet', 'LokOS एंट्री शीट', 'LokOS नोंद पत्रक', 'LokOS এন্ট্রি শিট', 'LokOS பதிவுத் தாள்', 'LokOS ఎంట్రీ షీట్'),
     lk_title: T('LokOS entry sheet', 'LokOS एंट्री शीट', 'LokOS नोंद पत्रक', 'LokOS এন্ট্রি শিট', 'LokOS பதிவுத் தாள்', 'LokOS ఎంట్రీ షీట్'),
     lk_sub: T('Meeting of {d}, from the group’s records in Baithak.', '{d} की बैठक, Baithak में समूह के रिकॉर्ड से।', '{d} ची बैठक, Baithak मधील गटाच्या नोंदींमधून.', '{d}-এর সভা, Baithak-এ দলের রেকর্ড থেকে।', '{d} கூட்டம், Baithak-இல் உள்ள குழுவின் பதிவுகளிலிருந்து.', '{d} సమావేశం, Baithakలోని గుంపు రికార్డుల నుండి.'),
@@ -756,6 +778,21 @@
     return (said + ' ' + checks).trim();
   }
 
+  // "Who is due today?": each member with an instalment or interest still to pay at this meeting, the most overdue first.
+  function duesSpeech(lang, group, sched) {
+    if (!sched.due.length) return t(lang, 'sp_dues_none');
+    const say = (n) => `${Math.round(n)} ${RUPEE_WORD[lang]}`;
+    const lines = sched.due.slice(0, 6).map((d) => {
+      const parts = [];
+      if (d.left) parts.push(t(lang, 'sp_due_inst', { v: say(d.left) }));
+      if (d.interestLeft) parts.push(t(lang, 'sp_due_int', { v: say(d.interestLeft) }));
+      if (d.overdue) parts.push(t(lang, 'sp_due_over', { v: say(Math.min(d.overdue, d.left)) }));
+      return `${nameOf(group.members.find((m) => m.id === d.id), lang)}: ${parts.join(', ')}.`;
+    });
+    if (sched.due.length > 6) lines.push(t(lang, 'sp_due_more', { n: sched.due.length - 6 }));
+    return [t(lang, 'sp_dues_intro'), ...lines].join(' ');
+  }
+
   function summaryText(lang, state) {
     const x = state.totals;
     return t(lang, 'sp_summary', { present: x.present, absent: x.absent, saving: x.saving, repay: x.repay,
@@ -780,7 +817,7 @@
   }
 
   const rupeeWord = (lang) => RUPEE_WORD[lang] || RUPEE_WORD.en;
-  const api = { LANGS, langInfo, t, typeWord, fundName, nameOf, rupees, rupeeWord, locale, noteText, readBack, summaryText, slipSpeech, balanceSpeech, slipSms, samples, SAMPLE_TEMPLATES, STRINGS: S };
+  const api = { LANGS, langInfo, t, typeWord, fundName, nameOf, duesSpeech, rupees, rupeeWord, locale, noteText, readBack, summaryText, slipSpeech, balanceSpeech, slipSms, samples, SAMPLE_TEMPLATES, STRINGS: S };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakI18n = api;
 })(typeof window !== 'undefined' ? window : globalThis);

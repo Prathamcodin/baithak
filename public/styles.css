@@ -1257,3 +1257,9 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .lk-funds { min-width: 520px; }
 .lk-funds tbody th { white-space: nowrap; }
 @media print { .lk-funds { min-width: 0; } }
+
+/* ===== Repayment schedule: who is due today ===== */
+.due-row small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.due-row .title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.due-row.late { box-shadow: inset 4px 0 0 var(--danger); }
+#dueCard .card-head { gap: 10px; flex-wrap: wrap; }

@@ -1268,11 +1268,28 @@
     if (!m) return;
     const r = L.computeState(state.group, state.meeting).rows[id];
     const interestDue = r.loanBefore > 0 && r.interest === 0 ? r.expectedInterest : 0;
-    pushFeed({ role: 'app', notes: [{ level: 'ok', code: interestDue ? 'balance_int' : 'balance', p: { m: id, saved: r.savingsAfter, due: r.loanAfter, int: interestDue } }] });
+    const notes = [{ level: 'ok', code: interestDue ? 'balance_int' : 'balance', p: { m: id, saved: r.savingsAfter, due: r.loanAfter, int: interestDue } }];
+    // and her instalment still to pay today, from the repayment schedule
+    const plan = L.repaySchedule(state.group, state.meeting, state.history).rows[id];
+    const inst = plan && plan.left ? { level: plan.overdue > plan.paid ? 'warn' : 'info', code: 'due_member', p: { m: id, v: plan.left } } : null;
+    if (inst) notes.push(inst);
+    pushFeed({ role: 'app', notes });
     lastTouched = new Set([id]);
-    speak(I.balanceSpeech(state.lang, m, r, interestDue));
+    speak(I.balanceSpeech(state.lang, m, r, interestDue) + (inst ? ' ' + I.noteText(state.lang, inst, state.group, true) : ''));
     save();
     render();
+  }
+
+  // "Aaj kiski kist baaki hai?": everyone's instalment and interest still due at this meeting, said aloud. Nothing is recorded.
+  function answerDues(fromVoice) {
+    if (!fromVoice) pushFeed({ role: 'user', text: tt('read_dues') });
+    const sched = L.repaySchedule(state.group, state.meeting, state.history);
+    pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'dues', p: {} }] });
+    speak(I.duesSpeech(state.lang, state.group, sched));
+    save();
+    render();
+    const card = $('dueCard');
+    if (card) card.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
   // "Meena ko kitna loan de sakte hain?": the limit and the reasons, said and shown. Nothing is recorded.
@@ -1298,6 +1315,7 @@
   function command(cmd, fromVoice, parsed) {
     if (cmd === 'balance') return answerBalance(parsed && parsed.memberId);
     if (cmd === 'loanq') return answerLoan(parsed && parsed.memberId, parsed && parsed.amount);
+    if (cmd === 'dues') return answerDues(fromVoice);
     if (cmd === 'undo') {
       if (!fromVoice) pushFeed({ role: 'user', text: tt('undo') });
       const removed = state.meeting.batches.pop();
@@ -1472,7 +1490,7 @@
     const level = Object.prototype.hasOwnProperty.call(NOTE_ICON, n.level) ? n.level : 'info';
     const p = n.p && typeof n.p === 'object' ? n.p : {};
     let text;
-    if (n.code === 'mic') text = tt(String(p.key || 'mic_nospeech'), p);
+    if (n.code === 'mic') text = tt(/^mic_[a-z_]+$/.test(String(p.key)) ? String(p.key) : 'mic_nospeech', p); // a synced note can only pick a mic message
     else if (n.code === 'summary') text = p.cash !== undefined ? I.summaryText(state.lang, { totals: p, cash: p.cash }) : I.summaryText(state.lang, L.computeState(state.group, state.meeting));
     else text = I.noteText(state.lang, { ...n, p }, state.group);
     return `<div class="note ${level}">${icon(NOTE_ICON[level])}<div>${esc(text)}</div></div>`;
@@ -1742,6 +1760,25 @@
   }
 
   // Today's register: one tap records a member's fixed saving and puts a tick on them.
+  // Today's instalments: who still has to pay, the most overdue first. Hidden while nobody has a loan.
+  function dueTodayHtml() {
+    const sched = L.repaySchedule(state.group, state.meeting, state.history);
+    if (!Object.keys(sched.rows).length) return '';
+    const items = sched.due.map((d) => {
+      const m = memberOf(d.id);
+      const r = sched.rows[d.id];
+      const bits = [d.left ? tt('due_inst', { v: R(d.left) }) : '', d.interestLeft ? tt('due_int', { v: R(d.interestLeft) }) : ''].filter(Boolean).join(' · ');
+      return `<a class="row due-row${d.overdue ? ' late' : ''}" href="#/members/${esc(d.id)}"><span class="avatar" style="background:${avatarColor(d.id)}">${esc(nm(m)[0])}</span>
+        <div class="grow"><div class="title">${esc(nm(m))}${r.missed ? ` <span class="pill no">${esc(tt('due_missed', { n: r.missed }))}</span>` : ''}</div><small>${esc(bits)}</small></div>
+        <div class="end num">${R(d.left + d.interestLeft)}</div></a>`;
+    }).join('');
+    return `<div class="card" id="dueCard">
+      <div class="card-head"><div><h3>${esc(tt('due_title'))}</h3><p class="hint">${esc(tt('due_sub', { n: sched.term }))}</p></div>
+        ${sched.due.length ? `<button class="btn ghost sm" data-cmd="dues">${icon('sound')}${esc(tt('due_read'))}</button>` : ''}</div>
+      ${items ? `<div class="rows">${items}</div>` : `<div class="empty" style="padding:14px">${esc(tt('due_none'))}</div>`}
+    </div>`;
+  }
+
   function todayRegisterHtml(s) {
     const ms = state.group.members;
     const saved = ms.filter((m) => s.rows[m.id].saving > 0).length;
@@ -1897,6 +1934,7 @@
           </div>
         </div>
         <div class="side-col">
+          ${dueTodayHtml()}
           ${todayRegisterHtml(s)}
           ${stepsHtml(s)}
           <div class="card">
@@ -2008,6 +2046,13 @@
     </div>`;
   }
 
+  // "₹400 a meeting · 3 meetings left", and what is overdue, from the repayment schedule.
+  function planLine(id) {
+    const r = L.repaySchedule(state.group, state.meeting, state.history).rows[id];
+    if (!r || !r.installment) return '';
+    return tt('due_plan', { v: R(r.installment), n: r.meetingsLeft }) + (r.overdue > r.paid ? ' · ' + tt('due_overdue', { v: R(r.overdue - r.paid) }) : '');
+  }
+
   function memberPage(id) {
     const m = memberOf(id);
     if (!m) { location.hash = '#/members'; return membersPage(); }
@@ -2032,7 +2077,7 @@
       </section>
       <section class="g4 mt">
         ${statHtml('money', 'piggy', tt('total_saved'), cnt('p-sav-' + id, r.savingsAfter), r.saving ? `<span class="delta up">+${R(r.saving)}</span>` : '')}
-        ${statHtml('loan', 'coin', tt('loan_due'), r.loanAfter ? cnt('p-loan-' + id, r.loanAfter) : '—', r.loanAfter ? esc(tt('rate_month', { n: state.group.interestRatePct })) : '')}
+        ${statHtml('loan', 'coin', tt('loan_due'), r.loanAfter ? cnt('p-loan-' + id, r.loanAfter) : '—', r.loanAfter ? esc(planLine(id) || tt('rate_month', { n: state.group.interestRatePct })) : '')}
         ${statHtml('accent', 'repay', tt('repaid_today'), cnt('p-rep-' + id, r.repay + r.interest), r.expectedInterest ? esc(tt('interest_of', { v: R(r.expectedInterest) })) : '')}
         ${statHtml('ask', 'list', tt('today_entries'), cnt('p-n-' + id, L.TYPES.filter((t) => r[t]).length, 'n'), '')}
       </section>
@@ -2350,10 +2395,14 @@
   // so the CRP can copy it in. Ticks for lines already typed stay on this device only.
   let sheetLang = null;
   const TYPED_KEY = 'baithak-lokos-typed';
-  const typedFor = (id) => { try { return new Set((JSON.parse(localStorage.getItem(TYPED_KEY) || '{}')[id]) || []); } catch (e) { return new Set(); } };
+  // Stored without a prototype, so a meeting id like "__proto__" is an ordinary key.
+  const typedAll = () => Object.assign(Object.create(null), JSON.parse(localStorage.getItem(TYPED_KEY) || '{}'));
+  const typedFor = (id) => { try { const v = typedAll()[id]; return new Set(Array.isArray(v) ? v : []); } catch (e) { return new Set(); } };
   function saveTyped(id, set) {
     try {
-      const all = JSON.parse(localStorage.getItem(TYPED_KEY) || '{}');
+      const all = typedAll();
+      const kept = new Set(state.history.map((h) => h.id)); // forget ticks of meetings no longer in the books
+      for (const k of Object.keys(all)) if (!kept.has(k)) delete all[k];
       if (set.size) all[id] = [...set]; else delete all[id];
       localStorage.setItem(TYPED_KEY, JSON.stringify(all));
     } catch (e) { /* storage full or blocked: ticks just do not stay */ }
@@ -2636,6 +2685,7 @@
           <label class="field">${esc(tt('interest_rate'))}<input name="interestRatePct" type="number" min="0" step="0.5" value="${g.interestRatePct}" required></label>
           <label class="field full">${esc(tt('meets_every'))}<select name="meetingFrequency">${freqOptions(g)}</select><small class="hint">${esc(tt('freq_hint'))}</small></label>
           <label class="field full">${esc(tt('loan_limit'))}<input name="loanMultiple" type="number" min="0" max="20" step="0.5" value="${Number(g.loanMultiple) || 0}"><small class="hint">${esc(tt('loan_limit_hint'))}</small></label>
+          <label class="field full">${esc(tt('loan_term'))}<input name="loanTerm" type="number" min="1" max="60" step="1" inputmode="numeric" value="${L.loanTerm(g)}"><small class="hint">${esc(tt('loan_term_hint'))}</small></label>
           <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" value="${Math.round(L.computeState(g, state.meeting).cash)}"></label>
           <fieldset class="full fund-fields"><legend>${esc(tt('fund_settings'))}</legend><small class="hint">${esc(tt('fund_settings_sub'))}</small>
             ${L.FUND_SOURCES.map((src) => `<label class="field">${esc(tt(src === 'rf' ? 'fund_rf_total' : 'fund_' + src + '_owed'))}<input name="fund_${src}" type="number" min="0" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).funds[src].after)}"></label>`).join('')}
@@ -2693,11 +2743,17 @@
           g.interestRatePct = Math.max(0, Number(f.get('interestRatePct')) || 0);
           if (FREQS.includes(f.get('meetingFrequency'))) g.meetingFrequency = f.get('meetingFrequency');
           g.loanMultiple = Math.min(20, Math.max(0, Number(f.get('loanMultiple')) || 0));
+          if (f.get('loanTerm') !== '') g.loanTerm = L.loanTerm({ loanTerm: f.get('loanTerm') }); // blank keeps the term already set
           // "cash now" includes today's entries, so keep today's movement and correct the opening amount
           const todayNet = L.computeState(g, state.meeting).cash - g.openingCash;
           if (f.get('cashNow') !== '') g.openingCash = Math.round(Number(f.get('cashNow')) || 0) - todayNet;
           // Like the cash, what is owed now includes today's payments: keep them and correct what was owed before.
           const today = L.computeState(g, state.meeting).funds;
+          const tooLow = L.FUND_SOURCES.find((src) => {
+            const raw = f.get('fund_' + src);
+            return src !== 'rf' && raw !== null && raw !== '' && Math.round(Number(raw)) - today[src].in + today[src].repay < 0;
+          });
+          if (tooLow) { toast(tt('fund_below_today', { src: I.fundName(state.lang, tooLow) })); return; }
           g.funds = Object.fromEntries(L.FUND_SOURCES.map((src) => {
             const raw = f.get('fund_' + src);
             const t = today[src];

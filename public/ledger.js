@@ -293,6 +293,7 @@
       if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });
       if (issue.kind === 'name_unused') note('ask', 'name_unused', { m });
       if (issue.kind === 'fund_no_kind') note('ask', 'fund_no_kind', { src: issue.source, v: issue.amount });
+      if (issue.kind === 'fund_mixed') note('ask', 'fund_mixed', { src: issue.source });
       if (issue.kind === 'multi_out') note('ask', 'multi_out', { names: (issue.ids[0] === 'ALL' ? group.members.map((m) => m.id) : issue.ids).map((id) => (group.members.find((x) => x.id === id) || {}).name).join(', '), type: issue.type, v: issue.amount });
     }
 
@@ -320,7 +321,8 @@
   // Would this change leave the books impossible? Removing a saving that a later withdrawal used,
   // or a repayment whose cash a later loan was paid from, makes savings or cash go below zero.
   function removalBreaks(group, meeting, change) {
-    const sound = (s) => s.cash >= -0.5 && group.members.every((m) => s.rows[m.id].savingsAfter >= -0.5 && s.rows[m.id].loanAfter >= -0.5);
+    const sound = (s) => s.cash >= -0.5 && group.members.every((m) => s.rows[m.id].savingsAfter >= -0.5 && s.rows[m.id].loanAfter >= -0.5)
+      && FUND_SOURCES.every((src) => src === 'rf' || s.funds[src].before + s.funds[src].in - s.funds[src].repay >= -0.5); // never repay more than was owed
     const trial = JSON.parse(JSON.stringify(meeting));
     change(trial);
     return sound(computeState(group, meeting)) && !sound(computeState(group, trial));
@@ -535,6 +537,69 @@
     else items.push({ key: 'books', state: 'ok', p: { date: history[0].date } });
 
     return { score: items.filter((x) => x.state === 'ok').length, total: items.length, items };
+  }
+
+  // Repayment schedule. Every loan is repaid in equal instalments over the group's loan term (a number of
+  // meetings), from the meeting after it was given. A loan entered at setup is scheduled from the first
+  // meeting recorded. What is due is counted, not guessed: all instalments due so far minus all principal
+  // repaid so far, so paying ahead covers later meetings and a missed one carries forward as overdue.
+  // Interest is due at every meeting on the loan before it (interestDue), as the meeting checks already say.
+  const DEFAULT_TERM = 10;
+  const loanTerm = (group) => Math.min(60, Math.max(1, Math.round(Number(group.loanTerm) || DEFAULT_TERM)));
+  const instalmentOf = (amount, term) => Math.ceil(amount / term / 10) * 10; // rounded up to the next ₹10
+  function repaySchedule(group, meeting, history) {
+    const term = loanTerm(group);
+    const s = computeState(group, meeting);
+    const records = (history || []).slice().reverse(); // oldest first
+    const n = records.length; // the open meeting's place in the line
+    const rowsAt = records.map((h) => recordRows(h));
+    const rows = {};
+    const due = [];
+    for (const m of group.members) {
+      const today = s.rows[m.id];
+      if (!today || today.loanBefore <= 0) continue;
+      const tranches = [];
+      let paidBefore = 0;
+      const first = rowsAt.findIndex((r) => r[m.id] && Number.isFinite(r[m.id].loanAfter));
+      if (first === -1) tranches.push({ amount: today.loanBefore, start: n - 1 });
+      else {
+        const r0 = rowsAt[first][m.id];
+        const opening = r0.loanAfter - (r0.loan || 0) + (r0.repay || 0);
+        if (opening > 0) tranches.push({ amount: opening, start: first - 1 });
+        for (let k = first; k < n; k++) {
+          const r = rowsAt[k][m.id];
+          if (!r) continue;
+          if (r.loan > 0) tranches.push({ amount: r.loan, start: k });
+          paidBefore += r.repay || 0;
+        }
+      }
+      // Repayments go to the oldest loan first; each loan keeps its own schedule, so paying off an old loan
+      // early never counts towards a new one.
+      let pool = paidBefore;
+      let installment = 0;
+      for (const t of tranches) {
+        t.inst = instalmentOf(t.amount, term);
+        t.paid = Math.min(pool, t.amount);
+        pool -= t.paid;
+        if (t.amount - t.paid > 0) installment += t.inst;
+      }
+      const unpaidBy = (k) => tranches.reduce((a, t) => a + Math.max(0, Math.min(t.amount, t.inst * Math.max(0, k - t.start)) - t.paid), 0);
+      const owed = today.loanBefore;
+      const overdue = Math.min(owed, unpaidBy(n - 1));
+      const dueNow = Math.min(owed, unpaidBy(n));
+      installment = Math.min(installment, owed);
+      const interest = today.expectedInterest;
+      const row = {
+        loan: owed, installment, due: dueNow, overdue, missed: overdue > 0 && installment > 0 ? Math.ceil(overdue / installment) : 0,
+        paid: today.repay, left: Math.max(0, dueNow - today.repay), interest, interestPaid: today.interest,
+        meetingsLeft: installment > 0 ? Math.ceil(today.loanAfter / installment) : 0,
+      };
+      rows[m.id] = row;
+      const interestLeft = Math.max(0, interest - today.interest);
+      if (row.left > 0 || interestLeft > 0) due.push({ id: m.id, left: row.left, interestLeft, overdue: Math.max(0, overdue - today.repay) });
+    }
+    due.sort((a, b) => b.overdue - a.overdue || b.left - a.left);
+    return { term, rows, due };
   }
 
   // "Meena ko kitna loan de sakte hain?": the most the group can lend her today, and why.
@@ -845,7 +910,7 @@
 
   const api = { TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
     closeMeeting, recordRows, registerData, mergeLedgers, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
-    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet, fundState, FUND_SOURCES, FUND_KINDS };
+    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet, fundState, FUND_SOURCES, FUND_KINDS, repaySchedule, loanTerm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakLedger = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -96,6 +96,10 @@
     { cmd: 'summary', phrases: ['hisaab sunao', 'hisab sunao', 'hisaab batao', 'hisab batao', 'saaransh', 'summary', 'हिसाब सुनाओ',
       'हिसाब बताओ', 'हिसाब बोलो', 'सारांश', 'हिशोब सांगा',
       'हिशेब सांगा', 'হিসাব শোনাও', 'হিসাব বলো', 'கணக்கு சொல்', 'లెక్క చెప్పు'] },
+    // "who is due today?": everyone's instalment and interest due at this meeting, said aloud
+    { cmd: 'dues', phrases: ['kist baaki', 'kist baki', 'baaki kist', 'baki kist', 'kiski kist', 'kiska kist', 'overdue', 'who is due', 'dues today',
+      'installments due', 'instalments due', 'किस्त बाकी', 'बाकी किस्त', 'किसकी किस्त', 'किसका किस्त', 'हप्ता बाकी', 'बाकी हप्ता', 'कोणाचा हप्ता',
+      'कोणाचे हप्ते', 'কিস্তি বাকি', 'বাকি কিস্তি', 'কার কিস্তি', 'தவணை பாக்கி', 'யாருக்கு தவணை', 'நிலுவைத் தவணை', 'వాయిదా బాకీ', 'ఎవరి వాయిదా', 'బాకీ వాయిదా'] },
     { cmd: 'close', phrases: ['baithak band', 'baithak khatam', 'meeting band', 'close meeting', 'end meeting', 'बैठक बंद',
       'बैठक खत्म', 'बैठक ख़त्म', 'সভা শেষ', 'মিটিং শেষ', 'கூட்டம் முடி', 'సమావేశం ముగి', 'మీటింగ్ ముగి'] },
   ];
@@ -616,6 +620,12 @@
     }
     const hasAmount = items.some((x) => x.kind === 'num');
     const command = hasAmount ? null : detectCommand(text); // commands never carry an amount
+    if (command === 'dues' && named && !items.some((x) => x.kind === 'all')) {
+      // "Rekha overdue", "Rekha ki kist baaki": about Rekha alone, so her balance with what she owes today
+      result.command = 'balance';
+      result.memberId = named.id;
+      return result;
+    }
     if (command) {
       result.command = command;
       return result;
@@ -638,6 +648,10 @@
     // last before it (or the first one, in "5000 kist bank ko"), never to a member.
     const firstSrc = items.find((x) => x.kind === 'src');
     const fundMode = Boolean(firstSrc) && !items.some((x) => x.kind === 'name' || x.kind === 'ambiguous' || x.kind === 'all');
+    if (firstSrc && !fundMode && items.some((x) => x.kind === 'num')) {
+      result.issues.push({ kind: 'fund_mixed', source: firstSrc.source });
+      return result;
+    }
     const received = fundMode && words.some((w) => RECEIVED_SET.has(w));
     let source = firstSrc ? firstSrc.source : null;
     const FUND_KIND = { loan: 'in', repay: 'repay', interest: 'interest' };

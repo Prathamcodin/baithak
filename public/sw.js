@@ -69,6 +69,8 @@ self.addEventListener('fetch', (event) => {
       // other website must not be able to put words into the meeting.
       const site = req.headers.get('sec-fetch-site');
       if (site && site !== 'none' && site !== 'same-origin') return Response.redirect('./', 303);
+      const origin = req.headers.get('origin'); // older browsers send no Sec-Fetch-Site; a foreign Origin still gives it away
+      if (origin && origin !== 'null' && origin !== self.location.origin) return Response.redirect('./', 303);
       try {
         const form = await req.formData();
         const file = form.getAll('audio').find((f) => f && typeof f !== 'string' && f.size);

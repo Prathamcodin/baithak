@@ -76,6 +76,17 @@ function feed(raw) {
 
 // Returns the ledger in one fixed shape, or throws BadState if it is not a ledger.
 // Closed meetings sent as {id, stub: true, sig} stay stubs: the store fills them in.
+// An app still running an older cached copy does not know the group's own loans or the loan term.
+// When its save leaves them out, keep what is stored instead of resetting them to zero and 10.
+function keepStored(input, live) {
+  const g = input && input.group;
+  if (!g || typeof g !== 'object' || !live || !live.group) return input;
+  const add = {};
+  if (!('funds' in g)) add.funds = live.group.funds;
+  if (!('loanTerm' in g)) add.loanTerm = live.group.loanTerm;
+  return Object.keys(add).length ? { ...input, group: { ...g, ...add } } : input;
+}
+
 function normalize(s) {
   if (!isObj(s) || !isObj(s.group) || !Array.isArray(s.group.members) || !isObj(s.meeting) || !Array.isArray(s.history)) {
     throw new BadState('Not a Baithak ledger.');
@@ -127,6 +138,7 @@ function normalize(s) {
       interestRatePct: clamp(money(g.interestRatePct), 0, 100), // per month
       meetingFrequency: ['weekly', 'fortnightly', 'monthly'].includes(g.meetingFrequency) ? g.meetingFrequency : 'monthly',
       loanMultiple: clamp(money(g.loanMultiple), 0, 20), // loan limit: this many times a member's savings; 0 = no limit set
+      loanTerm: L.loanTerm(g), // loans are repaid in this many meetings (1 to 60; 10 if never set)
       openingCash: money(g.openingCash),
       funds: S.groupFunds(g.funds, money), // what the group owes the bank and the village organisation; rf: grants received
       members: people,
@@ -161,6 +173,7 @@ CREATE TABLE IF NOT EXISTS shg (
   interest_rate_pct REAL NOT NULL,            -- per month
   meeting_frequency TEXT NOT NULL DEFAULT 'monthly' CHECK (meeting_frequency IN ('weekly', 'fortnightly', 'monthly')),
   loan_multiple     REAL NOT NULL DEFAULT 0,  -- loan limit: this many times a member's savings; 0 = no limit set
+  loan_term         INTEGER NOT NULL DEFAULT 10, -- loans are repaid in this many meetings
   opening_cash      REAL NOT NULL,           -- cash before the open meeting
   funds             TEXT NOT NULL DEFAULT '{}' -- JSON: owed to the bank and the CIF, revolving fund received
 );
@@ -281,6 +294,7 @@ class SqliteStore {
     if (!columns('shg').includes('loan_multiple')) db.exec('ALTER TABLE shg ADD COLUMN loan_multiple REAL NOT NULL DEFAULT 0');
     if (!columns('register').includes('withdraw')) db.exec('ALTER TABLE register ADD COLUMN withdraw REAL NOT NULL DEFAULT 0');
     if (!columns('meetings').includes('sig')) db.exec('ALTER TABLE meetings ADD COLUMN sig TEXT');
+    if (!columns('shg').includes('loan_term')) db.exec('ALTER TABLE shg ADD COLUMN loan_term INTEGER NOT NULL DEFAULT 10');
     if (!columns('shg').includes('funds')) db.exec("ALTER TABLE shg ADD COLUMN funds TEXT NOT NULL DEFAULT '{}'");
     if (!columns('batches').includes('funds')) db.exec('ALTER TABLE batches ADD COLUMN funds TEXT');
     if (!columns('meetings').includes('funds')) db.exec('ALTER TABLE meetings ADD COLUMN funds TEXT');
@@ -319,7 +333,7 @@ class SqliteStore {
       entriesOf: p('SELECT * FROM entries WHERE meeting_id = ? ORDER BY position'),
       attendanceOf: p('SELECT * FROM attendance WHERE meeting_id = ? ORDER BY position'),
       registerOf: p('SELECT * FROM register WHERE meeting_id = ? ORDER BY position'),
-      group: p('INSERT INTO shg (id, name, village, monthly_saving, interest_rate_pct, meeting_frequency, loan_multiple, opening_cash, funds) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)'),
+      group: p('INSERT INTO shg (id, name, village, monthly_saving, interest_rate_pct, meeting_frequency, loan_multiple, loan_term, opening_cash, funds) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
       member: p('INSERT INTO members (id, position, name, names, aliases, phone, savings, loan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
       meeting: p(`INSERT INTO meetings (id, status, position, date, notes, started, started_at, closed_at,
         opening_cash, closing_cash, savings_total, loans_total, totals, sig, funds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
@@ -382,7 +396,7 @@ class SqliteStore {
   groupOf(g) {
     return {
       name: g.name, village: g.village, monthlySaving: g.monthly_saving, interestRatePct: g.interest_rate_pct,
-      meetingFrequency: g.meeting_frequency, loanMultiple: g.loan_multiple || 0, openingCash: g.opening_cash,
+      meetingFrequency: g.meeting_frequency, loanMultiple: g.loan_multiple || 0, loanTerm: g.loan_term || 10, openingCash: g.opening_cash,
       funds: S.groupFunds(JSON.parse(g.funds || '{}'), money),
       members: this.q.members.all().map((m) => ({
         id: m.id, name: m.name, names: JSON.parse(m.names), aliases: JSON.parse(m.aliases), phone: m.phone, savings: m.savings, loan: m.loan,
@@ -456,7 +470,7 @@ class SqliteStore {
   // Saves the ledger if nobody else saved since baseRev. Closed meetings that did not change are
   // left in place, so a save during a meeting writes only the group, its members and that meeting.
   write(baseRev, input) {
-    const s = normalize(input);
+    const s = normalize(keepStored(input, this.live()));
     const db = this.db;
     const q = this.q;
     db.exec('BEGIN IMMEDIATE');
@@ -473,7 +487,7 @@ class SqliteStore {
       for (const id of stored.keys()) if (!keep.has(id)) q.dropMeeting.run(id);
       db.exec("DELETE FROM meetings WHERE status = 'open'; DELETE FROM members; DELETE FROM shg;");
       const g = s.group;
-      q.group.run(g.name, g.village, g.monthlySaving, g.interestRatePct, g.meetingFrequency, g.loanMultiple, g.openingCash, JSON.stringify(g.funds));
+      q.group.run(g.name, g.village, g.monthlySaving, g.interestRatePct, g.meetingFrequency, g.loanMultiple, g.loanTerm, g.openingCash, JSON.stringify(g.funds));
       g.members.forEach((m, i) => q.member.run(m.id, i, m.name, JSON.stringify(m.names), JSON.stringify(m.aliases), m.phone, m.savings, m.loan));
 
       const saveBatches = (meetingId, batches) => batches.forEach((b, i) => {
@@ -572,7 +586,7 @@ class JsonStore {
   }
 
   write(baseRev, input) {
-    const s = normalize(input);
+    const s = normalize(keepStored(input, this.live()));
     const before = new Map(((this.data.state && this.data.state.history) || []).map((h) => [h.id, h]));
     const stale = s.history.some((h) => h.stub && (!before.has(h.id) || this.sigOf(before.get(h.id)) !== h.sig));
     if (baseRev !== this.data.rev || stale) return { ok: false, ...this.read(haveOf(s)) };
