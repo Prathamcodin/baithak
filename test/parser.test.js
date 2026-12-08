@@ -350,3 +350,32 @@ test('found by the accuracy sets (eval/): name said last, Tamil thousands, lauta
   assert.deepEqual(p("Sunita didn't come today").attendance, [{ memberId: 'm1', present: false }]);
   assert.deepEqual(p('Sunita did not come').attendance, [{ memberId: 'm1', present: false }]);
 });
+
+test('an amount said twice is one amount, not a huge one', () => {
+  assert.equal(readNumber('paanch sau paanch sau'.split(' '), 0).value, 500);
+  assert.equal(readNumber('ek hazaar ek hazaar'.split(' '), 0).value, 1000);
+  assert.equal(readNumber('1 hazaar 1 hazaar'.split(' '), 0).value, 1000);
+  assert.equal(readNumber('ek lakh pachaas hazaar'.split(' '), 0).value, 150000, 'different multipliers still join');
+  assert.equal(readNumber('teen hazaar do sau pachaas'.split(' '), 0).value, 3250);
+});
+
+test('paise are left out, never read as rupees', () => {
+  const r = parse('Sunita 50 paise bachat', M);
+  assert.deepEqual(r.entries, []);
+  assert.equal(r.paise, true);
+  assert.deepEqual(parse('Sunita 100 rupaye 50 paise bachat', M).entries.map((e) => e.amount), [100]);
+});
+
+test('two members with the same full name are asked about, not guessed', () => {
+  const twins = [{ id: 'a', name: 'Sunita Devi' }, { id: 'b', name: 'Sunita Devi' }];
+  const r = parse('Sunita Devi 100 bachat', twins);
+  assert.deepEqual(r.entries, []);
+  assert.ok(r.issues.some((i) => i.kind === 'ambiguous'));
+});
+
+test('"sab 500 loan" asks instead of lending to the whole group', () => {
+  const r = parse('sab 500 loan', M);
+  assert.deepEqual(r.entries, []);
+  assert.ok(r.issues.some((i) => i.kind === 'multi_out'));
+  assert.ok(parse('sab 100 bachat', M).entries.length > 0, 'savings from everyone still work');
+});

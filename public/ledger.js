@@ -246,7 +246,7 @@
       if (issue.kind === 'negative') note('ask', 'negative', {});
       if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });
       if (issue.kind === 'name_unused') note('ask', 'name_unused', { m });
-      if (issue.kind === 'multi_out') note('ask', 'multi_out', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(', '), type: issue.type, v: issue.amount });
+      if (issue.kind === 'multi_out') note('ask', 'multi_out', { names: (issue.ids[0] === 'ALL' ? group.members.map((m) => m.id) : issue.ids).map((id) => (group.members.find((x) => x.id === id) || {}).name).join(', '), type: issue.type, v: issue.amount });
     }
 
     if (!kept.length && !attendance.length && !notes.some((n) => n.level === 'ask' || n.level === 'warn')) note('ask', 'not_understood', {});
@@ -663,7 +663,26 @@
   // closed more meetings wins whole, because balances carry forward from each closed meeting.
   function mergeLedgers(mine, theirs) {
     const closedIds = (st) => st.history.map((h) => h.id).join();
-    if (closedIds(mine) !== closedIds(theirs)) return mine.history.length >= theirs.history.length ? mine : theirs;
+    if (closedIds(mine) !== closedIds(theirs)) {
+      // One device closed meetings the other had not seen: its ledger wins. Sentences the other device
+      // added to its open meeting meanwhile are not lost: those the winner has nowhere (not open, not in a
+      // closed meeting, not removed) are carried into the winner's open meeting.
+      const win = mine.history.length >= theirs.history.length ? mine : theirs;
+      const lose = win === mine ? theirs : mine;
+      const seen = new Set([...win.meeting.batches, ...win.history.flatMap((h) => h.batches || [])].map((b) => b.id));
+      for (const id of [...win.removed.batches, ...lose.removed.batches]) seen.add(id);
+      const live = new Set(win.group.members.map((m) => m.id));
+      const extra = lose.meeting.batches
+        .filter((b) => !seen.has(b.id))
+        .map((b) => ({ ...copy(b), entries: b.entries.filter((e) => live.has(e.memberId)), attendance: b.attendance.filter((a) => live.has(a.memberId)) }))
+        .filter((b) => b.entries.length || b.attendance.length);
+      if (!extra.length) return win;
+      const out = copy(win);
+      out.meeting.batches.push(...extra);
+      if (!out.meeting.started) Object.assign(out.meeting, { started: true, date: localDate(), startedAt: new Date().toISOString() });
+      out.updatedAt = Date.now();
+      return out;
+    }
     const newer = (mine.updatedAt || 0) >= (theirs.updatedAt || 0) ? mine : theirs;
     const older = newer === mine ? theirs : mine;
     const out = copy(newer);

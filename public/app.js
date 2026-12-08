@@ -12,6 +12,13 @@
   const $ = (id) => document.getElementById(id);
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // One spreadsheet cell. Text that a spreadsheet would run as a formula (=, +, -, @, or a tab or
+  // return first, even after spaces) is written with a leading apostrophe; numbers stay numbers.
+  const csvCell = (v) => {
+    let t = String(v == null ? '' : v);
+    if (typeof v === 'string' && /^\s*[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return `"${t.replace(/"/g, '""')}"`;
+  };
   const R = I.rupees;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -241,6 +248,7 @@
     const mt = st.meeting;
     const dropped = new Set();
     st.group.members = st.group.members.filter((m) => {
+      if (!m || typeof m !== 'object') return false;
       const clean = P.cleanName(m.name);
       if (clean) m.name = clean;
       else if ((m.savings || 0) > 0 || (m.loan || 0) > 0) m.name = '?';
@@ -710,6 +718,7 @@
     if (bind) bind($('modalBody'));
   }
   const closeModal = () => $('modal').close();
+  $('modal').addEventListener('close', () => stopListenOnce()); // a mic opened from a dialog stops with it
   $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
 
   // ---------- motion: counting numbers ----------
@@ -958,12 +967,18 @@
     for (const t of texts) handleText(t, []);
   }
 
+  // True while the mic is being opened (the permission prompt may be up): a second tap must not open a second one.
+  let micStarting = false;
   async function startWispr() {
+    if (micStarting || wisprRec) return;
+    micStarting = true;
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
       return micError(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'not-allowed' : 'audio-capture', true);
+    } finally {
+      micStarting = false;
     }
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     const recorder = new MediaRecorder(stream);
@@ -1038,6 +1053,7 @@
   // The big mic: starts today's meeting if it has not started, then listens.
   function toggleMic() {
     if (wisprBusy) { toast(tt('transcribing')); return; } // the last sentence is still being written down
+    if (micStarting) return; // the mic is still opening
     if (orbMode === 'listening' && wisprRec) { wisprRec.stop(); return; }
     if (orbMode === 'listening' && recognizer) { try { recognizer.stop(); } catch (e) { /* ignore */ } return; }
     if (!state.group.members.length) { location.hash = '#/meeting'; return; }
@@ -1068,10 +1084,21 @@
     }
   }
   // One short utterance, e.g. a member's name during setup.
+  let onceRec = null;
+  function stopListenOnce() {
+    if (!onceRec) return;
+    const r = onceRec;
+    onceRec = null;
+    r.onresult = null;
+    r.onerror = null;
+    try { r.abort(); } catch (e) { /* ignore */ }
+  }
   function listenOnce(onText, onState) {
     if (!SR) return toast(tt('mic_unsupported'));
+    if (onceRec || orbMode === 'listening') return; // already listening
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     const rec = new SR();
+    onceRec = rec;
     rec.lang = I.langInfo(state.lang).speech;
     rec.interimResults = false;
     rec.continuous = false;
@@ -1085,8 +1112,13 @@
       else toast(tt('not_a_name'));
     };
     rec.onerror = (ev) => { got = true; micError(ev.error, false); };
-    rec.onend = () => { if (!got) toast(tt('mic_nospeech')); if (onState) onState(false); };
-    try { rec.start(); } catch (e) { return; }
+    rec.onend = () => {
+      const current = onceRec === rec;
+      if (current) onceRec = null;
+      if (!got && current) toast(tt('mic_nospeech'));
+      if (onState) onState(false);
+    };
+    try { rec.start(); } catch (e) { onceRec = null; return; }
     if (onState) onState(true);
   }
 
@@ -1607,7 +1639,7 @@
         <div class="card">
           <div class="card-head"><h3>${esc(tt('active_loans'))}</h3><a class="link" href="#/members" data-loans>${esc(tt('view_all'))} ${icon('arrow')}</a></div>
           <div class="rows">${loans.length ? loans.slice(0, 5).map((m) => `
-            <a class="row" href="#/members/${m.id}"><span class="avatar" style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</span>
+            <a class="row" href="#/members/${esc(m.id)}"><span class="avatar" style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</span>
               <div class="grow"><div class="title">${esc(nm(m))}</div><div class="bar"><span style="width:${Math.round((s.rows[m.id].loanAfter / maxLoan) * 100)}%"></span></div></div>
               <div class="end num">${R(s.rows[m.id].loanAfter)}</div></a>`).join('') + (loans.length > 5 ? `<a class="link more-link" href="#/members" data-loans>${esc(tt('and_more', { n: loans.length - 5 }))} ${icon('arrow')}</a>` : '') : `<div class="empty">${esc(tt('no_loans'))}</div>`}
           </div>
@@ -1831,7 +1863,7 @@
           <div class="orb-hint">${SR || useWispr() ? esc(tt('speak_prompt')) + (matchMedia('(pointer: fine)').matches ? ' · Ctrl + Space' : '') : esc(tt('mic_unsupported'))}</div>
           ${useWispr() ? `<div class="engine-badge" title="${esc(tt('wispr_on'))}">${icon('spark')}Wispr Flow</div>` : ''}
           <div class="captions" id="captions"></div>
-          <form class="composer" id="composer"><input id="composerInput" autocomplete="off" placeholder="${esc(tt('type_placeholder'))}" aria-label="${esc(tt('type_placeholder'))}"><button aria-label="Add">${icon('send')}</button></form>
+          <form class="composer" id="composer"><input id="composerInput" autocomplete="off" placeholder="${esc(tt('type_placeholder'))}" aria-label="${esc(tt('type_placeholder'))}"><button aria-label="${esc(tt('add'))}">${icon('send')}</button></form>
           <div class="say-label">${esc(tt('try_saying'))}</div>
           <div class="says">${I.samples(state.lang, state.group, s).filter(Boolean).map((p) => `<button class="say" data-say="${esc(p)}">${esc(p)}</button>`).join('')}</div>
           <div class="studio-actions">
@@ -1885,7 +1917,7 @@
     const r = s.rows[m.id];
     const today = L.TYPES.filter((t) => r[t]).map((t) => `<span class="tag ${t}">${esc(I.typeWord(state.lang, t))} ${R(r[t])}</span>`).join('');
     const others = m.name !== nm(m) ? m.name : m.names.hi;
-    return `<a class="mcard${lastTouched.has(m.id) ? ' flash' : ''}${r.attendance === false ? ' absent' : ''}" href="#/members/${m.id}">
+    return `<a class="mcard${lastTouched.has(m.id) ? ' flash' : ''}${r.attendance === false ? ' absent' : ''}" href="#/members/${esc(m.id)}">
       ${flagged.has(m.id) ? `<span class="flagb">${esc(tt('check_badge'))}</span>` : ''}
       <div class="head"><span class="avatar" style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</span>
         <div class="who"><b>${esc(nm(m))}</b><small>${esc(others)}</small></div>${statusPill(r.attendance)}</div>
@@ -2403,11 +2435,7 @@
   function downloadCsv() {
     const g = state.group;
     const s = L.computeState(g, state.meeting);
-    const q = (v) => {
-      let t = String(v == null ? '' : v);
-      if (typeof v === 'string' && /^[=+\-@]/.test(t)) t = "'" + t; // never run as a spreadsheet formula
-      return `"${t.replace(/"/g, '""')}"`;
-    };
+    const q = csvCell;
     const row = (cells) => cells.map(q).join(',');
     const lines = [row([g.name, g.village, liveDate()]), ''];
     lines.push(row(['Member', 'Present', 'Saving', 'Repayment', 'Interest', 'New loan', 'Fine', 'Savings withdrawn', 'Total saved', 'Loan due', 'Phone']));
@@ -3017,7 +3045,7 @@
       bind() {
         $('ngoPrint').onclick = () => window.print();
         $('ngoCsv').onclick = () => {
-          const q = (v) => `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`;
+          const q = csvCell;
           const head = [tt('ngo_col_group'), tt('ngo_col_village'), tt('ngo_members'), tt('ngo_col_meet3'), tt('ngo_m_attendance') + ' %', tt('ngo_savings') + ' %', tt('ngo_col_rep') + ' %', tt('ngo_col_score') + ' %', tt('ngo_col_grade'), tt('ngo_col_issue')];
           const lines = [head, ...rows.map((r) => [r.name, r.village, r.members, r.meet, r.att, r.sav, r.rep, r.score, r.grade, r.issue])].map((l) => l.map(q).join(','));
           const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -3103,6 +3131,9 @@
     $('langBtn').innerHTML = `${icon('globe')}<span class="lbl">${esc(I.langInfo(state.lang).native)}</span>`;
     $('speakBtn').innerHTML = speakerIcon();
     $('speakBtn').setAttribute('aria-pressed', String(state.speak));
+    $('speakBtn').setAttribute('aria-label', tt('speak_replies'));
+    $('langBtn').setAttribute('aria-label', tt('language'));
+    $('fab').setAttribute('aria-label', tt('tap_speak'));
     $('speakBtn').dataset.tip = tt(state.speak ? 'replies_on' : 'replies_off');
     const dark = document.documentElement.dataset.theme === 'dark';
     $('themeBtn').innerHTML = icon(dark ? 'sun' : 'moon');
@@ -3122,9 +3153,10 @@
     const { page, id } = route();
     renderShell(page);
     const view = $('view');
+    const dec = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
     const builder = { home: homePage, meeting: meetingPage, register: registerPage, members: id ? () => memberPage(id) : membersPage,
-      meetings: id ? () => meetingRecordPage(decodeURIComponent(id)) : reportsPage, reports: reportsPage, settings: settingsPage, bankfile: bankFilePage,
-      ngo: id === 'report' ? ngoReportPage : id ? () => ngoGroupPage(decodeURIComponent(id)) : ngoPage }[page] || homePage;
+      meetings: id ? () => meetingRecordPage(dec(id)) : reportsPage, reports: reportsPage, settings: settingsPage, bankfile: bankFilePage,
+      ngo: id === 'report' ? ngoReportPage : id ? () => ngoGroupPage(dec(id)) : ngoPage }[page] || homePage;
     chartId = 0;
     chartSlots.length = 0;
     const pageData = builder();
@@ -3178,10 +3210,10 @@
   let updateReady = false;
   function applyUpdate() {
     if (!updateReady || isBusy() || notesFlush || orbMode === 'speaking') return;
-    updateReady = false;
     let last = 0;
     try { last = Number(sessionStorage.getItem('baithak.updatedAt')) || 0; } catch (e) { /* ignore */ }
-    if (Date.now() - last < 60000) return;
+    if (Date.now() - last < 60000) return; // stays ready: the 10-second timer tries again after the minute
+    updateReady = false;
     try { sessionStorage.setItem('baithak.updatedAt', String(Date.now())); } catch (e) { /* ignore */ }
     location.reload();
   }
@@ -3206,7 +3238,11 @@
   $('fab').onclick = toggleMic;
   window.addEventListener('hashchange', () => { if (route().page !== 'members') lastTouched = new Set(); render(); });
   document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && e.ctrlKey && state.onboarded) { e.preventDefault(); toggleMic(); }
+    if (e.code === 'Space' && e.ctrlKey && state.onboarded) {
+      e.preventDefault();
+      if (e.repeat || $('modal').open) return; // held down, or a dialog is open
+      toggleMic();
+    }
   });
 
   if (!location.hash) location.replace('#/home');

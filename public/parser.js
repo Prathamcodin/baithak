@@ -100,6 +100,8 @@
       'बैठक खत्म', 'बैठक ख़त्म', 'সভা শেষ', 'মিটিং শেষ', 'கூட்டம் முடி', 'సమావేశం ముగి', 'మీటింగ్ ముగి'] },
   ];
 
+  const PAISE_SET = new Set(['paise', 'paisa', 'paisay', 'pase', 'पैसे', 'पैसा', 'পয়সা', 'பைசா', 'పైసలు', 'పైసా']);
+
   // Number words. UNITS add up, MULTIPLIERS scale, FRACTIONS stand alone, MODIFIERS change the next number.
   const UNITS = {
     // Hindi and Hinglish
@@ -322,10 +324,16 @@
     const all = [];
     const full = new Map(); // "sunita devi" -> id, so "Sunita Devi" and "Sab Devi" are read whole
     const ambiguous = new Map(); // "sunita" -> [ids] when two members share it
+    const fullShared = new Set(); // two members with the same full name: read word by word, so it is asked
     for (const m of members) {
       // "Kamla Devi" is also reachable as "Kamla": speech arrives one word at a time.
       const names = [m.name, ...Object.values(m.names || {}), ...(m.aliases || [])].filter(Boolean).map((n) => cleanName(n) || n);
-      for (const n of names) { const k = normalizeText(n); if (k.includes(' ')) full.set(k, m.id); }
+      for (const n of names) {
+        const k = normalizeText(n);
+        if (!k.includes(' ')) continue;
+        if (full.has(k) && full.get(k) !== m.id) fullShared.add(k);
+        else full.set(k, m.id);
+      }
       const words = names.flatMap((n) => normalizeWord(n).split(/\s+/)).filter((w) => w.length >= 2 && !FILLER_SET.has(w));
       const spellings = [...names, ...words];
       for (const alias of spellings) {
@@ -340,6 +348,7 @@
         all.push({ key, stem: stem(key), pkey: phoneticKey(key), id: m.id });
       }
     }
+    for (const k of fullShared) full.delete(k);
     return { exact, all, full, ambiguous };
   }
 
@@ -397,12 +406,15 @@
     let j = i;
     let consumed = false;
     let lastMult = 0;
+    const usedMult = new Set(); // "paanch sau paanch sau" is one amount said twice, not 50,500
     while (j < tokens.length && isNumberToken(tokens[j])) {
       const tok = tokens[j];
       if (tok in MOD_N) {
         modifier = MOD_N[tok];
       } else if (tok in MULT_N) {
         const m = MULT_N[tok];
+        if (m >= 100 && usedMult.has(m)) break;
+        usedMult.add(m);
         if (lastMult && m <= lastMult && current === 0 && total === 0) break;
         if (lastMult && m <= lastMult && consumed && /^\D/.test(tokens[j - 1]) && (tokens[j - 1] in MULT_N)) break;
         if (current === 0) { current = 1 + modifier; modifier = 0; } // "sava sau" = 125
@@ -419,6 +431,9 @@
         // the previous number, and a word joins only after a round hundred ("paanch sau pachaas").
         // ...but "2 hazaar 5 sau" is one amount: a smaller number right after "hazaar" or "sau" joins it.
         if (consumed && !(lastMult && v < lastMult) && (/^\d/.test(tok) || current % 100 !== 0)) break;
+        // "ek hazaar ek hazaar": the second "ek" starts the same amount again.
+        const after = tokens[j + 1];
+        if (consumed && after in MULT_N && MULT_N[after] >= 100 && usedMult.has(MULT_N[after])) break;
         lastMult = 0;
         if (modifier) {
           v += modifier;
@@ -442,6 +457,9 @@
       const nextTok = tokens[i + 1];
       if (isNumberToken(tok)) {
         const { value, next } = readNumber(tokens, i);
+        // "50 paise": less than a rupee, and the books are kept in whole rupees. Left out and said so,
+        // never read as 50 rupees.
+        if (PAISE_SET.has(tokens[next])) { out.paise = true; i = next; continue; }
         out.push({ kind: 'num', value, paise: readNumber(tokens, i).paise, raw: tokens.slice(i, next).join(' ') });
         i = next - 1;
         continue;
@@ -577,7 +595,7 @@
       });
     }
     if (items.some((x) => x.kind === 'minus')) { result.issues.push({ kind: 'negative' }); return result; }
-    result.paise = items.some((x) => x.kind === 'num' && x.paise);
+    result.paise = Boolean(items.paise) || items.some((x) => x.kind === 'num' && x.paise);
     // "loan 500 wapas", "loan chukaya": the loan is what is being repaid, not a new loan.
     // "bachat 500 wapas", "bachat nikali": the savings are being paid out.
     // Only when the word names what the next amount is for: in "2000 loan 500 kist" the loan has its own amount.
@@ -627,8 +645,9 @@
     const emit = (type, amount, raw) => {
       if (!(amount > 0)) { result.issues.push({ kind: 'no_amount', memberId: one(), type }); used = true; return; } // "Sunita 0 bachat"
       if (!targets.length) { if (!sawAmbiguous) result.issues.push({ kind: 'no_name', type, amount, raw }); }
-      else if (adjacent && targets.length > 1 && (type === 'loan' || type === 'withdraw')) {
+      else if (((adjacent && targets.length > 1) || targets[0] === 'ALL') && (type === 'loan' || type === 'withdraw')) {
         // Money going out is never shared out on a guess: each name is said with its own amount.
+        // "sab 500 loan" too: a misheard "sab" must not lend to the whole group.
         result.issues.push({ kind: 'multi_out', ids: targets.slice(), type, amount });
       } else for (const t of targets) result.entries.push(mixed && type === 'repay' ? { memberId: t, type, amount, withInterest: true } : { memberId: t, type, amount });
       for (const d of deferred.splice(0)) for (const t of d.targets) result.entries.push({ memberId: t, type, amount: d.num.value });

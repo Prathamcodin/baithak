@@ -267,10 +267,23 @@ test('merge: a phone that closed a meeting wins over one that did not', () => {
   const [a, b] = twoPhones();
   L.closeMeeting(a.group, a.meeting, a.history);
   a.meeting = L.nextMeeting();
-  say(b.group, b.meeting, 'Meena 100 bachat');
   b.updatedAt = 99;
-  assert.equal(L.mergeLedgers(a, b), a);
+  assert.equal(L.mergeLedgers(a, b), a, 'nothing new on the other phone: the closed ledger as it is');
   assert.equal(L.mergeLedgers(b, a), a);
+});
+
+test('merge: a sentence said on the other phone while this one closed the meeting is kept, not lost', () => {
+  const [a, b] = twoPhones();
+  say(b.group, b.meeting, 'Meena 100 bachat'); // phone B, still in the meeting
+  b.updatedAt = 99;
+  L.closeMeeting(a.group, a.meeting, a.history); // phone A closes it without B's sentence
+  a.meeting = L.nextMeeting();
+  for (const m of [L.mergeLedgers(a, b), L.mergeLedgers(b, a)]) {
+    assert.equal(m.history.length, 1, "A's closed meeting stands");
+    assert.deepEqual(m.meeting.batches.map((x) => x.text), ['Meena 100 bachat'], "B's sentence moves to the open meeting");
+    assert.ok(m.meeting.started && m.meeting.date);
+    assert.equal(L.computeState(m.group, m.meeting).totals.saving, 100);
+  }
 });
 
 test('merge: a meeting started on one phone stays started', () => {
