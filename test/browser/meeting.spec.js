@@ -86,3 +86,17 @@ test('in Tamil, the app and the ledger are in Tamil', async ({ page }) => {
   await expect(page.locator('#feed .tag.saving')).toContainText('சுனிதா');
   await expectCash(page, 4300);
 });
+
+test('in Kannada, the app and the ledger are in Kannada', async ({ page }) => {
+  await useLanguage(page, 'kn');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'kn');
+  await startMeeting(page);
+  await say(page, 'ಸುನೀತಾ ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ. ರೇಖಾ ಐನೂರು ಕಂತು ಅರವತ್ತು ಬಡ್ಡಿ');
+  await expect(page.locator('#feed .tag.saving')).toContainText('ಉಳಿತಾಯ');
+  await expect(page.locator('#feed')).toContainText('ಸರಿಯೇ?'); // "Is this right?" in Kannada
+  await expectCash(page, 4860);
+  await say(page, 'ಕಮಲಾ ಬಂದಿಲ್ಲ');
+  await say(page, 'ಸಭೆ ಮುಗಿಸಿ');
+  await expect(page.locator('#countIn')).toBeVisible();
+  await expect(page.locator('.modal, dialog').first()).toContainText('ನಗದು ಪೆಟ್ಟಿಗೆ ಎಣಿಸಿ');
+});
