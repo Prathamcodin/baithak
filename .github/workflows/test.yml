@@ -49,6 +49,8 @@ jobs:
     name: docker compose up starts on a fresh clone
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      ACCESS_PIN: ci-only-pin-2468 # Docker refuses to start without a PIN; this one exists only in this test run
     steps:
       - uses: actions/checkout@v4
       - name: Build and wait until the health check passes

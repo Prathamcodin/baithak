@@ -236,7 +236,7 @@ test('passbook links: a signed one checks out, a changed or made-up one does not
     const payload = PB.encode(PB.make({ lang: 'hi', groupName: 'Test', date: '2026-12-01', member: { name: 'Asha', names: {} }, row: { saving: 100, savingsAfter: 1100, loanAfter: 0 } }));
     const sig = L.hmacHex(key, payload).slice(0, 32);
     const check = (p, sg) => call(s.port, 'POST', '/api/passbook/check', { headers: JSON_TYPE, body: { p, s: sg } });
-    assert.deepEqual((await check(payload, sig)).json, { ok: true });
+    assert.equal((await check(payload, sig)).json.ok, true);
     const forged = PB.encode({ ...PB.decode(payload), s: 999999 });
     assert.deepEqual((await check(forged, sig)).json, { ok: false }, 'balances changed: no longer matches');
     assert.equal((await check(payload, 'nothex')).status, 400);
@@ -259,4 +259,28 @@ test('passbook key is made once and kept beside the ledger', () => {
   createServer({ keyDir: dir, store: { close() {} } });
   assert.equal(fs.readFileSync(require('path').join(dir, 'passbook.key'), 'utf8'), k);
   a.close();
+});
+
+test('a genuine passbook from an older meeting is told apart: the check says when the group last met', async () => {
+  const L = require('../public/ledger.js');
+  const PB = require('../public/passbook.js');
+  const s = await start({ pin: '246810' });
+  try {
+    const st = sampleState();
+    s.store.write(0, st);
+    const key = (await call(s.port, 'POST', '/api/pull', { headers: { ...JSON_TYPE, 'X-Baithak-Pin': '246810' }, body: { have: {} } })).json.passbookKey;
+    const payload = PB.encode(PB.make({ lang: 'en', groupName: 'T', date: '2000-01-01', member: { name: 'Asha', names: {} }, row: { savingsAfter: 1, loanAfter: 0 } }));
+    const r = await call(s.port, 'POST', '/api/passbook/check', { headers: JSON_TYPE, body: { p: payload, s: L.hmacHex(key, payload).slice(0, 32) } });
+    assert.equal(r.json.ok, true);
+    assert.equal(r.json.latest, st.history[0].date);
+    const bad = await call(s.port, 'POST', '/api/passbook/check', { headers: JSON_TYPE, body: { p: payload, s: '0'.repeat(32) } });
+    assert.deepEqual(bad.json, { ok: false }, 'nothing about the group is told for a link that does not match');
+  } finally { s.close(); }
+});
+
+test('PASSBOOK_KEY must be 64 hex characters', () => {
+  const { execFileSync } = require('child_process');
+  const run = (k) => { try { execFileSync(process.execPath, ['-e', "require('./server.js').createServer({ store: { close() {} } })"], { env: { ...process.env, PASSBOOK_KEY: k }, cwd: require('path').join(__dirname, '..'), stdio: 'pipe' }); return 'ok'; } catch (e) { return String(e.stderr); } };
+  assert.match(run('short'), /64 hex/);
+  assert.equal(run('a'.repeat(64)), 'ok');
 });

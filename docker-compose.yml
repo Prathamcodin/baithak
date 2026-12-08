@@ -15,6 +15,9 @@ services:
       - TRUST_PROXY=${TRUST_PROXY:-}
       - WISPR_API_KEY=${WISPR_API_KEY:-}
       - WISPR_DAILY_LIMIT=${WISPR_DAILY_LIMIT:-}
+      # Optional: the passbook signing key (64 hex characters). Set it if the data folder may be wiped,
+      # so passbooks already sent keep showing as checked. Without it a key is made in the data folder.
+      - PASSBOOK_KEY=${PASSBOOK_KEY:-}
     volumes:
       # The SQLite ledger survives restarts and rebuilds.
       - baithak-data:/app/data

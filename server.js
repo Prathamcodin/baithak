@@ -25,6 +25,7 @@ const HOST = process.env.HOST || (ACCESS_PIN || ALLOW_NO_PIN ? '0.0.0.0' : '127.
 // Optional. With a Wispr Flow API key the app sends meeting audio to Wispr Flow for speech-to-text;
 // without one it uses the browser's own speech recognition. The key never leaves the server.
 const WISPR_API_KEY = process.env.WISPR_API_KEY || '';
+const PASSBOOK_KEY = process.env.PASSBOOK_KEY || ''; // optional: 64 hex characters; otherwise a key is kept in the data folder
 const WISPR_API_URL = process.env.WISPR_API_URL || 'https://platform-api.wisprflow.ai/api/v1/dash/api';
 const dailyLimit = Number(process.env.WISPR_DAILY_LIMIT);
 const WISPR_DAILY_LIMIT = Number.isFinite(dailyLimit) && dailyLimit > 0 ? Math.floor(dailyLimit) : 1000;
@@ -363,6 +364,11 @@ function passbookKey(dir) {
   try { fs.linkSync(tmp, file); } catch (e) { if (e.code !== 'EEXIST') throw e; } finally { fs.unlinkSync(tmp); }
   return read();
 }
+function envKey(k) {
+  if (!k) return '';
+  if (!/^[0-9a-f]{64}$/i.test(k)) throw new Error('PASSBOOK_KEY must be 64 hex characters (for example: openssl rand -hex 32).');
+  return k.toLowerCase();
+}
 const passbookSig = (key, payload) => crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(payload, 'utf8').digest('hex').slice(0, 32);
 
 // POST /api/passbook/check {p, s}: does this passbook link match the group's book? Open to members
@@ -386,7 +392,17 @@ async function handlePassbookCheck(ctx, req, res) {
     return sendJson(res, 400, { error: 'Not a passbook.' });
   }
   const ok = crypto.timingSafeEqual(Buffer.from(passbookSig(ctx.passbookKey, p)), Buffer.from(s));
-  return sendJson(res, 200, { ok });
+  // A genuine but old passbook: say when the group last met, so last year's balance is not taken for today's.
+  return sendJson(res, 200, ok ? { ok, latest: lastMeetingDate(ctx) } : { ok });
+}
+function lastMeetingDate(ctx) {
+  const rev = ctx.store.rev();
+  if (ctx.lastMeeting && ctx.lastMeeting.rev === rev) return ctx.lastMeeting.date;
+  const st = ctx.store.read().state;
+  // the latest by date, not the last one closed: a back-dated meeting can be closed after a newer one
+  const date = ((st && st.history) || []).reduce((m, h) => (h && typeof h.date === 'string' && h.date > m ? h.date : m), '');
+  ctx.lastMeeting = { rev, date };
+  return date;
 }
 
 function createServer(opts) {
@@ -400,7 +416,7 @@ function createServer(opts) {
     wispr: { key: o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
     sms: { key: o.smsKey !== undefined ? o.smsKey : SMS_API_KEY, url: o.smsUrl !== undefined ? o.smsUrl : SMS_API_URL },
     limits: { pinFails: new Map(), pinFailsAll: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map(), saves: new Map(), checks: new Map() },
-    passbookKey: o.passbookKey || passbookKey(o.store ? o.keyDir : (o.keyDir || DATA_DIR)),
+    passbookKey: o.passbookKey || envKey(PASSBOOK_KEY) || passbookKey(o.store ? o.keyDir : (o.keyDir || DATA_DIR)),
     client: (req) => clientKey(req, trustProxy),
   };
   const { limits } = ctx;

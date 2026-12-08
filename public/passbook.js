@@ -75,16 +75,23 @@
     // Checked with the group's book on the server: 'ok', 'bad' (made up or changed), or 'none' (no signature,
     // or the server cannot be reached). Never shown as genuine unless the server said so.
     let check = d.sig ? 'wait' : 'none';
+    let latest = ''; // 'old': genuine, but the group has met since
     const showCheck = () => {
       const el = $('pbCheck');
       el.className = 'pb-check ' + check;
-      el.textContent = I.t(lang, { wait: 'pb_checking', ok: 'pb_check_ok', bad: 'pb_check_bad', none: 'pb_check_none' }[check]);
+      el.textContent = check === 'old'
+        ? I.noteText(lang, { code: 'pb_check_old', p: { date: latest } }, { members: [] })
+        : I.t(lang, { wait: 'pb_checking', ok: 'pb_check_ok', bad: 'pb_check_bad', none: 'pb_check_none' }[check]);
       $('pbCard').classList.toggle('forged', check === 'bad');
     };
     if (d.sig) {
       fetch('api/passbook/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p: d.sig.payload, s: d.sig.sig }) })
         .then((r) => (r.ok ? r.json() : null))
-        .then((j) => { check = j && j.ok === true ? 'ok' : j && j.ok === false ? 'bad' : 'none'; showCheck(); })
+        .then((j) => {
+          check = j && j.ok === true ? 'ok' : j && j.ok === false ? 'bad' : 'none';
+          if (check === 'ok' && typeof j.latest === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.latest) && j.latest > d.d) { check = 'old'; latest = j.latest; }
+          showCheck();
+        })
         .catch(() => { check = 'none'; showCheck(); });
     }
     const show = () => {
@@ -118,7 +125,8 @@
       if (!voice && speechSynthesis.getVoices().length) $('pbVoice').textContent = I.t(lang, 'voice_missing', { lang: I.langInfo(lang).native });
       speechSynthesis.cancel();
       // A member who cannot read hears the warning first, before any of the numbers.
-      const warn = check === 'bad' ? [I.t(lang, 'pb_check_bad').replace(/^✗\s*/, '')] : [];
+      const warn = check === 'bad' ? [I.t(lang, 'pb_check_bad').replace(/^✗\s*/, '')]
+        : check === 'old' ? [I.noteText(lang, { code: 'pb_check_old', p: { date: latest } }, { members: [] }, true).replace(/^✓\s*/, '')] : [];
       const u = new SpeechSynthesisUtterance(warn.concat(sentences(I, d, lang, true)).join(' '));
       u.lang = code;
       if (voice) u.voice = voice;

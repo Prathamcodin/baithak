@@ -477,6 +477,12 @@
   const PB_KEY = 'baithak-pbkey';
   let pbKey = (() => { try { return localStorage.getItem(PB_KEY) || ''; } catch (e) { return ''; } })();
   const keepKey = (r) => {
+    // A ledger that answers without a key has no PIN: its links are no proof, so this phone stops signing.
+    if (r && r.status === 200 && r.data && Number.isInteger(r.data.rev) && !('passbookKey' in r.data) && pbKey) {
+      pbKey = '';
+      try { localStorage.removeItem(PB_KEY); } catch (e) { /* nothing kept */ }
+      return;
+    }
     const k = r && r.data && r.data.passbookKey;
     if (typeof k !== 'string' || !/^[0-9a-f]{64}$/.test(k) || k === pbKey) return;
     pbKey = k;
@@ -2414,7 +2420,7 @@
 
   // The LokOS entry sheet: one closed meeting, member by member, in the order the LokOS app asks for it,
   // so the CRP can copy it in. Ticks for lines already typed stay on this device only.
-  let sheetLang = null;
+  let sheetLang = { id: null, lang: null }; // English switched on for one sheet only, not the next one opened
   const TYPED_KEY = 'baithak-lokos-typed';
   // Stored without a prototype, so a meeting id like "__proto__" is an ordinary key.
   const typedAll = () => Object.assign(Object.create(null), JSON.parse(localStorage.getItem(TYPED_KEY) || '{}'));
@@ -2429,7 +2435,7 @@
     } catch (e) { /* storage full or blocked: ticks just do not stay */ }
   }
   function lokosPage(id) {
-    const lang = sheetLang || state.lang;
+    const lang = (sheetLang.id === id && sheetLang.lang) || state.lang;
     const tf = (k, p) => I.t(lang, k, p);
     const fmtL = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString(I.locale(lang), { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
     const g = state.group;
@@ -2451,7 +2457,7 @@
       <td class="n">${amt(r.newLoan)}</td><td class="n">${amt(r.withdrawal)}</td>
       <td class="n lk-bal">${bal(r.savingsAfter)}</td><td class="n lk-bal">${bal(r.loanAfter)}</td></tr>`).join('');
     const t = sh.totals;
-    const other = sheetLang ? state.lang : 'en';
+    const other = lang !== state.lang ? state.lang : 'en';
     const kv = (k, v) => `<div class="bf-kv"><span>${esc(k)}</span><b>${v}</b></div>`;
     return {
       title: tf('lk_title'),
@@ -2494,7 +2500,7 @@
       </article>`,
       bind(v) {
         $('bfPrint').onclick = () => window.print();
-        if ($('lkLang')) $('lkLang').onclick = () => { sheetLang = sheetLang ? null : 'en'; render(); };
+        if ($('lkLang')) $('lkLang').onclick = () => { sheetLang = { id, lang: other === state.lang ? null : other }; render(); };
         v.querySelectorAll('[data-typed]').forEach((box) => {
           box.onchange = () => {
             const set = typedFor(h.id);
