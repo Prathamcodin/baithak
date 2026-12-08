@@ -48,7 +48,11 @@ test('a new phone joins a group that has a PIN', async ({ browser }) => {
   await page.locator('#joinPin').press('Enter');
   await expect(page.locator('.join-msg')).not.toBeEmpty();
   await page.locator('#joinPin').fill(TEST_PIN);
+  // While the ledger is on its way, the box is focused again, as a late tap (or the form's own delayed
+  // focus) would do: the group must still open, not wait because someone seems to be typing.
+  await page.route('**/api/pull', async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue(); });
   await page.locator('#joinPin').press('Enter');
+  await page.evaluate(() => { const box = document.getElementById('joinPin'); if (box) box.focus(); });
   await expect(page.locator('#joinForm')).toHaveCount(0, { timeout: 15000 });
   await expect(page.getByText('Jai Maa Durga Mahila SHG').filter({ visible: true }).first()).toBeVisible();
   await ctx.close();

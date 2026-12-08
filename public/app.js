@@ -595,7 +595,15 @@
     if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) { hasServer = false; setSync('local'); return; }
     hasServer = true;
     const remote = res.data;
-    if (pinJoin) { pinJoin = false; pinJoinMsg = ''; if (!remote.state) render(); } // unlocked: the group's ledger (or setup, if it has none yet)
+    if (pinJoin) { // unlocked: the group's ledger (or setup, if it has none yet)
+      pinJoin = false;
+      pinJoinMsg = '';
+      // The join screen is going away: its PIN box, focused again by a late tap, must not count as
+      // typing and hold the group's ledger back (the screen would then stay up with the right PIN in it).
+      const box = document.activeElement;
+      if (box && box.closest && box.closest('#joinForm')) box.blur();
+      if (!remote.state) render();
+    }
     if (!remote.state) { // empty database: send what this device has
       sync.rev = remote.rev;
       sync.sigs = {};
@@ -2708,11 +2716,12 @@
       </div>`;
     ob.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { state.lang = b.dataset.lang; loadFonts(state.lang); renderJoin(ob); render(); }; });
     const input = $('joinPin');
-    setTimeout(() => input.focus(), 50);
+    const focusSoon = setTimeout(() => input.focus(), 50);
     $('joinForm').onsubmit = (e) => {
       e.preventDefault();
       const pin = input.value.trim();
       if (!pin) return;
+      clearTimeout(focusSoon); // a PIN sent within 50 ms of this form appearing must not get its box focused again
       input.blur(); // a focused box counts as typing, and would hold back the ledger that arrives
       setPin(pin, $('joinKeep').checked);
       pinSnoozed = false;
