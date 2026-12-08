@@ -101,11 +101,6 @@
       'बैठक खत्म', 'बैठक ख़त्म', 'সভা শেষ', 'মিটিং শেষ', 'கூட்டம் முடி', 'సమావేశం ముగి', 'మీటింగ్ ముగి'] },
   ];
 
-  // Kannada commands, kept apart from the list above
-  const KN_COMMANDS = { undo: ['ಹಿಂದಿನದನ್ನು ತೆಗೆ', 'ಕೊನೆಯದನ್ನು ತೆಗೆ', 'ತಪ್ಪಾಯಿತು'], summary: ['ಲೆಕ್ಕ ಹೇಳಿ', 'ಲೆಕ್ಕ ಹೇಳು', 'ಸಾರಾಂಶ'],
-    close: ['ಸಭೆ ಮುಗಿಸಿ', 'ಸಭೆ ಮುಗಿಯಿತು', 'ಮೀಟಿಂಗ್ ಮುಗಿಸಿ', 'ಬೈಠಕ್ ಮುಗಿಸಿ'] };
-  for (const c of COMMANDS) if (KN_COMMANDS[c.cmd]) c.phrases.push(...KN_COMMANDS[c.cmd]);
-
   // Number words. UNITS add up, MULTIPLIERS scale, FRACTIONS stand alone, MODIFIERS change the next number.
   const UNITS = {
     // Hindi and Hinglish
@@ -320,6 +315,10 @@
   const MULT_N = normMap(MULTIPLIERS);
   const FRAC_N = normMap(FRACTIONS);
   const MOD_N = normMap(MODIFIERS);
+  // Kannada commands, kept apart from the list above
+  const KN_COMMANDS = { undo: ['ಹಿಂದಿನದನ್ನು ತೆಗೆ', 'ಕೊನೆಯದನ್ನು ತೆಗೆ', 'ತಪ್ಪಾಯಿತು'], summary: ['ಲೆಕ್ಕ ಹೇಳಿ', 'ಲೆಕ್ಕ ಹೇಳು', 'ಸಾರಾಂಶ'],
+    close: ['ಸಭೆ ಮುಗಿಸಿ', 'ಸಭೆ ಮುಗಿಯಿತು', 'ಮೀಟಿಂಗ್ ಮುಗಿಸಿ', 'ಬೈಠಕ್ ಮುಗಿಸಿ'] };
+  for (const c of COMMANDS) if (KN_COMMANDS[c.cmd]) c.phrases.push(...KN_COMMANDS[c.cmd]);
   const COMMANDS_N = COMMANDS.map((c) => ({ cmd: c.cmd, phrases: c.phrases.map(normalizeText) }));
 
   function matchKeyword(tok) {
