@@ -9,7 +9,8 @@ services:
       # Optional. The app starts and works fully without these.
       - SMS_API_KEY=${SMS_API_KEY:-}
       - SMS_API_URL=${SMS_API_URL:-}
-      - ACCESS_PIN=${ACCESS_PIN:-}
+      # Required: the server is reachable from the network, so the ledger needs a PIN (8+ characters).
+      - ACCESS_PIN=${ACCESS_PIN:?Set ACCESS_PIN (8 or more characters) in .env next to docker-compose.yml}
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
       - TRUST_PROXY=${TRUST_PROXY:-}
       - WISPR_API_KEY=${WISPR_API_KEY:-}

@@ -17,6 +17,11 @@ const SMS_API_KEY = process.env.SMS_API_KEY || '';
 const SMS_API_URL = process.env.SMS_API_URL || '';
 // Optional. When set, the ledger, speech and SMS need this PIN (sent by the app as X-Baithak-Pin).
 const ACCESS_PIN = process.env.ACCESS_PIN || '';
+const MIN_PIN = 8;
+// Without ACCESS_PIN the ledger is open to whoever reaches it, so it then listens on this computer only,
+// unless ALLOW_NO_PIN=1 says the network is trusted (a demo on your own Wi-Fi). HOST overrides both.
+const ALLOW_NO_PIN = /^(1|true|yes)$/i.test(process.env.ALLOW_NO_PIN || '');
+const HOST = process.env.HOST || (ACCESS_PIN || ALLOW_NO_PIN ? '0.0.0.0' : '127.0.0.1');
 // Optional. With a Wispr Flow API key the app sends meeting audio to Wispr Flow for speech-to-text;
 // without one it uses the browser's own speech recognition. The key never leaves the server.
 const WISPR_API_KEY = process.env.WISPR_API_KEY || '';
@@ -44,17 +49,18 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
-// Sent with every response: scripts and data only from this server (fonts from Google Fonts),
+// Sent with every response: scripts, fonts and data only from this server,
 // no framing by other sites, no guessing of file types, no address sent on to other sites.
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
+  "connect-src 'self'",
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
@@ -414,6 +420,10 @@ function createServer(opts) {
 }
 
 if (require.main === module) {
+  if (ACCESS_PIN && ACCESS_PIN.length < MIN_PIN) {
+    console.error(`ACCESS_PIN is too short: use ${MIN_PIN} or more characters. A short PIN can be guessed.`);
+    process.exit(1);
+  }
   const server = createServer();
   server.on('error', (e) => {
     if (e.code !== 'EADDRINUSE') throw e;
@@ -421,17 +431,17 @@ if (require.main === module) {
     console.error('Close the other copy, or pick another port, e.g. in PowerShell:  $env:PORT=3001; npm run dev');
     process.exit(1);
   });
-  server.listen(PORT, () => {
-    console.log(`Baithak running on http://localhost:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`Baithak running on http://localhost:${PORT}${HOST === '127.0.0.1' ? ' (this computer only)' : ''}`);
     console.log(`Ledger saved in ${server.store.file} (${server.store.kind === 'sqlite' ? 'SQLite' : 'JSON file: use Node 22.5+ for SQLite'})`);
     console.log(SMS_API_KEY ? 'SMS gateway: configured' : 'SMS gateway: key not set (preview only)');
     console.log(WISPR_API_KEY ? `Speech: Wispr Flow API (at most ${WISPR_DAILY_LIMIT} a day)` : "Speech: the browser's own (set WISPR_API_KEY to use Wispr Flow)");
-    if (!ACCESS_PIN) {
+    if (!ACCESS_PIN && HOST === '127.0.0.1') {
+      console.log(`No ACCESS_PIN, so only this computer can open the ledger. For phones on your network, set ACCESS_PIN (${MIN_PIN}+ characters), or ALLOW_NO_PIN=1 on a network you trust.`);
+    } else if (!ACCESS_PIN) {
       console.log('No ACCESS_PIN: anyone on this network who opens the app can read and change the ledger. Set ACCESS_PIN to protect it.');
       console.log(`Without a PIN the ledger answers only at localhost and IP addresses${ALLOWED_HOSTS.length ? ' and ' + ALLOWED_HOSTS.join(', ') : ' (add names with ALLOWED_HOSTS)'}.`);
       if (WISPR_API_KEY) console.log('Wispr Flow is on without ACCESS_PIN: anyone who can open the app can use the Wispr Flow credits.');
-    } else if (ACCESS_PIN.length < 6) {
-      console.log('ACCESS_PIN is short: use 6 or more characters. Wrong PINs are limited per phone, but a short PIN can still be guessed from many addresses.');
     }
   });
   const stop = () => { server.close(); server.store.close(); process.exit(0); };

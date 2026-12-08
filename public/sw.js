@@ -5,11 +5,14 @@
 //   Each time the app is opened the newest files are fetched in the background, and saved only
 //   if every one of them arrived, all together, so the copy is never half old and half new. The
 //   open app is then told, and it opens the new version when nothing is being said or typed.
-// - Font files never change at the same address, so a saved font is used without the network;
-//   the small font lists are used from the saved copy and refreshed in the background.
-const CACHE = 'baithak-v6';
+// - Fonts are the app's own (fonts/). A font file never changes at the same address, so it is saved
+//   the first time it is used, in a cache of its own that app updates keep.
+const CACHE = 'baithak-v7';
 const APP_FILES = ['./', 'index.html', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'ngo.js', 'passbook.js', 'crowd.js', 'effects.js', 'app.js', 'passbook.html',
-  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
+  'fonts/base.css', 'fonts/deva.css', 'fonts/bn.css', 'fonts/ta.css', 'fonts/te.css'];
+const FONTS = 'baithak-fonts';
+const KEEP = new Set([CACHE, FONTS, 'baithak-shared']); // a shared voice note waiting to be written down survives an update
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE)
@@ -19,7 +22,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+    .then((keys) => Promise.all(keys.filter((key) => !KEEP.has(key)).map((key) => caches.delete(key))))
     .then(() => self.clients.claim()));
 });
 
@@ -79,24 +82,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (url.pathname.startsWith('/api/')) return; // the ledger always comes from the server
+    if (url.pathname.endsWith('.woff2')) {
+      event.respondWith(caches.open(FONTS).then(async (cache) => (await cache.match(req)) || keep(cache, req, await fetch(req))));
+      return;
+    }
     event.respondWith(caches.open(CACHE).then(async (cache) => {
       const hit = (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('index.html') : undefined);
       return hit || fetch(req);
     }).catch(() => Response.error()));
     if (req.mode === 'navigate') event.waitUntil(refresh());
     return;
-  }
-  if (url.hostname === 'fonts.gstatic.com') {
-    event.respondWith(caches.open(CACHE).then(async (cache) => (await cache.match(req, { ignoreVary: true })) || keep(cache, req, await fetch(req))));
-    return;
-  }
-  if (url.hostname === 'fonts.googleapis.com') {
-    event.respondWith(caches.open(CACHE).then(async (cache) => {
-      const hit = await cache.match(req, { ignoreVary: true });
-      const update = fetch(req).then((res) => keep(cache, req, res));
-      if (!hit) return update;
-      event.waitUntil(update.catch(() => {}));
-      return hit;
-    }));
   }
 });

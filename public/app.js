@@ -2494,6 +2494,7 @@
           <div class="switch-row"><span><span style="font-weight:600">${esc(tt('confirm_each'))}</span><small class="hint" style="display:block">${esc(tt('confirm_each_sub'))}</small></span><button class="switch" id="confirmSwitch" role="switch" aria-checked="${state.confirm}" aria-label="${esc(tt('confirm_each'))}"></button></div>
           <div class="status-line${voice || !voiceKnown ? '' : ' off'}"><span class="dotc"></span>${esc(tt(voice || !voiceKnown ? 'voice_ok' : 'voice_missing', { lang: info.native }))}</div>
           <div class="status-line${SR ? '' : ' off'}"><span class="dotc"></span>${esc(tt(SR ? 'mic_ready' : 'mic_unsupported'))}</div>
+          ${useWispr() || SR ? `<p class="hint privacy-note">${esc(tt(useWispr() ? 'privacy_wispr' : 'privacy_browser'))}</p>` : ''}
           <div class="mic-test">
             <button class="btn ghost sm" id="testMic" ${SR ? '' : 'disabled'}>${icon('mic')}${esc(tt('test_mic'))}</button>
             <p class="hint">${esc(tt('test_mic_sub'))}</p>
@@ -3089,7 +3090,7 @@
         if (ngoStore.added.some((g) => same(g.name, name) && same(g.village, village))) return fail('ngo_err_dup', $('ngoFName'));
         const pick = (n, set) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => set[x % set.length]).join('');
         const added = { id: 'g' + pick(8, 'abcdefghijkmnpqrstuvwxyz23456789'), name, village, leader: $('ngoFLeader').value.trim(), phone,
-          code: pick(6, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), pin: pick(4, '0123456789'), createdAt: new Date().toISOString() };
+          code: pick(6, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), pin: pick(6, '0123456789'), createdAt: new Date().toISOString() };
         ngoStore.added.unshift(added);
         if (!ngoSave()) { ngoStore.added.shift(); $('ngoFErr').textContent = tt('ngo_save_failed'); $('ngoFErr').hidden = false; return; }
         closeModal();
@@ -3184,24 +3185,20 @@
   // Fonts: the Latin and Devanagari faces, and the faces of the chosen language's script, asked for
   // without holding up the first paint (until they arrive the phone's own fonts are used). The
   // service worker keeps them, so later visits have them at once.
-  const FONT_FAMILIES = {
-    base: ['Anek+Latin:wght@500..800', 'Hind:wght@400;500;600;700'],
-    hi: ['Anek+Devanagari:wght@500..800'],
-    mr: ['Anek+Devanagari:wght@500..800'],
-    bn: ['Anek+Bangla:wght@500..800', 'Hind+Siliguri:wght@400;500;600;700'],
-    ta: ['Anek+Tamil:wght@500..800', 'Hind+Madurai:wght@400;500;600;700'],
-    te: ['Anek+Telugu:wght@500..800', 'Hind+Guntur:wght@400;500;600;700'],
-  };
+  // The fonts are served by Baithak itself (public/fonts), so no visitor's address goes to Google.
+  // Anek and Hind (Latin, Devanagari), plus each script's own Anek and Hind for the other languages.
+  const FONT_FAMILIES = { base: ['base'], hi: ['deva'], mr: ['deva'], bn: ['bn'], ta: ['ta'], te: ['te'] };
   const fontsAsked = new Set();
   function loadFonts(lang) {
     const families = [...FONT_FAMILIES.base, ...(FONT_FAMILIES[lang] || [])].filter((f) => !fontsAsked.has(f));
     if (!families.length) return;
-    families.forEach((f) => fontsAsked.add(f));
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.crossOrigin = 'anonymous';
-    link.href = 'https://fonts.googleapis.com/css2?' + families.map((f) => 'family=' + f).join('&') + '&display=swap';
-    document.head.append(link);
+    for (const f of families) {
+      fontsAsked.add(f);
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = `fonts/${f}.css`;
+      document.head.append(link);
+    }
   }
   loadFonts(state.lang);
 

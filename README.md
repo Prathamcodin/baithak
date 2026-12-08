@@ -231,9 +231,9 @@ Each phone also remembers the hash of every closed meeting the first time it see
 | The phone's voices | spoken replies | replies are shown as text, and Baithak says so |
 | SMS gateway (optional) | balance slips by SMS | slips go by WhatsApp instead (free) |
 | Node.js 22 (`node:sqlite`, built in) | the database | Node 18+ keeps the same data in a JSON file |
-| Google Fonts | the typefaces | saved on the phone after the first visit; system fonts otherwise |
+| Anek and Hind fonts (SIL Open Font License, in `public/fonts`) | the typefaces | served by Baithak itself, so no visitor's address goes to Google; saved on the phone after the first visit |
 
-No other service, no account and no paid key is needed: `docker compose up` runs the whole thing on one machine.
+No other service, no account and no paid key is needed: `docker compose up` (with `ACCESS_PIN` set in `.env`) runs the whole thing on one machine.
 
 ## Security
 
@@ -241,8 +241,8 @@ The Vercel link has no server API, so records stay on each device. It sends the 
 
 For Docker or `npm start` (all settings go in `.env`; see `.env.example`):
 
-- **`ACCESS_PIN`** (6 or more characters) protects the ledger, speech and SMS. The app asks for it in a small form, hidden as it is typed, and can remember it on the phone; "Not now" and "Don't ask again" keep everything on the phone until the PIN is given. Five wrong PINs from one phone lock that phone out for 10 minutes; other phones carry on.
-- Without a PIN, anyone who can reach the server on your network can read and change the ledger. So that a web page on some other site cannot reach it through a visitor's browser, the ledger then answers only at `localhost`, IP addresses and the names in **`ALLOWED_HOSTS`**. A tunnel or hosted address (ngrok, Cloudflare Tunnel, your own domain) therefore needs `ACCESS_PIN`, or its name in `ALLOWED_HOSTS`.
+- **`ACCESS_PIN`** (8 or more characters; the server will not start with a shorter one, and Docker will not start without one) protects the ledger, speech and SMS. The app asks for it in a small form, hidden as it is typed, and can remember it on the phone; "Not now" and "Don't ask again" keep everything on the phone until the PIN is given. Five wrong PINs from one phone lock that phone out for 10 minutes; other phones carry on. After 100 wrong PINs in 10 minutes from all phones together, every guess waits.
+- Without a PIN, `npm start` listens on this computer only (`http://localhost:3000`). To let phones on your own Wi-Fi in without a PIN, for a demo on a network you trust, set **`ALLOW_NO_PIN=1`**: then anyone who can reach the server on that network can read and change the ledger. So that a web page on some other site cannot reach it through a visitor's browser, the ledger then answers only at `localhost`, IP addresses and the names in **`ALLOWED_HOSTS`**. A tunnel or hosted address (ngrok, Cloudflare Tunnel, your own domain) therefore needs `ACCESS_PIN`, or its name in `ALLOWED_HOSTS`.
 - Changes must be JSON and come from the app's own page (checked with the `Origin` and `Sec-Fetch-Site` headers).
 - The server checks every amount: it must be a real number of rupees under ₹100 crore, and no entry can be below zero. Entries for people who are not members are dropped, and checks and the meeting feed keep only known fields with plain values, so nothing stored can turn into HTML in the app (the app also escapes everything it shows).
 - SMS slips are written by the server from its own copy of the ledger and go only to the number saved for that member: at most 30 an hour, and 3 an hour to one member.

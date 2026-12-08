@@ -1200,3 +1200,4 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .mix-bar .g-bp, .mix-bar .g-b { background: var(--marigold); }
 .mix-bar .g-c { background: var(--danger); }
 .mix-bar .g-new { background: var(--muted); }
+.privacy-note { margin: 4px 0 10px; font-size: 13px; line-height: 1.55; }
