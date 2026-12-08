@@ -1120,7 +1120,8 @@
     if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
     if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
     pendingPick = pickFor(text, parsed);
-    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, notes, ...(pendingPick ? { pick: pendingPick.id, pickData: pendingPick } : {}) });
+    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, notes, ...(pendingPick ? { pick: pendingPick.id } : {}) });
+    if (pendingPick) state.feed[state.feed.length - 1].pickData = pendingPick; // kept for a reload
     speak(I.readBack(state.lang, state.group, batch) + (asking ? ' ' + tt('n_confirm_q') : ''));
     save();
     render();
