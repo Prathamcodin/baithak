@@ -26,6 +26,15 @@ test('a misheard or sound-alike name is asked about with member buttons, and the
   await expect(page.locator('#feed')).toContainText('“swami” is now kept as another way of saying Soumy.');
   await expect(page.locator('.pick-row')).toHaveCount(0);
 
+  // a reload while the question waits (an app update, or Android closing the tab) keeps the buttons and the amount
+  await say(page, 'Saumya ne 300 jama kiye');
+  await expect(page.locator('.pick-row').last().locator('[data-pick]')).toHaveCount(2);
+  await saved(page);
+  await page.reload();
+  await page.locator('.pick-row').last().locator('[data-pick]', { hasText: /^Soumy$/ }).click();
+  await expect(page.locator('#feed')).toContainText('Soumy · saving ₹300');
+  await expect(page.locator('.pick-row')).toHaveCount(0);
+
   // 2. next time "Swami" is Soumy straight away
   await say(page, 'Swami ne 100 jama kiye');
   await expect(page.locator('#feed')).toContainText('Soumy · saving ₹100');
@@ -41,7 +50,7 @@ test('a misheard or sound-alike name is asked about with member buttons, and the
   let st = await serverState(request);
   const soumy = st.group.members.find((m) => m.name === 'Soumy');
   expect(soumy.aliases).toEqual(['swami']);
-  expect(st.meeting.batches.flatMap((b) => b.entries).filter((e) => e.memberId === soumy.id).map((e) => e.amount)).toEqual([2000, 100, 500]);
+  expect(st.meeting.batches.flatMap((b) => b.entries).filter((e) => e.memberId === soumy.id).map((e) => e.amount)).toEqual([2000, 300, 100, 500]);
   expect(st.meeting.batches.flatMap((b) => b.entries).some((e) => e.memberId !== soumy.id)).toBe(false);
 
   // 4. her page shows what was learned, and it can be forgotten

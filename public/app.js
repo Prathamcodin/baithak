@@ -1202,12 +1202,27 @@
   }
   // Baithak asked whose entry it was ("Swami" matched no one; "Saumya" sounds like two members): the
   // members it could be are shown as buttons under the question, and the entry waits for a tap.
-  let pendingPick = null;
+  // The waiting question is kept in the feed on this phone, so a reload (an app update, or Android
+  // closing the tab while WhatsApp is open) still shows the buttons and keeps the amount waiting.
+  const PICK_KEY = 'baithak.pick';
+  const savedPick = (st) => {
+    let pk = null;
+    try { pk = JSON.parse(localStorage.getItem(PICK_KEY)); } catch (e) { /* none */ }
+    const shown = pk && (st.feed || []).some((x) => x.pick === pk.id); // still the question on screen
+    return shown && Array.isArray(pk.options) && Array.isArray(pk.entries) ? pk : null;
+  };
+  let pendingPick = savedPick(state);
   function clearPick() {
     pendingPick = null;
     for (const f of state.feed) if (f.pick) delete f.pick;
+    try { localStorage.removeItem(PICK_KEY); } catch (e) { /* ignore */ }
   }
   function pickFor(text, parsed) {
+    const pk = buildPick(text, parsed);
+    try { if (pk) localStorage.setItem(PICK_KEY, JSON.stringify(pk)); else localStorage.removeItem(PICK_KEY); } catch (e) { /* kept in memory */ }
+    return pk;
+  }
+  function buildPick(text, parsed) {
     const amb = parsed.issues.filter((x) => x.kind === 'ambiguous' && x.pending && x.pending.length);
     const lost = parsed.issues.filter((x) => x.kind === 'no_name' && x.type && x.type !== 'attendance' && x.amount > 0);
     if (amb.length === 1 && !lost.length) return { id: uid('pk'), text, options: amb[0].ids, entries: amb[0].pending, heard: '' };
