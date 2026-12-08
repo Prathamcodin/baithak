@@ -1120,17 +1120,24 @@
     if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
     if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
     pendingPick = pickFor(text, parsed);
-    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, notes, ...(pendingPick ? { pick: pendingPick.id } : {}) });
+    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, notes, ...(pendingPick ? { pick: pendingPick.id, pickData: pendingPick } : {}) });
     speak(I.readBack(state.lang, state.group, batch) + (asking ? ' ' + tt('n_confirm_q') : ''));
     save();
     render();
   }
   // Baithak asked whose entry it was ("Swami" matched no one; "Saumya" sounds like two members): the
   // members it could be are shown as buttons under the question, and the entry waits for a tap.
-  let pendingPick = null;
+  // The waiting question is kept in the feed on this phone, so a reload (an app update, or Android
+  // closing the tab while WhatsApp is open) still shows the buttons and keeps the amount waiting.
+  const savedPick = (st) => {
+    const f = [...(st.feed || [])].reverse().find((x) => x.pickData && x.pick === x.pickData.id);
+    const pk = f && f.pickData;
+    return pk && Array.isArray(pk.options) && Array.isArray(pk.entries) ? pk : null;
+  };
+  let pendingPick = savedPick(state);
   function clearPick() {
     pendingPick = null;
-    for (const f of state.feed) if (f.pick) delete f.pick;
+    for (const f of state.feed) { if (f.pick) delete f.pick; if (f.pickData) delete f.pickData; }
   }
   function pickFor(text, parsed) {
     const amb = parsed.issues.filter((x) => x.kind === 'ambiguous' && x.pending && x.pending.length);
