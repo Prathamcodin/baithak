@@ -315,10 +315,6 @@
   const MULT_N = normMap(MULTIPLIERS);
   const FRAC_N = normMap(FRACTIONS);
   const MOD_N = normMap(MODIFIERS);
-  // Kannada commands, kept apart from the list above
-  const KN_COMMANDS = { undo: ['ಹಿಂದಿನದನ್ನು ತೆಗೆ', 'ಕೊನೆಯದನ್ನು ತೆಗೆ', 'ತಪ್ಪಾಯಿತು'], summary: ['ಲೆಕ್ಕ ಹೇಳಿ', 'ಲೆಕ್ಕ ಹೇಳು', 'ಸಾರಾಂಶ'],
-    close: ['ಸಭೆ ಮುಗಿಸಿ', 'ಸಭೆ ಮುಗಿಯಿತು', 'ಮೀಟಿಂಗ್ ಮುಗಿಸಿ', 'ಬೈಠಕ್ ಮುಗಿಸಿ'] };
-  for (const c of COMMANDS) if (KN_COMMANDS[c.cmd]) c.phrases.push(...KN_COMMANDS[c.cmd]);
   const COMMANDS_N = COMMANDS.map((c) => ({ cmd: c.cmd, phrases: c.phrases.map(normalizeText) }));
 
   function matchKeyword(tok) {
@@ -945,6 +941,10 @@
   // Returns 'yes', 'no' (if any word says no: "sahi nahi hai"), or null for anything else.
   const YES_WORDS = 'haan han haa ha haanji sahi theek thik bilkul yes yeah yep right correct ok okay हाँ हां हा सही ठीक बिल्कुल बिलकुल हो होय बरोबर হ্যাঁ হাঁ ঠিক ஆமாம் ஆம் சரி అవును సరే సరి ಹೌದು ಸರಿ ಆಯ್ತು';
   const NO_WORDS = 'nahi nahin nai na galat no nope wrong नहीं नही ना गलत ग़लत नाही चूक না ভুল இல்லை தவறு కాదు తప్పు లేదు ಇಲ್ಲ ತಪ್ಪು ಬೇಡ';
+  // Kannada commands, kept apart from the command list
+  const KN_COMMANDS = { undo: ['ಹಿಂದಿನದನ್ನು ತೆಗೆ', 'ಕೊನೆಯದನ್ನು ತೆಗೆ', 'ತಪ್ಪಾಯಿತು'], summary: ['ಲೆಕ್ಕ ಹೇಳಿ', 'ಲೆಕ್ಕ ಹೇಳು', 'ಸಾರಾಂಶ'],
+    close: ['ಸಭೆ ಮುಗಿಸಿ', 'ಸಭೆ ಮುಗಿಯಿತು', 'ಮೀಟಿಂಗ್ ಮುಗಿಸಿ', 'ಬೈಠಕ್ ಮುಗಿಸಿ'] };
+  for (const c of COMMANDS_N) if (KN_COMMANDS[c.cmd]) c.phrases.push(...KN_COMMANDS[c.cmd].map(normalizeText));
   const FILLER_WORDS = 'ji hai he जी है आहे আছে hain';
   const wordSet = (list) => new Set(list.split(' ').flatMap((w) => [w, ...normalizeText(w).split(' ')]).filter(Boolean));
   let yesNoSets = null;
