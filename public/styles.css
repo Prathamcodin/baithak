@@ -445,7 +445,7 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .receipt { border-radius: 16px; background: var(--surface-2); border: 2px dashed var(--line); padding: 4px 16px; font-size: 14px; }
 .receipt .line { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }
 .receipt .line + .line { border-top: 1.5px dashed var(--line); }
-.receipt .line b { font: 800 15px var(--display); }
+.receipt .line b { font: 800 15px var(--display); min-width: 0; overflow-wrap: anywhere; text-align: right; } /* the passbook link is one long word: wrap it, never widen the page */
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .form .full { grid-column: 1 / -1; }
 
