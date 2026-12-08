@@ -516,7 +516,18 @@ class JsonStore {
     this.kind = 'json';
     this.file = file;
     this.data = { rev: 0, updatedAt: '', state: null };
-    try { this.data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { /* first start */ }
+    let text = null;
+    try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; } // no file yet: first start
+    if (text !== null) {
+      try {
+        this.data = JSON.parse(text);
+      } catch (e) {
+        // A damaged file is kept aside, never overwritten by the next save.
+        const aside = `${file}.corrupt-${Date.now()}`;
+        fs.renameSync(file, aside);
+        console.error(`The ledger file could not be read; it was kept as ${aside}. Starting with an empty ledger.`);
+      }
+    }
     this.sigMemo = new WeakMap(); // stored meetings are replaced, never edited, so a fingerprint stays right
   }
 

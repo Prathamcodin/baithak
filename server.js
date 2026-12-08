@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const net = require('net');
 const { openStore, BadState } = require('./db');
 const L = require('./public/ledger.js');
 const I = require('./public/i18n.js');
@@ -66,6 +67,7 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=15552000', // browsers ignore it over plain http
   'Permissions-Policy': 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)',
 };
 
@@ -109,7 +111,8 @@ function readJson(req, limit) {
 // addresses, so IPv6 counts per /64. With TRUST_PROXY the proxy's last X-Forwarded-For entry is used.
 function clientKey(req, trustProxy) {
   const fwd = trustProxy && req.headers['x-forwarded-for'];
-  let ip = String(fwd ? fwd.split(',').pop() : req.socket.remoteAddress || '').trim().toLowerCase().replace(/%.*$/, '');
+  const last = fwd ? String(fwd).split(',').pop().trim() : '';
+  let ip = String(net.isIP(last) ? last : req.socket.remoteAddress || '').trim().toLowerCase().replace(/%.*$/, ''); // junk falls back to the socket
   if (/^::ffff:\d+\.\d+\.\d+\.\d+$/.test(ip)) ip = ip.slice(7); // an IPv4 address written the IPv6 way
   if (!ip.includes(':')) return ip || '?';
   const [head, tail] = ip.split('::');
@@ -315,6 +318,7 @@ async function handlePull(store, req, res) {
 function serveStatic(req, res, pathname) {
   let urlPath;
   try { urlPath = decodeURIComponent(pathname); } catch (e) { return send(res, 400, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Bad path'); }
+  if (urlPath.includes('\0')) return send(res, 400, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Bad path'); // fs throws on it
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== PUBLIC_DIR) {
@@ -344,11 +348,25 @@ function createServer(opts) {
     store,
     wispr: { key: o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
     sms: { key: o.smsKey !== undefined ? o.smsKey : SMS_API_KEY, url: o.smsUrl !== undefined ? o.smsUrl : SMS_API_URL },
-    limits: { pinFails: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map() },
+    limits: { pinFails: new Map(), pinFailsAll: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map() },
     client: (req) => clientKey(req, trustProxy),
   };
   const { limits } = ctx;
+  // Nothing a request sends can stop the server: an error is logged and answered with 500.
+  const fail = (res, e) => {
+    console.error(e);
+    if (!res.headersSent) sendJson(res, 500, { error: 'Something went wrong.' });
+    else res.destroy();
+  };
   const server = http.createServer((req, res) => {
+    try {
+      const p = handle(req, res);
+      if (p && typeof p.catch === 'function') p.catch((e) => fail(res, e));
+    } catch (e) {
+      fail(res, e);
+    }
+  });
+  function handle(req, res) {
     let pathname;
     try { pathname = new URL(req.url, 'http://localhost').pathname; } catch (e) { return sendJson(res, 400, { error: 'Bad request.' }); }
     const m = req.method;
@@ -366,9 +384,13 @@ function createServer(opts) {
       }
       if (pin) {
         const who = ctx.client(req);
-        if (recent(limits.pinFails, who, 600000).length >= 5) return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
+        // 5 wrong PINs per phone, and 100 from everyone together, in 10 minutes: guessing from many
+        // addresses (or flooding the per-phone list until it forgets a lockout) is stopped too.
+        if (recent(limits.pinFails, who, 600000).length >= 5 || recent(limits.pinFailsAll, 'all', 600000).length >= 100) {
+          return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
+        }
         if (!samePin(req.headers['x-baithak-pin'], pin)) {
-          if (req.headers['x-baithak-pin']) note(limits.pinFails, who, 600000);
+          if (req.headers['x-baithak-pin']) { note(limits.pinFails, who, 600000); note(limits.pinFailsAll, 'all', 600000); }
           return sendJson(res, 401, { error: 'PIN required.' });
         }
         limits.pinFails.delete(who);
@@ -383,7 +405,7 @@ function createServer(opts) {
     }
     if (m !== 'GET' && m !== 'HEAD') return send(res, 405, {}, '');
     return serveStatic(req, res, pathname);
-  });
+  }
   // A slow or stuck client cannot hold the server forever.
   server.requestTimeout = 120000;
   server.headersTimeout = 20000;

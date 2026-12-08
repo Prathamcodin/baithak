@@ -234,3 +234,19 @@ test('http: an oversized save is answered with 413, not a dropped connection', a
     store.close();
   }
 });
+
+test('http: a request with a NUL byte in the path is refused, and the server keeps running', async () => {
+  const store = openStore(tempDir());
+  const server = createServer({ store });
+  await new Promise((r) => server.listen(0, r));
+  const port = server.address().port;
+  const http = require('http');
+  const get = (p) => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: p }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject));
+  try {
+    assert.equal(await get('/%00'), 400);
+    assert.equal(await get('/'), 200, 'still answering');
+  } finally {
+    server.close();
+    store.close();
+  }
+});

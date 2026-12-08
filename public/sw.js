@@ -7,7 +7,7 @@
 //   open app is then told, and it opens the new version when nothing is being said or typed.
 // - Font files never change at the same address, so a saved font is used without the network;
 //   the small font lists are used from the saved copy and refreshed in the background.
-const CACHE = 'baithak-v5';
+const CACHE = 'baithak-v6';
 const APP_FILES = ['./', 'index.html', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'ngo.js', 'passbook.js', 'crowd.js', 'effects.js', 'app.js', 'passbook.html',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
@@ -62,6 +62,10 @@ self.addEventListener('fetch', (event) => {
   // to write down, then the app is opened on the Meeting page.
   if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/share')) {
     event.respondWith((async () => {
+      // Only the phone's share sheet (or the app itself) may hand over a voice note: a form on some
+      // other website must not be able to put words into the meeting.
+      const site = req.headers.get('sec-fetch-site');
+      if (site && site !== 'none' && site !== 'same-origin') return Response.redirect('./', 303);
       try {
         const form = await req.formData();
         const file = form.getAll('audio').find((f) => f && typeof f !== 'string' && f.size);
