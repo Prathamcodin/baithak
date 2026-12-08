@@ -102,6 +102,13 @@
       if (e.amount >= 100 && e.amount % 10 === 0 && -sign * (e.amount * 9) / 10 === diff) add('cash_zero', { ...p, real: e.amount / 10 });
       if (sign * e.amount * 9 === diff) add('cash_zero', { ...p, real: e.amount * 10 });
     }
+    // One member's sentence that became several entries ("Rekha ne 560 diye": ₹60 interest and ₹500
+    // repayment) and was not paid at all: no single entry matches, the whole sentence does.
+    for (const b of meeting.batches) {
+      if (b.entries.length < 2 || new Set(b.entries.map((e) => e.memberId)).size !== 1) continue;
+      const net = b.entries.reduce((n, e) => n + (CASH_IN.includes(e.type) ? e.amount : -e.amount), 0);
+      if (net && -net === diff) add('cash_sentence', { m: b.entries[0].memberId, v: Math.abs(net), text: String(b.text || '').slice(0, 80) });
+    }
     if (diff > 0 && diff === group.monthlySaving) {
       for (const m of group.members) {
         const r = s.rows[m.id];
@@ -239,6 +246,7 @@
       if (issue.kind === 'no_type') note('ask', m ? 'ask_type_m' : 'ask_type', { m, v: issue.amount });
       if (issue.kind === 'no_name') note('ask', 'ask_name', {});
       if (issue.kind === 'no_amount') note('ask', 'ask_amount', { type: issue.type });
+      if (issue.kind === 'unclear_amount') note('ask', 'unclear_amount', { raw: String(issue.raw || '').slice(0, 60) });
       if (issue.kind === 'ambiguous') note('ask', 'ask_which', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(' / ') });
       if (issue.kind === 'negated') note('ask', 'negated', {});
       if (issue.kind === 'negative') note('ask', 'negative', {});

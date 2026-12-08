@@ -108,20 +108,65 @@
     gyarah: 11, ग्यारह: 11, barah: 12, baarah: 12, बारह: 12, pandrah: 15, पंद्रह: 15, bees: 20, bis: 20, बीस: 20,
     pachchees: 25, pachis: 25, पच्चीस: 25, tees: 30, तीस: 30, chalees: 40, chalis: 40, चालीस: 40,
     pachaas: 50, pachas: 50, पचास: 50, sath: 60, साठ: 60, sattar: 70, सत्तर: 70, assi: 80, अस्सी: 80, nabbe: 90, नब्बे: 90,
+    // Every Hindi number from 13 to 99 is its own word ("solah sau" is 1,600, "pachpan sau" 5,500): a missing one
+    // left only "sau", read as ₹100. Spellings that are also everyday words are left out ("tera" is "yours").
+    terah: 13, तेरह: 13, chaudah: 14, choudah: 14, चौदह: 14, pandra: 15, पन्द्रह: 15, solah: 16, सोलह: 16,
+    satrah: 17, sattrah: 17, सत्रह: 17, atharah: 18, athaarah: 18, अठारह: 18, unnis: 19, unnees: 19, unees: 19, उन्नीस: 19,
+    ikkees: 21, ikkis: 21, ikis: 21, इक्कीस: 21, baees: 22, bais: 22, baais: 22, बाईस: 22, teis: 23, teyis: 23, तेईस: 23,
+    chaubees: 24, chaubis: 24, choubis: 24, चौबीस: 24, pachchis: 25, pachees: 25, chhabbees: 26, chhabbis: 26, chabbis: 26,
+    छब्बीस: 26, sattaees: 27, sattais: 27, सत्ताईस: 27, atthaees: 28, atthais: 28, athais: 28, अट्ठाईस: 28, untees: 29,
+    untis: 29, उनतीस: 29, iktees: 31, iktis: 31, इकतीस: 31, battees: 32, battis: 32, बत्तीस: 32, taintees: 33, taintis: 33,
+    tetis: 33, तैंतीस: 33, chauntees: 34, chauntis: 34, chontis: 34, चौंतीस: 34, paintees: 35, paintis: 35, pentis: 35,
+    पैंतीस: 35, chhattees: 36, chhattis: 36, chattis: 36, छत्तीस: 36, saintees: 37, saintis: 37, sentis: 37, सैंतीस: 37,
+    adtees: 38, adtis: 38, artis: 38, अड़तीस: 38, untaalees: 39, untalis: 39, उनतालीस: 39, chaalees: 40, chaalis: 40,
+    iktaalees: 41, iktalis: 41, इकतालीस: 41, bayaalees: 42, bayalis: 42, byalis: 42, बयालीस: 42, taintaalees: 43,
+    taintalis: 43, tetalis: 43, तैंतालीस: 43, chavaalees: 44, chavalis: 44, chawalis: 44, chauvalis: 44, चवालीस: 44,
+    paintaalees: 45, paintalis: 45, pentalis: 45, पैंतालीस: 45, chhiyaalees: 46, chhiyalis: 46, chiyalis: 46, छियालीस: 46,
+    saintaalees: 47, saintalis: 47, sentalis: 47, सैंतालीस: 47, adtaalees: 48, adtalis: 48, artalis: 48, अड़तालीस: 48,
+    unchaas: 49, unchas: 49, उनचास: 49, ikyaavan: 51, ikyavan: 51, ekyavan: 51, इक्यावन: 51, baavan: 52, bavan: 52,
+    बावन: 52, tirpan: 53, tirepan: 53, तिरपन: 53, chauvan: 54, chouvan: 54, chauwan: 54, चौवन: 54, pachpan: 55, पचपन: 55,
+    chhappan: 56, chappan: 56, छप्पन: 56, sattaavan: 57, sattavan: 57, सत्तावन: 57, atthaavan: 58, atthavan: 58,
+    athavan: 58, अट्ठावन: 58, unsath: 59, unsaath: 59, उनसठ: 59, iksath: 61, ikasath: 61, इकसठ: 61, baasath: 62,
+    basath: 62, बासठ: 62, tirsath: 63, tiresath: 63, तिरसठ: 63, chaunsath: 64, chausath: 64, chonsath: 64, चौंसठ: 64,
+    painsath: 65, pensath: 65, पैंसठ: 65, chhiyaasath: 66, chhiyasath: 66, chiyasath: 66, छियासठ: 66, sadsath: 67,
+    sarsath: 67, सड़सठ: 67, adsath: 68, arsath: 68, अड़सठ: 68, unhattar: 69, उनहत्तर: 69, ikhattar: 71, ikahattar: 71,
+    इकहत्तर: 71, bahattar: 72, बहत्तर: 72, tihattar: 73, तिहत्तर: 73, chauhattar: 74, chouhattar: 74, चौहत्तर: 74,
+    pachhattar: 75, pachattar: 75, pachahattar: 75, पचहत्तर: 75, chhihattar: 76, chihattar: 76, छिहत्तर: 76,
+    sathattar: 77, satattar: 77, सतहत्तर: 77, athhattar: 78, athattar: 78, अठहत्तर: 78, unaasi: 79, unasi: 79, unyasi: 79,
+    उनासी: 79, ikyaasi: 81, ikyasi: 81, इक्यासी: 81, bayaasi: 82, bayasi: 82, बयासी: 82, tiraasi: 83, tirasi: 83,
+    तिरासी: 83, chauraasi: 84, chaurasi: 84, चौरासी: 84, pachaasi: 85, pachasi: 85, पचासी: 85, chhiyaasi: 86,
+    chhiyasi: 86, chiyasi: 86, छियासी: 86, sattaasi: 87, sattasi: 87, सत्तासी: 87, atthaasi: 88, atthasi: 88, athasi: 88,
+    अट्ठासी: 88, navaasi: 89, navasi: 89, नवासी: 89, ikyaanbe: 91, ikyanbe: 91, ikyanve: 91, इक्यानबे: 91, इक्यानवे: 91,
+    baanbe: 92, banbe: 92, baanve: 92, banve: 92, बानबे: 92, बानवे: 92, tiraanbe: 93, tiranbe: 93, tiranve: 93, तिरानबे: 93,
+    तिरानवे: 93, chauraanbe: 94, chauranbe: 94, chauranve: 94, चौरानबे: 94, चौरानवे: 94, pachaanbe: 95, pachanbe: 95,
+    pachanve: 95, पचानबे: 95, पचानवे: 95, chhiyaanbe: 96, chhiyanbe: 96, chhiyanve: 96, छियानबे: 96, छियानवे: 96,
+    sattaanbe: 97, sattanbe: 97, sattanve: 97, सत्तानबे: 97, सत्तानवे: 97, atthaanbe: 98, athanbe: 98, atthanve: 98,
+    अट्ठानबे: 98, अट्ठानवे: 98, ninyaanbe: 99, ninyanbe: 99, ninyanve: 99, निन्यानबे: 99, निन्यानवे: 99,
     // English
     one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, thirty: 30,
-    forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+    forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
     // Marathi
     दोन: 2, पाच: 5, सहा: 6, नऊ: 9, दहा: 10, वीस: 20, चाळीस: 40, पन्नास: 50, ऐंशी: 80, नव्वद: 90, शंभर: 100,
+    अकरा: 11, चौदा: 14, पंधरा: 15, सोळा: 16, सतरा: 17, अठरा: 18, एकोणीस: 19, पंचवीस: 25,
+    अकराशे: 1100, बाराशे: 1200, तेराशे: 1300, चौदाशे: 1400, पंधराशे: 1500, सोळाशे: 1600, सतराशे: 1700, अठराशे: 1800, एकोणीसशे: 1900,
     दोनशे: 200, तीनशे: 300, चारशे: 400, पाचशे: 500, सहाशे: 600, सातशे: 700, आठशे: 800, नऊशे: 900,
     // Bengali
     এক: 1, দুই: 2, তিন: 3, চার: 4, পাঁচ: 5, ছয়: 6, সাত: 7, আট: 8, দশ: 10, বিশ: 20, ত্রিশ: 30, চল্লিশ: 40, পঞ্চাশ: 50,
     ষাট: 60, সত্তর: 70, আশি: 80, নব্বই: 90, একশো: 100, একশ: 100, দুশো: 200, তিনশো: 300, চারশো: 400, পাঁচশো: 500,
-    ছশো: 600, সাতশো: 700, আটশো: 800, নশো: 900,
+    ছশো: 600, সাতশো: 700, আটশো: 800, নশো: 900, এগারো: 11, বারো: 12, তেরো: 13, চোদ্দ: 14, চৌদ্দ: 14, পনেরো: 15,
+    ষোলো: 16, ষোল: 16, সতেরো: 17, আঠারো: 18, উনিশ: 19, কুড়ি: 20, পঁচিশ: 25,
     // Tamil
     ஒன்று: 1, இரண்டு: 2, மூன்று: 3, நான்கு: 4, ஐந்து: 5, ஆறு: 6, ஏழு: 7, எட்டு: 8, ஒன்பது: 9, பத்து: 10, இருபது: 20,
     முப்பது: 30, நாற்பது: 40, ஐம்பது: 50, அறுபது: 60, எழுபது: 70, எண்பது: 80, தொண்ணூறு: 90, நூறு: 100, இருநூறு: 200,
-    முந்நூறு: 300, நானூறு: 400, ஐநூறு: 500, ஐந்நூறு: 500, அறுநூறு: 600, எழுநூறு: 700, எண்ணூறு: 800, தொள்ளாயிரம்: 900,
+    முந்நூறு: 300, முன்னூறு: 300, நானூறு: 400, ஐநூறு: 500, ஐந்நூறு: 500, அறுநூறு: 600, எழுநூறு: 700, எண்ணூறு: 800, தொள்ளாயிரம்: 900,
+    பதினொன்று: 11, பதினொரு: 11, பன்னிரண்டு: 12, பன்னிரெண்டு: 12, பதிமூன்று: 13, பதின்மூன்று: 13, பதினான்கு: 14, பதினைந்து: 15,
+    பதினாறு: 16, பதினேழு: 17, பதினெட்டு: 18, பத்தொன்பது: 19,
+    // joining forms, followed by the rest of the number: "இருபத்தி ஐந்து" (25), "ஐநூற்று ஐம்பது" (550)
+    இருபத்தி: 20, இருபத்து: 20, முப்பத்தி: 30, முப்பத்து: 30, நாற்பத்தி: 40, நாற்பத்து: 40, ஐம்பத்தி: 50, ஐம்பத்து: 50,
+    அறுபத்தி: 60, அறுபத்து: 60, எழுபத்தி: 70, எழுபத்து: 70, எண்பத்தி: 80, எண்பத்து: 80, தொண்ணூற்றி: 90, தொண்ணூற்று: 90,
+    நூற்று: 100, இருநூற்று: 200, முன்னூற்று: 300, முந்நூற்று: 300, நானூற்று: 400, ஐநூற்று: 500, அறுநூற்று: 600,
+    எழுநூற்று: 700, எண்ணூற்று: 800, தொள்ளாயிரத்து: 900,
     இரண்டாயிரம்: 2000, மூவாயிரம்: 3000, நாலாயிரம்: 4000, நான்காயிரம்: 4000, ஐயாயிரம்: 5000, ஆறாயிரம்: 6000,
     ஏழாயிரம்: 7000, எட்டாயிரம்: 8000, ஒன்பதாயிரம்: 9000, பத்தாயிரம்: 10000,
     // "இரண்டாயிரத்து ஐநூறு" (2,500): the joining form of the thousands
@@ -129,10 +174,11 @@
     ஏழாயிரத்து: 7000, எட்டாயிரத்து: 8000, ஒன்பதாயிரத்து: 9000, பத்தாயிரத்து: 10000,
     // Telugu
     ఒకటి: 1, రెండు: 2, మూడు: 3, నాలుగు: 4, ఐదు: 5, ఆరు: 6, ఏడు: 7, ఎనిమిది: 8, తొమ్మిది: 9, పది: 10, ఇరవై: 20,
-    ముప్పై: 30, నలభై: 40, యాభై: 50, అరవై: 60, డెబ్బై: 70, ఎనభై: 80, తొంభై: 90,
+    ముప్పై: 30, నలభై: 40, యాభై: 50, అరవై: 60, డెబ్బై: 70, ఎనభై: 80, తొంభై: 90, పదకొండు: 11, పన్నెండు: 12, పదమూడు: 13,
+    పద్నాలుగు: 14, పదిహేను: 15, పదహారు: 16, పదిహేడు: 17, పద్దెనిమిది: 18, పందొమ్మిది: 19, నూట: 100,
   };
   const MULTIPLIERS = {
-    sau: 100, सौ: 100, hundred: 100, শো: 100, শ: 100, వంద: 100, వందలు: 100, వందల: 100,
+    sau: 100, सौ: 100, hundred: 100, शे: 100, শো: 100, শ: 100, వంద: 100, వందలు: 100, వందల: 100,
     hazaar: 1000, hazar: 1000, hajar: 1000, thousand: 1000, हजार: 1000, হাজার: 1000, ஆயிரம்: 1000, ஆயிரத்து: 1000,
     వెయ్యి: 1000, వేలు: 1000, వేల: 1000,
     lakh: 100000, लाख: 100000, লাখ: 100000, লক্ষ: 100000, லட்சம்: 100000, లక్ష: 100000, లక్షలు: 100000,
@@ -456,10 +502,14 @@
         }
       } else {
         let v = /^\d/.test(tok) ? parseFloat(tok) : tok in FRAC_N ? FRAC_N[tok] : UNITS_N[tok];
+        // "twenty five", "ఇరవై ఐదు", "இருபத்தி ஐந்து": a ones word right after a tens word is one number (25).
+        const prevTok = tokens[j - 1];
+        const tensThenOnes = consumed && !/^\d/.test(tok) && !/^\d/.test(prevTok) && !(prevTok in MULT_N) && !(prevTok in FRAC_N)
+          && current % 10 === 0 && current % 100 >= 20 && v >= 1 && v <= 9 && Number.isInteger(v);
         // "500 20" or "bees bees" are two separate amounts: a digit string never joins
         // the previous number, and a word joins only after a round hundred ("paanch sau pachaas").
         // ...but "2 hazaar 5 sau" is one amount: a smaller number right after "hazaar" or "sau" joins it.
-        if (consumed && !(lastMult && v < lastMult) && (/^\d/.test(tok) || current % 100 !== 0)) break;
+        if (consumed && !tensThenOnes && !(lastMult && v < lastMult) && (/^\d/.test(tok) || current % 100 !== 0)) break;
         lastMult = 0;
         if (modifier) {
           v += modifier;
@@ -482,6 +532,15 @@
       const tok = tokens[i];
       const nextTok = tokens[i + 1];
       if (isNumberToken(tok)) {
+        // "solah sau", "pachpan hazaar": a word Baithak does not know right before "sau" or "hazaar" is a
+        // number it cannot read. The amount is asked about, never taken as ₹100 or ₹1,000.
+        const before = out[out.length - 1];
+        if (tok in MULT_N && before && before.kind === 'unknown' && before.at === i - 1) {
+          const end = readNumber(tokens, i).next;
+          out[out.length - 1] = { kind: 'unclear', raw: before.raw + ' ' + tokens.slice(i, end).join(' ') };
+          i = end - 1;
+          continue;
+        }
         const { value, next } = readNumber(tokens, i);
         out.push({ kind: 'num', value, paise: readNumber(tokens, i).paise, raw: tokens.slice(i, next).join(' ') });
         i = next - 1;
@@ -554,7 +613,7 @@
         const name = matchName(tok, index);
         if (name && name.ambiguous) out.push({ kind: 'ambiguous', ids: name.ambiguous, raw: tok });
         else if (name) out.push({ kind: 'name', id: name.id, fuzzy: name.fuzzy, raw: tok });
-        else out.push({ kind: NOT_NAMES_SET.has(tok) ? 'skip' : 'unknown', raw: tok });
+        else out.push({ kind: NOT_NAMES_SET.has(tok) ? 'skip' : 'unknown', raw: tok, at: i });
       }
     }
     return out;
@@ -664,6 +723,7 @@
     const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; adjacent = false; correcting = false; };
 
     let correcting = false;
+    let unclear = false; // an amount Baithak could not read ("solah sau"): asked about
     let adjacent = false; // "Sunita Rekha ko 500 loan": names in a row with no "aur" between them
     let correctingPending = false;
     let corrected = null;
@@ -749,6 +809,12 @@
           break;
         case 'skip':
           break;
+        case 'unclear': // "Sunita solah sau bachat": asked about, so the type said after it needs no amount
+          flushNumber();
+          result.issues.push({ kind: 'unclear_amount', memberId: one(), raw: item.raw });
+          unclear = true;
+          used = true;
+          break;
         case 'num':
           if (correctingPending) {
             pendingNum = item;
@@ -814,7 +880,7 @@
       }
     }
     for (const d of deferred) result.issues.push({ kind: 'no_type', memberId: d.targets.length === 1 ? d.targets[0] : null, amount: d.num.value, raw: d.num.raw });
-    if (pendingKw) result.issues.push({ kind: 'no_amount', memberId: one(), type: pendingKw });
+    if (pendingKw && !unclear) result.issues.push({ kind: 'no_amount', memberId: one(), type: pendingKw });
     // a member named last with nothing for them ("Sunita 100 bachat, Rekha") is asked about, not dropped
     if (targets.length === 1 && targets[0] !== 'ALL' && !used && !pendingKw && (result.entries.length || result.attendance.length)) {
       result.issues.push({ kind: 'name_unused', memberId: targets[0] });
@@ -837,10 +903,27 @@
 
   // An amount said on its own, such as the cash counted at the end ("do hazaar ek sau", "2100").
   // Returns the first amount in the speech, or null if there is none.
+  // "4300 nahi 4200": the amount after "nahi" replaces the one before. "zero" is 0. A word Baithak does not
+  // know right before "sau" or "hazaar" ("solah sau") makes the amount unreadable (null), never ₹100.
+  const ZERO_SET = toSet(['zero', 'shunya', 'shoonya', 'sunya', 'शून्य', 'शुन्य', 'जीरो', 'শূন্য', 'জিরো', 'பூஜ்ஜியம்', 'சுழியம்', 'ஜீரோ', 'సున్నా', 'జీరో']);
+  const COUNT_WORDS = toSet(['total', 'kul', 'कुल', 'cash', 'nakad', 'nakd', 'नकद', 'नक़द', 'box', 'dabba', 'dabbe', 'dibba', 'dibbe',
+    'डब्बा', 'डब्बे', 'डिब्बा', 'डिब्बे', 'gine', 'gina', 'ginti', 'गिने', 'गिनती', 'count', 'counted', 'paisa', 'paise', 'पैसे', 'पैसा']);
   function amountOf(text) {
     const tokens = normalizeText(text).split(' ').filter(Boolean);
-    for (let i = 0; i < tokens.length; i++) if (isNumberToken(tokens[i])) return readNumber(tokens, i).value;
-    return null;
+    const plainWord = (t) => /^\D+$/.test(t) && !isNumberToken(t) && !FILLER_SET.has(t) && !NOT_SET.has(t) && !ZERO_SET.has(t) && !COUNT_WORDS.has(t);
+    let value = null;
+    let correcting = false;
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (NOT_SET.has(tok)) { if (value !== null) correcting = true; continue; }
+      if (ZERO_SET.has(tok)) { if (value === null || correcting) { value = 0; correcting = false; } continue; }
+      if (!isNumberToken(tok)) continue;
+      if (tok in MULT_N && i > 0 && plainWord(tokens[i - 1])) return null;
+      const r = readNumber(tokens, i);
+      if (value === null || correcting) { value = r.value; correcting = false; }
+      i = r.next - 1;
+    }
+    return value;
   }
 
   // "haan" or "nahi" on its own, in any of the six languages, as the answer to "Is this right?".

@@ -1391,7 +1391,6 @@
         const res = L.cashCheck(state.group, state.meeting, counted);
         const gap = Math.abs(res.diff);
         const head = note(res.diff === 0 ? 'count_match' : res.diff < 0 ? 'count_short' : 'count_extra', { v: res.expected, gap });
-        const line = note(res.diff === 0 ? 'count_note_match' : res.diff < 0 ? 'count_note_short' : 'count_note_extra', { v: res.counted, gap });
         const said = (n) => I.noteText(state.lang, n, state.group, true);
         if (res.diff === 0) {
           out.innerHTML = noteHtml({ ...head, level: 'ok' });
@@ -1404,7 +1403,12 @@
           speak([said(head), ...res.causes.map(said)].join(' '));
         }
         wire();
-        acts.querySelector('[data-a=close]').onclick = () => finish(I.noteText(state.lang, line, state.group));
+        acts.querySelector('[data-a=close]').onclick = () => {
+          // The note records the count against the books at the moment of closing: another phone may have added a sentence since the check.
+          const now = L.cashCheck(state.group, state.meeting, counted);
+          const code = now.diff === 0 ? 'count_note_match' : now.diff < 0 ? 'count_note_short' : 'count_note_extra';
+          finish(I.noteText(state.lang, note(code, { v: now.counted, gap: Math.abs(now.diff) }), state.group));
+        };
       };
       b.querySelector('#countForm').onsubmit = (e) => { e.preventDefault(); check(); };
       const mic = b.querySelector('#countMic');
@@ -1420,7 +1424,9 @@
         const text = I.summaryText(state.lang, L.computeState(state.group, state.meeting)); // fresh, in case a sync arrived
         const rec = L.closeMeeting(state.group, state.meeting, state.history);
         state.meeting = L.nextMeeting(); // its date is set when the next meeting starts
-        state.removed.batches = [];
+        // Sentences undone in this meeting stay listed: a phone that was offline may still have one, and it
+        // must not come back into the next meeting when that phone reconnects.
+        state.removed.batches = state.removed.batches.slice(-2000);
         state.feed = [];
         feedSeen = 0;
         lastTouched = new Set();

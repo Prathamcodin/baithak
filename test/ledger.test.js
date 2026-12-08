@@ -523,3 +523,21 @@ test('merge check: when one phone’s ledger is kept whole, nothing was combined
   const m = L.mergeLedgers(a, b);
   assert.deepEqual(L.mergeChecks(m, a, b), []);
 });
+
+test('cash count: a combined payment that was not paid is named as one sentence', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-12-08');
+  say(g, mt, 'Rekha ne kist aur byaaj milake 560 diye'); // ₹60 interest and ₹500 repayment
+  const c = L.cashCheck(g, mt, 4200);
+  assert.equal(c.diff, -560);
+  assert.deepEqual(c.causes.map((x) => [x.code, x.p.m, x.p.v]), [['cash_sentence', 'm2', 560]]);
+});
+
+test('an amount that cannot be read is asked about, and nothing is recorded', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-12-08');
+  const b = say(g, mt, 'Sunita xyzzy sau bachat');
+  assert.deepEqual(b.entries, []);
+  assert.deepEqual(codes(b), ['unclear_amount']);
+  assert.equal(mt.batches.length, 0);
+});
