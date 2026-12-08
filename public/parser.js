@@ -943,7 +943,7 @@
   const NO_WORDS = 'nahi nahin nai na galat no nope wrong नहीं नही ना गलत ग़लत नाही चूक না ভুল இல்லை தவறு కాదు తప్పు లేదు ಇಲ್ಲ ತಪ್ಪು ಬೇಡ';
   // Kannada commands, kept apart from the command list
   const KN_COMMANDS = { undo: ['ಹಿಂದಿನದನ್ನು ತೆಗೆ', 'ಕೊನೆಯದನ್ನು ತೆಗೆ', 'ತಪ್ಪಾಯಿತು'], summary: ['ಲೆಕ್ಕ ಹೇಳಿ', 'ಲೆಕ್ಕ ಹೇಳು', 'ಸಾರಾಂಶ'],
-    close: ['ಸಭೆ ಮುಗಿಸಿ', 'ಸಭೆ ಮುಗಿಯಿತು', 'ಮೀಟಿಂಗ್ ಮುಗಿಸಿ', 'ಬೈಠಕ್ ಮುಗಿಸಿ'] };
+    close: ['ಸಭೆ ಮುಗಿಸಿ', 'ಸಭೆ ಮುಗಿಯಿತು', 'ಮೀಟಿಂಗ್ ಮುಗಿಸಿ', 'ಬೈಠಕ್ ಮುಗಿಸಿ'], dues: ['ಕಂತು ಬಾಕಿ', 'ಬಾಕಿ ಕಂತು', 'ಯಾರ ಕಂತು', 'ಇಂದು ಯಾರು ಕಟ್ಟಬೇಕು'] };
   for (const c of COMMANDS_N) if (KN_COMMANDS[c.cmd]) c.phrases.push(...KN_COMMANDS[c.cmd].map(normalizeText));
   const FILLER_WORDS = 'ji hai he जी है आहे আছে hain';
   const wordSet = (list) => new Set(list.split(' ').flatMap((w) => [w, ...normalizeText(w).split(' ')]).filter(Boolean));
