@@ -2301,7 +2301,7 @@
         <div class="profile">
           <span class="avatar lg" style="background:var(--teal)">${icon('calendar')}</span>
           <div><div class="eyebrow">${esc(tt('meeting_record'))}</div><h2>${esc(fmtDate(h.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h2><div class="names">${esc(g.name)}${g.village ? ' · ' + esc(g.village) : ''}</div></div>
-          <div class="acts"><a class="btn whatsapp" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}">${icon('sms')}${esc(tt('share_whatsapp'))}</a></div>
+          <div class="acts"><a class="btn whatsapp" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}">${icon('sms')}${esc(tt('share_whatsapp'))}</a><a class="btn ghost" href="#/lokos/${encodeURIComponent(h.id)}">${icon('list')}${esc(tt('lk_btn'))}</a></div>
         </div>
       </section>
       ${sealCard}
@@ -2320,6 +2320,97 @@
       </section>
       ${passbooksHtml(h, rows, ids, L.sealCode(seal.seal))}`,
       bind() { bindNotes(h); if ($('sealAccept')) $('sealAccept').onclick = () => acceptChange(h.id); },
+    };
+  }
+
+  // The LokOS entry sheet: one closed meeting, member by member, in the order the LokOS app asks for it,
+  // so the CRP can copy it in. Ticks for lines already typed stay on this device only.
+  let sheetLang = null;
+  const TYPED_KEY = 'baithak-lokos-typed';
+  const typedFor = (id) => { try { return new Set((JSON.parse(localStorage.getItem(TYPED_KEY) || '{}')[id]) || []); } catch (e) { return new Set(); } };
+  function saveTyped(id, set) {
+    try {
+      const all = JSON.parse(localStorage.getItem(TYPED_KEY) || '{}');
+      if (set.size) all[id] = [...set]; else delete all[id];
+      localStorage.setItem(TYPED_KEY, JSON.stringify(all));
+    } catch (e) { /* storage full or blocked: ticks just do not stay */ }
+  }
+  function lokosPage(id) {
+    const lang = sheetLang || state.lang;
+    const tf = (k, p) => I.t(lang, k, p);
+    const fmtL = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString(I.locale(lang), { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+    const g = state.group;
+    const h = state.history.find((x) => x.id === id);
+    const back = `<a class="back bf-noprint" href="${h ? '#/meetings/' + encodeURIComponent(h.id) : '#/reports'}">${icon('left')}${esc(tt('back'))}</a>`;
+    if (!h) return { title: tf('lk_title'), sub: g.name, html: `${back}<section class="card"><div class="empty">${esc(tt('no_meeting_record'))}</div></section>` };
+    const sh = L.lokosSheet(g, h, state.history);
+    const typed = typedFor(h.id);
+    const nameL = (r) => { const m = memberOf(r.id); return m ? I.nameOf(m, lang) : r.name; };
+    const bal = (v) => (v === null ? '—' : R(v));
+    const amt = (v) => (v ? R(v) : '<span class="lk-zero">0</span>');
+    const att = (p) => (p === true ? tf('lk_present') : p === false ? tf('lk_absent') : '—');
+    const old = sh.rows.some((r) => r.savingsAfter === null);
+    const rows = sh.rows.map((r, i) => `<tr class="${typed.has(r.id) ? 'done' : ''}" data-row="${esc(r.id)}">
+      <td class="lk-tick bf-noprint"><input type="checkbox" data-typed="${esc(r.id)}" ${typed.has(r.id) ? 'checked' : ''} aria-label="${esc(nameL(r))}"></td>
+      <th scope="row" class="lk-name"><span class="lk-no">${i + 1}</span>${esc(nameL(r))}</th>
+      <td class="n lk-att ${r.present === false ? 'away' : ''}">${esc(att(r.present))}</td>
+      <td class="n">${amt(r.saving)}</td><td class="n">${amt(r.principal)}</td><td class="n">${amt(r.interest)}</td><td class="n">${amt(r.penalty)}</td>
+      <td class="n">${amt(r.newLoan)}</td><td class="n">${amt(r.withdrawal)}</td>
+      <td class="n lk-bal">${bal(r.savingsAfter)}</td><td class="n lk-bal">${bal(r.loanAfter)}</td></tr>`).join('');
+    const t = sh.totals;
+    const other = sheetLang ? state.lang : 'en';
+    const kv = (k, v) => `<div class="bf-kv"><span>${esc(k)}</span><b>${v}</b></div>`;
+    return {
+      title: tf('lk_title'),
+      sub: g.name,
+      html: `${back}
+      <article class="bankfile lokos" lang="${esc(lang)}">
+        <section class="card">
+          <div class="bf-top">
+            <div><div class="eyebrow">${esc(tf('lk_title'))}${sh.number ? ' · ' + esc(tf('lk_meeting_no', { n: sh.number })) : ''}</div><h2>${esc(g.name)}</h2><div class="names">${esc(g.village)}</div>
+              <p class="hint">${esc(tf('lk_sub', { d: fmtL(sh.date) }))}</p></div>
+            <div class="acts bf-noprint"><button class="btn primary" id="bfPrint">${icon('list')}${esc(tf('bf_print'))}</button>
+              ${lang === other ? '' : `<button class="btn ghost" id="lkLang">${icon('globe')}${esc(other === 'en' ? tf('bf_english') : tf('bf_back_lang', { lang: I.langInfo(other).native }))}</button>`}</div>
+          </div>
+          <p class="lk-how bf-noprint">${esc(tf('lk_how'))}</p>
+          ${old ? `<p class="hint">${esc(tf('lk_old'))}</p>` : ''}
+          <div class="lk-scroll" tabindex="0" role="region" aria-label="${esc(tf('lk_title'))}">
+          <table class="bf-table lk-table">
+            <thead><tr><th class="bf-noprint"><span class="sr-only">✓</span></th><th scope="col">${esc(tf('lk_col_member'))}</th><th scope="col" class="n">${esc(tf('lk_col_present'))}</th>
+              <th scope="col" class="n">${esc(tf('lk_col_saving'))}</th><th scope="col" class="n">${esc(tf('lk_col_principal'))}</th><th scope="col" class="n">${esc(tf('lk_col_interest'))}</th>
+              <th scope="col" class="n">${esc(tf('lk_col_penalty'))}</th><th scope="col" class="n">${esc(tf('lk_col_loan'))}</th><th scope="col" class="n">${esc(tf('lk_col_withdraw'))}</th>
+              <th scope="col" class="n">${esc(tf('lk_col_sav_bal'))}</th><th scope="col" class="n">${esc(tf('lk_col_loan_bal'))}</th></tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot><tr><td class="bf-noprint"></td><th scope="row" class="lk-name">${esc(tf('lk_total'))}</th><td class="n">${t.present}/${sh.rows.length}</td>
+              <td class="n">${R(t.saving)}</td><td class="n">${R(t.principal)}</td><td class="n">${R(t.interest)}</td><td class="n">${R(t.penalty)}</td>
+              <td class="n">${R(t.newLoan)}</td><td class="n">${R(t.withdrawal)}</td><td></td><td></td></tr></tfoot>
+          </table></div>
+          <p class="hint bf-noprint lk-count" id="lkCount" aria-live="polite">${esc(tf('lk_typed', { n: sh.rows.filter((r) => typed.has(r.id)).length, t: sh.rows.length }))}</p>
+        </section>
+        <section class="card mt">
+          <h3>${esc(tf('lk_cash'))}</h3>
+          <div class="bf-grid">
+            ${kv(tf('lk_opening'), R(sh.cash.opening))}
+            ${kv(tf('lk_receipts'), '+ ' + R(sh.cash.receipts))}
+            ${kv(tf('lk_payments'), '− ' + R(sh.cash.payments))}
+            ${kv(tf('lk_closing'), R(sh.cash.closing))}
+          </div>
+          <p class="lk-check ${sh.cash.balanced ? 'ok' : 'bad'}">${icon(sh.cash.balanced ? 'check' : 'alert')}<span>${esc(sh.cash.balanced ? tf('lk_balanced') : tf('lk_gap', { v: R(Math.abs(sh.cash.gap)) }))}</span></p>
+        </section>
+      </article>`,
+      bind(v) {
+        $('bfPrint').onclick = () => window.print();
+        if ($('lkLang')) $('lkLang').onclick = () => { sheetLang = sheetLang ? null : 'en'; render(); };
+        v.querySelectorAll('[data-typed]').forEach((box) => {
+          box.onchange = () => {
+            const set = typedFor(h.id);
+            if (box.checked) set.add(box.dataset.typed); else set.delete(box.dataset.typed);
+            saveTyped(h.id, set);
+            box.closest('tr').classList.toggle('done', box.checked);
+            $('lkCount').textContent = tf('lk_typed', { n: sh.rows.filter((r) => set.has(r.id)).length, t: sh.rows.length });
+          };
+        });
+      },
     };
   }
 
@@ -3111,7 +3202,7 @@
   let lastRouteKey = '';
   let lastNav = '';
   function renderShell(page) {
-    const nav = page === 'meetings' || page === 'bankfile' ? 'reports' : page;
+    const nav = page === 'meetings' || page === 'bankfile' || page === 'lokos' ? 'reports' : page;
     document.documentElement.lang = state.lang;
     $('brandTag').textContent = tt('tagline');
     const liveCount = state.meeting.batches.length;
@@ -3156,7 +3247,7 @@
     const view = $('view');
     const dec = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
     const builder = { home: homePage, meeting: meetingPage, register: registerPage, members: id ? () => memberPage(id) : membersPage,
-      meetings: id ? () => meetingRecordPage(dec(id)) : reportsPage, reports: reportsPage, settings: settingsPage, bankfile: bankFilePage,
+      meetings: id ? () => meetingRecordPage(dec(id)) : reportsPage, reports: reportsPage, settings: settingsPage, bankfile: bankFilePage, lokos: () => lokosPage(dec(id || '')),
       ngo: id === 'report' ? ngoReportPage : id ? () => ngoGroupPage(dec(id)) : ngoPage }[page] || homePage;
     chartId = 0;
     chartSlots.length = 0;

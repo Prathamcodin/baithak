@@ -344,6 +344,42 @@
     return rows;
   }
 
+  // The LokOS entry sheet for one closed meeting: each member's line in the order the LokOS
+  // meeting screens ask for it (attendance, savings, loan repayment as principal and interest,
+  // penalty, new loan, withdrawal), with balances before and after, and the cash book.
+  // LokOS has no bulk upload for meetings, so this is what the CRP copies in by hand.
+  // Meetings saved by older versions have no balances; those are null, not guessed.
+  function lokosSheet(group, record, history) {
+    const rows = recordRows(record);
+    const known = Array.isArray(record.members) && record.members.length;
+    const ids = known ? record.members.map((r) => r.id) : [...new Set([...(group.members || []).map((m) => m.id), ...Object.keys(rows)])].filter((id) => rows[id]);
+    const nameOf = (id) => { const m = (group.members || []).find((x) => x.id === id); return m ? m.name : (rows[id] && rows[id].name) || '?'; };
+    const num = (v) => Math.round(Number(v) || 0);
+    const bal = (v) => (v === undefined || v === null ? null : num(v));
+    const out = ids.map((id) => {
+      const r = rows[id];
+      const line = { id, name: nameOf(id), present: r.present === true ? true : r.present === false ? false : null,
+        saving: num(r.saving), principal: num(r.repay), interest: num(r.interest), penalty: num(r.fine), newLoan: num(r.loan), withdrawal: num(r.withdraw),
+        savingsAfter: bal(r.savingsAfter), loanAfter: bal(r.loanAfter) };
+      line.savingsBefore = line.savingsAfter === null ? null : line.savingsAfter - line.saving + line.withdrawal;
+      line.loanBefore = line.loanAfter === null ? null : line.loanAfter - line.newLoan + line.principal;
+      return line;
+    });
+    const totals = {};
+    for (const k of ['saving', 'principal', 'interest', 'penalty', 'newLoan', 'withdrawal']) totals[k] = out.reduce((a, r) => a + r[k], 0);
+    totals.present = out.filter((r) => r.present === true).length;
+    const t = record.totals || {};
+    const receipts = num(t.saving) + num(t.repay) + num(t.interest) + num(t.fine);
+    const payments = num(t.loan) + num(t.withdraw);
+    const opening = num(record.openingCash);
+    const closing = num(record.closingCash);
+    const gap = closing - (opening + receipts - payments);
+    const oldest = (history || [record]).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.closedAt || '').localeCompare(String(b.closedAt || '')));
+    const at = oldest.findIndex((h) => h.id === record.id);
+    return { date: record.date, number: at < 0 ? null : at + 1, rows: out, totals,
+      cash: { opening, receipts, payments, closing, balanced: gap === 0, gap } };
+  }
+
   // One cell of the register: saved (a tick), came without saving, absent, not marked,
   // or empty when the member was not in the group yet.
   function cellOf(row) {
@@ -717,7 +753,7 @@
 
   const api = { TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
     closeMeeting, recordRows, registerData, mergeLedgers, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
-    sha256, recordHash, sealChain, sealCode, loanAdvice };
+    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakLedger = api;
 })(typeof window !== 'undefined' ? window : globalThis);

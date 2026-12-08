@@ -1201,3 +1201,41 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .mix-bar .g-c { background: var(--danger); }
 .mix-bar .g-new { background: var(--muted); }
 .privacy-note { margin: 4px 0 10px; font-size: 13px; line-height: 1.55; }
+
+/* ===== LokOS entry sheet: one meeting, copied line by line into the LokOS app ===== */
+.lk-how { margin: 12px 0 10px; padding: 10px 14px; border-radius: 12px; background: var(--teal-soft); color: var(--ink); font-size: 14px; line-height: 1.5; }
+.lk-scroll { overflow-x: auto; overscroll-behavior-x: contain; margin: 0 -4px; }
+.lk-scroll:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; border-radius: 8px; }
+.lk-table { min-width: 860px; }
+.lk-table thead th { vertical-align: bottom; line-height: 1.25; }
+.lk-table .lk-name { position: sticky; left: 0; background: var(--surface); font-weight: 700; white-space: nowrap; z-index: 1; }
+.lk-table .lk-no { display: inline-block; min-width: 1.6em; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lk-table .lk-tick { width: 40px; }
+.lk-table .lk-tick input { width: 22px; height: 22px; accent-color: var(--teal); cursor: pointer; }
+.lk-table .lk-att { font-weight: 800; color: var(--teal-deep); }
+.lk-table .lk-att.away { color: var(--danger-ink); }
+.lk-table .lk-zero { color: var(--muted); opacity: .6; }
+.lk-table .lk-bal { font-weight: 700; }
+.lk-table { --lk-done: var(--leaf-soft); }
+:root[data-theme="dark"] .lk-table { --lk-done: color-mix(in srgb, #17a865 22%, var(--surface)); }
+.lk-table tbody tr > * { transition: background-color .2s var(--ease-out, ease-out); }
+.lk-table tbody tr.done > * { background: var(--lk-done); }
+.lk-table tfoot th, .lk-table tfoot td { font-weight: 800; border-top: 2px solid var(--ink); border-bottom: 0; }
+.lk-count { margin-top: 10px; }
+.lk-check { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 10px 14px; border-radius: 12px; font-weight: 600; font-size: 14.5px; }
+.lk-check svg { flex: none; width: 20px; height: 20px; }
+.lk-check.ok { background: var(--leaf-soft); color: var(--leaf-ink); }
+.lk-check.bad { background: var(--danger-soft); color: var(--danger-ink); }
+:root[data-theme="dark"] .lk-check.ok { color: var(--ink); background: rgba(23, 168, 101, .18); }
+:root[data-theme="dark"] .lk-check.bad { color: var(--ink); }
+:root[data-theme="dark"] .lk-table .lk-att { color: #4fd8c4; }
+:root[data-theme="dark"] .lk-table .lk-att.away { color: #ff8a8c; }
+:root[data-theme="dark"] .lk-check.bad { background: rgba(229, 56, 59, .2); }
+@media (prefers-reduced-motion: reduce) { .lk-table tbody tr > * { transition: none; } }
+@media print {
+  .lk-scroll { overflow: visible; }
+  .lk-table { min-width: 0; font-size: 11px; }
+  .lk-table .lk-name, .lk-table tbody tr.done > * { background: #fff !important; position: static; }
+  .lk-table .lk-zero { opacity: 1; color: #555 !important; }
+  .lk-check { background: none !important; color: #000 !important; border: 1px solid #888; }
+}
