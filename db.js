@@ -67,6 +67,7 @@ function feed(raw) {
     if (f.batchId) item.batchId = S.safeId(f.batchId);
     if (Array.isArray(f.entries)) item.entries = S.entries(f.entries);
     if (Array.isArray(f.attendance)) item.attendance = S.attendance(f.attendance);
+    if (Array.isArray(f.funds)) { const funds = S.fundMoves(f.funds, money); if (funds.length) item.funds = funds; }
     if (Array.isArray(f.notes)) item.notes = S.notes(f.notes);
     if (f.removed === true) item.removed = true;
     return item;
@@ -127,6 +128,7 @@ function normalize(s) {
       meetingFrequency: ['weekly', 'fortnightly', 'monthly'].includes(g.meetingFrequency) ? g.meetingFrequency : 'monthly',
       loanMultiple: clamp(money(g.loanMultiple), 0, 20), // loan limit: this many times a member's savings; 0 = no limit set
       openingCash: money(g.openingCash),
+      funds: S.groupFunds(g.funds, money), // what the group owes the bank and the village organisation; rf: grants received
       members: people,
     },
     meeting,
@@ -159,7 +161,8 @@ CREATE TABLE IF NOT EXISTS shg (
   interest_rate_pct REAL NOT NULL,            -- per month
   meeting_frequency TEXT NOT NULL DEFAULT 'monthly' CHECK (meeting_frequency IN ('weekly', 'fortnightly', 'monthly')),
   loan_multiple     REAL NOT NULL DEFAULT 0,  -- loan limit: this many times a member's savings; 0 = no limit set
-  opening_cash      REAL NOT NULL            -- cash before the open meeting
+  opening_cash      REAL NOT NULL,           -- cash before the open meeting
+  funds             TEXT NOT NULL DEFAULT '{}' -- JSON: owed to the bank and the CIF, revolving fund received
 );
 
 CREATE TABLE IF NOT EXISTS members (
@@ -187,7 +190,8 @@ CREATE TABLE IF NOT EXISTS meetings (
   savings_total REAL,
   loans_total   REAL,
   totals        TEXT,                        -- JSON: attendance and money totals
-  sig           TEXT                         -- closed meetings: fingerprint of the stored record
+  sig           TEXT,                        -- closed meetings: fingerprint of the stored record
+  funds         TEXT                         -- closed meetings: JSON of the group's own loans; NULL if none
 );
 
 CREATE TABLE IF NOT EXISTS batches (        -- one sentence said or typed in a meeting
@@ -197,7 +201,8 @@ CREATE TABLE IF NOT EXISTS batches (        -- one sentence said or typed in a m
   uid        TEXT NOT NULL DEFAULT '',
   text       TEXT NOT NULL,
   at         TEXT NOT NULL DEFAULT '',
-  notes      TEXT NOT NULL DEFAULT '[]'      -- JSON: the checks shown for it
+  notes      TEXT NOT NULL DEFAULT '[]',     -- JSON: the checks shown for it
+  funds      TEXT                            -- JSON: the group's own money in it (bank, CIF, RF); NULL if none
 );
 
 CREATE TABLE IF NOT EXISTS entries (
@@ -276,6 +281,9 @@ class SqliteStore {
     if (!columns('shg').includes('loan_multiple')) db.exec('ALTER TABLE shg ADD COLUMN loan_multiple REAL NOT NULL DEFAULT 0');
     if (!columns('register').includes('withdraw')) db.exec('ALTER TABLE register ADD COLUMN withdraw REAL NOT NULL DEFAULT 0');
     if (!columns('meetings').includes('sig')) db.exec('ALTER TABLE meetings ADD COLUMN sig TEXT');
+    if (!columns('shg').includes('funds')) db.exec("ALTER TABLE shg ADD COLUMN funds TEXT NOT NULL DEFAULT '{}'");
+    if (!columns('batches').includes('funds')) db.exec('ALTER TABLE batches ADD COLUMN funds TEXT');
+    if (!columns('meetings').includes('funds')) db.exec('ALTER TABLE meetings ADD COLUMN funds TEXT');
     // The entries table of older databases only allows the first five types: rebuild it with the same rows.
     const ent = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'").get();
     if (ent && !ent.sql.includes("'withdraw'")) {
@@ -311,14 +319,14 @@ class SqliteStore {
       entriesOf: p('SELECT * FROM entries WHERE meeting_id = ? ORDER BY position'),
       attendanceOf: p('SELECT * FROM attendance WHERE meeting_id = ? ORDER BY position'),
       registerOf: p('SELECT * FROM register WHERE meeting_id = ? ORDER BY position'),
-      group: p('INSERT INTO shg (id, name, village, monthly_saving, interest_rate_pct, meeting_frequency, loan_multiple, opening_cash) VALUES (1, ?, ?, ?, ?, ?, ?, ?)'),
+      group: p('INSERT INTO shg (id, name, village, monthly_saving, interest_rate_pct, meeting_frequency, loan_multiple, opening_cash, funds) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)'),
       member: p('INSERT INTO members (id, position, name, names, aliases, phone, savings, loan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
       meeting: p(`INSERT INTO meetings (id, status, position, date, notes, started, started_at, closed_at,
-        opening_cash, closing_cash, savings_total, loans_total, totals, sig) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+        opening_cash, closing_cash, savings_total, loans_total, totals, sig, funds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
       dropMeeting: p('DELETE FROM meetings WHERE id = ?'),
       setPosition: p('UPDATE meetings SET position = ? WHERE id = ?'),
       setSig: p('UPDATE meetings SET sig = ? WHERE id = ?'),
-      batch: p('INSERT INTO batches (meeting_id, position, uid, text, at, notes) VALUES (?, ?, ?, ?, ?, ?)'),
+      batch: p('INSERT INTO batches (meeting_id, position, uid, text, at, notes, funds) VALUES (?, ?, ?, ?, ?, ?, ?)'),
       entry: p('INSERT INTO entries (meeting_id, batch_id, position, member_id, type, amount) VALUES (?, ?, ?, ?, ?, ?)'),
       attend: p('INSERT INTO attendance (meeting_id, batch_id, position, member_id, present) VALUES (?, ?, ?, ?, ?)'),
       row: p(`INSERT INTO register (meeting_id, member_id, position, name, present, saving, repay, interest, loan, fine,
@@ -353,10 +361,12 @@ class SqliteStore {
       }
       for (const a of attendance) push(attendByBatch, a.batch_id, { memberId: a.member_id, present: a.present === 1 });
       for (const b of batches) {
-        push(out.batches, b.meeting_id, {
+        const item = {
           id: b.uid, text: b.text, at: b.at,
           entries: byBatch.get(b.id) || [], attendance: attendByBatch.get(b.id) || [], notes: JSON.parse(b.notes),
-        });
+        };
+        if (b.funds) item.funds = JSON.parse(b.funds);
+        push(out.batches, b.meeting_id, item);
       }
       for (const r of register) {
         push(out.rows, r.meeting_id, {
@@ -373,6 +383,7 @@ class SqliteStore {
     return {
       name: g.name, village: g.village, monthlySaving: g.monthly_saving, interestRatePct: g.interest_rate_pct,
       meetingFrequency: g.meeting_frequency, loanMultiple: g.loan_multiple || 0, openingCash: g.opening_cash,
+      funds: S.groupFunds(JSON.parse(g.funds || '{}'), money),
       members: this.q.members.all().map((m) => ({
         id: m.id, name: m.name, names: JSON.parse(m.names), aliases: JSON.parse(m.aliases), phone: m.phone, savings: m.savings, loan: m.loan,
       })),
@@ -414,6 +425,7 @@ class SqliteStore {
         totals: JSON.parse(m.totals || '{}'), batches: kids.batches.get(m.id) || [], members: kids.rows.get(m.id) || [],
       };
       if (kids.flat.has(m.id)) rec.entries = kids.flat.get(m.id);
+      if (m.funds) rec.funds = JSON.parse(m.funds);
       let sig = m.sig;
       if (!sig) { sig = L.recordSig(rec); this.q.setSig.run(sig, m.id); } // saved before fingerprints existed
       sigs[m.id] = sig;
@@ -461,17 +473,17 @@ class SqliteStore {
       for (const id of stored.keys()) if (!keep.has(id)) q.dropMeeting.run(id);
       db.exec("DELETE FROM meetings WHERE status = 'open'; DELETE FROM members; DELETE FROM shg;");
       const g = s.group;
-      q.group.run(g.name, g.village, g.monthlySaving, g.interestRatePct, g.meetingFrequency, g.loanMultiple, g.openingCash);
+      q.group.run(g.name, g.village, g.monthlySaving, g.interestRatePct, g.meetingFrequency, g.loanMultiple, g.openingCash, JSON.stringify(g.funds));
       g.members.forEach((m, i) => q.member.run(m.id, i, m.name, JSON.stringify(m.names), JSON.stringify(m.aliases), m.phone, m.savings, m.loan));
 
       const saveBatches = (meetingId, batches) => batches.forEach((b, i) => {
-        const batchId = Number(q.batch.run(meetingId, i, b.id, b.text, b.at, JSON.stringify(b.notes)).lastInsertRowid);
+        const batchId = Number(q.batch.run(meetingId, i, b.id, b.text, b.at, JSON.stringify(b.notes), b.funds ? JSON.stringify(b.funds) : null).lastInsertRowid);
         b.entries.forEach((e, j) => q.entry.run(meetingId, batchId, j, e.memberId, e.type, e.amount));
         b.attendance.forEach((a, j) => q.attend.run(meetingId, batchId, j, a.memberId, a.present ? 1 : 0));
       });
 
       const mt = s.meeting;
-      q.meeting.run(mt.id, 'open', 0, mt.date, mt.notes, mt.started ? 1 : 0, mt.startedAt, '', null, null, null, null, null, null);
+      q.meeting.run(mt.id, 'open', 0, mt.date, mt.notes, mt.started ? 1 : 0, mt.startedAt, '', null, null, null, null, null, null, null);
       saveBatches(mt.id, mt.batches);
 
       const sigs = {}; // fingerprints of the meetings sent in full, so the sender can send them as stubs next time
@@ -484,7 +496,7 @@ class SqliteStore {
           return;
         }
         if (old) q.dropMeeting.run(h.id);
-        q.meeting.run(h.id, 'closed', i, h.date, h.notes, 1, '', h.closedAt, h.openingCash, h.closingCash, h.savingsTotal, h.loansTotal, JSON.stringify(h.totals), sig);
+        q.meeting.run(h.id, 'closed', i, h.date, h.notes, 1, '', h.closedAt, h.openingCash, h.closingCash, h.savingsTotal, h.loansTotal, JSON.stringify(h.totals), sig, h.funds ? JSON.stringify(h.funds) : null);
         saveBatches(h.id, h.batches);
         (h.entries || []).forEach((e, j) => q.entry.run(h.id, null, j, e.memberId, e.type, e.amount));
         h.members.forEach((r, j) => q.row.run(h.id, r.id, j, r.name, r.present === null ? null : r.present ? 1 : 0,

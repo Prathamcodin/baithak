@@ -480,6 +480,31 @@
     bf_treasurer: T('Treasurer', 'कोषाध्यक्ष', 'खजिनदार', 'কোষাধ্যক্ষ', 'பொருளாளர்', 'కోశాధికారి'),
     bf_bank: T('For the bank: remarks', 'बैंक के लिए: टिप्पणी', 'बँकेसाठी: शेरा', 'ব্যাংকের জন্য: মন্তব্য', 'வங்கிக்கு: குறிப்பு', 'బ్యాంకు కోసం: వ్యాఖ్యలు'),
     bf_date_place: T('Date and place', 'तारीख और स्थान', 'तारीख आणि ठिकाण', 'তারিখ ও স্থান', 'தேதி மற்றும் இடம்', 'తేదీ మరియు స్థలం'),
+    fund_bank: T('Bank loan', 'बैंक लोन', 'बँक कर्ज', 'ব্যাংক ঋণ', 'வங்கிக் கடன்', 'బ్యాంకు రుణం'),
+    fund_cif: T('CIF loan', 'CIF लोन', 'CIF कर्ज', 'CIF ঋণ', 'CIF கடன்', 'CIF రుణం'),
+    fund_rf_name: T('Revolving fund', 'रिवॉल्विंग फंड', 'फिरता निधी', 'রিভলভিং ফান্ড', 'சுழல் நிதி', 'రివాల్వింగ్ ఫండ్'),
+    fund_kind_in: T('received', 'मिला', 'मिळाले', 'পাওয়া গেছে', 'கிடைத்தது', 'వచ్చింది'),
+    fund_kind_repay: T('repayment', 'किस्त', 'हप्ता', 'কিস্তি', 'தவணை', 'వాయిదా'),
+    fund_kind_interest: T('interest', 'ब्याज', 'व्याज', 'সুদ', 'வட்டி', 'వడ్డీ'),
+    fund_title: T('The group’s loans and funds', 'समूह के लोन और फंड', 'गटाचे कर्ज आणि निधी', 'দলের ঋণ ও তহবিল', 'குழுவின் கடன்களும் நிதிகளும்', 'గుంపు రుణాలు, నిధులు'),
+    fund_sub: T('Money the group itself took from the bank or the village organisation, kept apart from members’ loans.', 'समूह ने खुद बैंक या ग्राम संगठन से जो पैसा लिया, सदस्यों के लोन से अलग।', 'गटाने स्वतः बँक किंवा ग्रामसंघाकडून घेतलेले पैसे, सदस्यांच्या कर्जापासून वेगळे.', 'দল নিজে ব্যাংক বা গ্রাম সংগঠন থেকে যে টাকা নিয়েছে, সদস্যদের ঋণ থেকে আলাদা।', 'குழு தானே வங்கி அல்லது கிராம அமைப்பிடமிருந்து பெற்ற பணம், உறுப்பினர் கடன்களிலிருந்து தனியாக.', 'గుంపు స్వయంగా బ్యాంకు లేదా గ్రామ సంఘం నుండి తీసుకున్న డబ్బు, సభ్యుల రుణాల నుండి వేరుగా.'),
+    fund_before: T('Before this meeting', 'बैठक से पहले', 'बैठकीपूर्वी', 'সভার আগে', 'கூட்டத்துக்கு முன்', 'సమావేశానికి ముందు'),
+    fund_after: T('After this meeting', 'बैठक के बाद', 'बैठकीनंतर', 'সভার পরে', 'கூட்டத்துக்குப் பின்', 'సమావేశం తర్వాత'),
+    fund_owed: T('Still owed: {v}', 'बाकी: {v}', 'बाकी: {v}', 'বাকি: {v}', 'நிலுவை: {v}', 'బాకీ: {v}'),
+    fund_rf_got: T('Received so far: {v}', 'अब तक मिला: {v}', 'आतापर्यंत मिळाले: {v}', 'এ পর্যন্ত পাওয়া: {v}', 'இதுவரை கிடைத்தது: {v}', 'ఇప్పటివరకు వచ్చింది: {v}'),
+    fund_say: T('Say it like: “bank kist 5000 byaaj 800” or “RF 15000 mila”.', 'ऐसे बोलें: “बैंक किस्त 5000 ब्याज 800” या “RF 15000 मिला”।', 'असे बोला: “बँक हप्ता 5000 व्याज 800” किंवा “RF 15000 मिळाले”.', 'এভাবে বলুন: “ব্যাংক কিস্তি 5000 সুদ 800” বা “RF 15000 পেয়েছি”।', 'இப்படிச் சொல்லுங்கள்: “வங்கி தவணை 5000 வட்டி 800” அல்லது “RF 15000 கிடைத்தது”.', 'ఇలా చెప్పండి: “బ్యాంకు వాయిదా 5000 వడ్డీ 800” లేదా “RF 15000 వచ్చింది”.'),
+    fund_settings: T('Loans the group has taken', 'समूह के लिए गए लोन', 'गटाने घेतलेली कर्जे', 'দলের নেওয়া ঋণ', 'குழு வாங்கிய கடன்கள்', 'గుంపు తీసుకున్న రుణాలు'),
+    fund_settings_sub: T('If the group already owes a bank or CIF loan, enter what is still owed. Payments said in meetings then come off it.', 'अगर समूह पर पहले से बैंक या CIF लोन है, तो बाकी रकम लिखें। बैठक में बोली गई किस्तें इसमें से घटेंगी।', 'गटावर आधीच बँक किंवा CIF कर्ज असेल तर बाकी रक्कम लिहा. बैठकीत सांगितलेले हप्ते त्यातून वजा होतील.', 'দলের আগে থেকেই ব্যাংক বা CIF ঋণ থাকলে বাকি টাকা লিখুন। সভায় বলা কিস্তি এর থেকে কমবে।', 'குழுவுக்கு ஏற்கனவே வங்கி அல்லது CIF கடன் இருந்தால், நிலுவைத் தொகையை எழுதுங்கள். கூட்டத்தில் சொல்லும் தவணைகள் அதிலிருந்து குறையும்.', 'గుంపుకు ఇప్పటికే బ్యాంకు లేదా CIF రుణం ఉంటే, బాకీ మొత్తం రాయండి. సమావేశంలో చెప్పిన వాయిదాలు దాని నుండి తగ్గుతాయి.'),
+    fund_bank_owed: T('Bank loan still owed (₹)', 'बैंक लोन बाकी (₹)', 'बँक कर्ज बाकी (₹)', 'ব্যাংক ঋণ বাকি (₹)', 'வங்கிக் கடன் நிலுவை (₹)', 'బ్యాంకు రుణం బాకీ (₹)'),
+    fund_cif_owed: T('CIF loan still owed (₹)', 'CIF लोन बाकी (₹)', 'CIF कर्ज बाकी (₹)', 'CIF ঋণ বাকি (₹)', 'CIF கடன் நிலுவை (₹)', 'CIF రుణం బాకీ (₹)'),
+    fund_rf_total: T('Revolving fund received so far (₹)', 'अब तक मिला रिवॉल्विंग फंड (₹)', 'आतापर्यंत मिळालेला फिरता निधी (₹)', 'এ পর্যন্ত পাওয়া রিভলভিং ফান্ড (₹)', 'இதுவரை கிடைத்த சுழல் நிதி (₹)', 'ఇప్పటివరకు వచ్చిన రివాల్వింగ్ ఫండ్ (₹)'),
+    fund_open_hint: T('This meeting so far: {s}', 'इस बैठक में अब तक: {s}', 'या बैठकीत आतापर्यंत: {s}', 'এই সভায় এখন পর্যন্ত: {s}', 'இந்தக் கூட்டத்தில் இதுவரை: {s}', 'ఈ సమావేశంలో ఇప్పటివరకు: {s}'),
+    n_fund_over: T('The group owes only {due} on the {src}, so the repayment of {v} was recorded as {due}.', 'समूह पर {src} के सिर्फ़ {due} बाकी हैं, इसलिए {v} की किस्त {due} लिखी।', 'गटावर {src} चे फक्त {due} बाकी आहेत, म्हणून {v} चा हप्ता {due} नोंदला.', 'দলের {src}-এ বাকি মাত্র {due}, তাই {v}-এর কিস্তি {due} লেখা হলো।', 'குழுவுக்கு {src} நிலுவை {due} மட்டுமே, எனவே {v} தவணை {due} ஆகப் பதிவானது.', 'గుంపుకు {src} బాకీ {due} మాత్రమే, కాబట్టి {v} వాయిదాను {due}గా నమోదు చేశాను.'),
+    n_fund_none: T('Baithak does not know of a {src} for this group yet, so the {kind} of {v} was not recorded. Add the loan in Settings first.', 'Baithak को अभी इस समूह के किसी {src} का पता नहीं, इसलिए {v} की {kind} नहीं लिखी। पहले सेटिंग्स में लोन जोड़ें।', 'Baithak ला अजून या गटाच्या {src} ची माहिती नाही, म्हणून {v} चा {kind} नोंदला नाही. आधी सेटिंग्जमध्ये कर्ज जोडा.', 'Baithak এখনো এই দলের কোনো {src}-এর কথা জানে না, তাই {v}-এর {kind} লেখা হয়নি। আগে সেটিংসে ঋণটি যোগ করুন।', 'இந்தக் குழுவின் {src} பற்றி Baithak-க்கு இன்னும் தெரியாது, எனவே {v} {kind} பதிவாகவில்லை. முதலில் அமைப்புகளில் கடனைச் சேர்க்கவும்.', 'ఈ గుంపు {src} గురించి Baithakకు ఇంకా తెలియదు, కాబట్టి {v} {kind} నమోదు కాలేదు. ముందుగా సెట్టింగ్స్‌లో రుణాన్ని జోడించండి.'),
+    n_fund_cash: T('The group has only {cash} in hand, so the {src} {kind} of {v} was not recorded.', 'समूह के पास सिर्फ़ {cash} नकद है, इसलिए {src} की {v} की {kind} नहीं लिखी।', 'गटाकडे फक्त {cash} रोख आहे, म्हणून {src} चा {v} चा {kind} नोंदला नाही.', 'দলের হাতে মাত্র {cash} নগদ, তাই {src}-এর {v}-এর {kind} লেখা হয়নি।', 'குழுவிடம் {cash} ரொக்கம் மட்டுமே உள்ளது, எனவே {src} {kind} {v} பதிவாகவில்லை.', 'గుంపు దగ్గర {cash} నగదు మాత్రమే ఉంది, కాబట్టి {src} {kind} {v} నమోదు కాలేదు.'),
+    n_fund_rf: T('The revolving fund is a grant and is never repaid, so the {kind} of {v} was not recorded.', 'रिवॉल्विंग फंड अनुदान है, इसे लौटाया नहीं जाता, इसलिए {v} की {kind} नहीं लिखी।', 'फिरता निधी अनुदान आहे, तो परत करायचा नसतो, म्हणून {v} चा {kind} नोंदला नाही.', 'রিভলভিং ফান্ড অনুদান, এটা ফেরত দিতে হয় না, তাই {v}-এর {kind} লেখা হয়নি।', 'சுழல் நிதி ஒரு மானியம், அதைத் திருப்பிச் செலுத்த வேண்டியதில்லை, எனவே {v} {kind} பதிவாகவில்லை.', 'రివాల్వింగ్ ఫండ్ గ్రాంటు, దాన్ని తిరిగి చెల్లించరు, కాబట్టి {v} {kind} నమోదు కాలేదు.'),
+    n_fund_no_kind: T('What was the {v} for the {src}: received, repayment or interest?', '{src} के {v} किसके थे: मिले, किस्त या ब्याज?', '{src} चे {v} कशाचे होते: मिळाले, हप्ता की व्याज?', '{src}-এর {v} কীসের ছিল: পাওয়া, কিস্তি না সুদ?', '{src} {v} எதற்கு: கிடைத்ததா, தவணையா, வட்டியா?', '{src} {v} దేనికి: వచ్చిందా, వాయిదానా, వడ్డీనా?'),
+    n_too_big_fund: T('{v} is too large for one entry, so it was not recorded. Please say the amount again.', '{v} एक एंट्री के लिए बहुत बड़ी रकम है, इसलिए नहीं लिखी। रकम फिर से बोलें।', '{v} ही एका नोंदीसाठी खूप मोठी रक्कम आहे, म्हणून नोंदली नाही. रक्कम पुन्हा सांगा.', '{v} একটি এন্ট্রির জন্য খুব বড়, তাই লেখা হয়নি। টাকাটা আবার বলুন।', '{v} ஒரு பதிவுக்கு மிகப் பெரியது, எனவே பதிவாகவில்லை. தொகையை மீண்டும் சொல்லுங்கள்.', '{v} ఒక ఎంట్రీకి చాలా పెద్దది, కాబట్టి నమోదు కాలేదు. మొత్తాన్ని మళ్ళీ చెప్పండి.'),
     lk_btn: T('LokOS entry sheet', 'LokOS एंट्री शीट', 'LokOS नोंद पत्रक', 'LokOS এন্ট্রি শিট', 'LokOS பதிவுத் தாள்', 'LokOS ఎంట్రీ షీట్'),
     lk_title: T('LokOS entry sheet', 'LokOS एंट्री शीट', 'LokOS नोंद पत्रक', 'LokOS এন্ট্রি শিট', 'LokOS பதிவுத் தாள்', 'LokOS ఎంట్రీ షీట్'),
     lk_sub: T('Meeting of {d}, from the group’s records in Baithak.', '{d} की बैठक, Baithak में समूह के रिकॉर्ड से।', '{d} ची बैठक, Baithak मधील गटाच्या नोंदींमधून.', '{d}-এর সভা, Baithak-এ দলের রেকর্ড থেকে।', '{d} கூட்டம், Baithak-இல் உள்ள குழுவின் பதிவுகளிலிருந்து.', '{d} సమావేశం, Baithakలోని గుంపు రికార్డుల నుండి.'),
@@ -690,6 +715,8 @@
     return fill(entry[lang] || entry.en, p);
   }
   const rupees = (n) => (Math.round(n) < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
+  const FUND_KEYS = { bank: 'fund_bank', cif: 'fund_cif', rf: 'fund_rf_name' };
+  const fundName = (lang, source) => (FUND_KEYS[source] ? t(lang, FUND_KEYS[source]) : source);
   const typeWord = (lang, type) => (TYPE_WORDS[lang] || TYPE_WORDS.en)[type] || type;
   const nameOf = (member, lang) => (member ? (member.names && member.names[lang]) || member.name : '—');
   const locale = (lang) => langInfo(lang).speech + '-u-nu-latn';
@@ -701,6 +728,8 @@
     for (const [k, v] of Object.entries(note.p || {})) {
       if (k === 'm') p.m = v ? nameOf(group.members.find((x) => x.id === v) || { name: v }, lang) : '';
       else if (k === 'type') p.type = typeWord(lang, v);
+      else if (k === 'src') p.src = lang === 'en' ? fundName(lang, v).replace(/^(Bank|Revolving)/, (w) => w.toLowerCase()) : fundName(lang, v); // "a bank loan" mid-sentence
+      else if (k === 'kind') p.kind = t(lang, 'fund_kind_' + v);
       else if (['v', 'due', 'cash', 'fixed', 'expected', 'saved', 'int', 'rest', 'paid', 'real', 'gap', 'limit', 'asked', 'full'].includes(k)) p[k] = money(v);
       else if (k === 'date') p.d = v ? new Date(v + 'T00:00:00').toLocaleDateString(locale(lang), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
       else p[k] = v;
@@ -718,6 +747,7 @@
     const parts = [];
     if (byMember.size > 4) parts.push(t(lang, 'sp_many', { n: byMember.size }));
     else for (const [id, items] of byMember) parts.push(`${nameOf(group.members.find((m) => m.id === id), lang)}: ${items.join(', ')}.`);
+    for (const f of batch.funds || []) parts.push(`${fundName(lang, f.source)}: ${t(lang, 'fund_kind_' + f.kind)} ${f.amount}.`);
     for (const a of batch.attendance) {
       parts.push(`${nameOf(group.members.find((m) => m.id === a.memberId), lang)} ${t(lang, a.present ? 'present' : 'absent')}.`);
     }
@@ -750,7 +780,7 @@
   }
 
   const rupeeWord = (lang) => RUPEE_WORD[lang] || RUPEE_WORD.en;
-  const api = { LANGS, langInfo, t, typeWord, nameOf, rupees, rupeeWord, locale, noteText, readBack, summaryText, slipSpeech, balanceSpeech, slipSms, samples, SAMPLE_TEMPLATES, STRINGS: S };
+  const api = { LANGS, langInfo, t, typeWord, fundName, nameOf, rupees, rupeeWord, locale, noteText, readBack, summaryText, slipSpeech, balanceSpeech, slipSms, samples, SAMPLE_TEMPLATES, STRINGS: S };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakI18n = api;
 })(typeof window !== 'undefined' ? window : globalThis);

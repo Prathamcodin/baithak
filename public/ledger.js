@@ -7,6 +7,11 @@
   // withdraw: a member takes part of her savings back out of the group (a payout).
   const TYPES = ['saving', 'repay', 'interest', 'loan', 'fine', 'withdraw'];
   const OUT = new Set(['loan', 'withdraw']); // money that leaves the group's cash
+  // The group's own loans and grants, kept apart from members' loans. bank: the bank loan; cif: the
+  // Community Investment Fund loan from the village organisation; rf: the revolving fund, a grant never repaid.
+  // in: money the group received; repay and interest: money the group paid back.
+  const FUND_SOURCES = ['bank', 'cif', 'rf'];
+  const FUND_KINDS = ['in', 'repay', 'interest'];
   const MAX_ENTRY = 10000000; // ₹1 crore: more than any one entry of a self-help group, so it was misheard
   const L_TYPES_IN = (r) => TYPES.some((t) => r[t] > 0); // a member with any money entry at this meeting
   const rupees = (n) => (Math.round(n) < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
@@ -36,6 +41,21 @@
   // The next meeting before anyone starts it: its date is chosen when it starts.
   function nextMeeting() {
     return { id: uid('mt'), date: '', notes: '', started: false, startedAt: '', batches: [] };
+  }
+
+  // What the group owes each source (rf: what it has received) before and after these sentences.
+  function fundState(group, batches) {
+    const owed = (group && group.funds) || {};
+    const out = {};
+    for (const src of FUND_SOURCES) out[src] = { before: Math.max(0, Number(owed[src]) || 0), in: 0, repay: 0, interest: 0 };
+    for (const b of batches) {
+      for (const f of b.funds || []) if (out[f.source] && FUND_KINDS.includes(f.kind)) out[f.source][f.kind] += f.amount;
+    }
+    for (const src of FUND_SOURCES) {
+      const f = out[src];
+      f.after = src === 'rf' ? f.before + f.in : Math.max(0, f.before + f.in - f.repay);
+    }
+    return out;
   }
 
   // Current state of every member and the group, after all batches so far.
@@ -72,8 +92,11 @@
       savingsTotal += r.savingsAfter;
       loansTotal += r.loanAfter;
     }
-    const cash = group.openingCash + totals.saving + totals.repay + totals.interest + totals.fine - totals.loan - totals.withdraw;
-    return { rows, totals, cash, savingsTotal, loansTotal };
+    const funds = fundState(group, meeting.batches);
+    let fundNet = 0;
+    for (const f of Object.values(funds)) fundNet += f.in - f.repay - f.interest;
+    const cash = group.openingCash + totals.saving + totals.repay + totals.interest + totals.fine - totals.loan - totals.withdraw + fundNet;
+    return { rows, totals, cash, savingsTotal, loansTotal, funds };
   }
 
   // The cash box is counted at the end of a meeting. Returns how far the count is from the books and
@@ -228,6 +251,29 @@
 
     for (const [m, heard] of guessed) if (!blocked.has(m)) note('info', 'fuzzy', { heard, m });
 
+    // The group's own money: what it received is counted first, so a loan received pays for a repayment said with it.
+    const keptFunds = [];
+    const fundRun = fundState(group, meeting.batches);
+    const saidFunds = parsed.funds || [];
+    for (const f of [...saidFunds.filter((x) => x.kind === 'in'), ...saidFunds.filter((x) => x.kind !== 'in')]) {
+      const src = f.source;
+      const r = fundRun[src];
+      const p = { src, kind: f.kind, v: f.amount };
+      if (!r || !FUND_KINDS.includes(f.kind)) continue;
+      if (f.amount > MAX_ENTRY) { note('warn', 'too_big_fund', p); continue; }
+      let amount = f.amount;
+      if (f.kind !== 'in') {
+        if (src === 'rf') { note('ask', 'fund_rf', p); continue; }
+        const owed = Math.max(0, r.before + r.in - r.repay);
+        if (owed === 0) { note('ask', 'fund_none', p); continue; }
+        if (f.kind === 'repay' && amount > owed) { note('warn', 'fund_over', { ...p, due: owed }); amount = owed; }
+        if (amount > cash) { note('warn', 'fund_cash', { ...p, v: amount, cash: Math.round(cash) }); continue; }
+        cash -= amount;
+      } else cash += amount;
+      r[f.kind] += amount;
+      keptFunds.push({ source: src, kind: f.kind, amount });
+    }
+
     // "Anu absent" after Anu's saving was recorded at an earlier sentence: both cannot be right.
     // (Money said in the same sentence as the absence is already flagged as absent_entry.)
     for (const a of parsed.attendance) {
@@ -246,13 +292,15 @@
       if (issue.kind === 'negative') note('ask', 'negative', {});
       if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });
       if (issue.kind === 'name_unused') note('ask', 'name_unused', { m });
+      if (issue.kind === 'fund_no_kind') note('ask', 'fund_no_kind', { src: issue.source, v: issue.amount });
       if (issue.kind === 'multi_out') note('ask', 'multi_out', { names: (issue.ids[0] === 'ALL' ? group.members.map((m) => m.id) : issue.ids).map((id) => (group.members.find((x) => x.id === id) || {}).name).join(', '), type: issue.type, v: issue.amount });
     }
 
-    if (!kept.length && !attendance.length && !notes.some((n) => n.level === 'ask' || n.level === 'warn')) note('ask', 'not_understood', {});
+    if (!kept.length && !attendance.length && !keptFunds.length && !notes.some((n) => n.level === 'ask' || n.level === 'warn')) note('ask', 'not_understood', {});
 
     const batch = { id: uid('b'), text, entries: kept, attendance, notes, at: new Date().toISOString() };
-    if (kept.length || attendance.length) meeting.batches.push(batch);
+    if (keptFunds.length) batch.funds = keptFunds; // only when there is some, so batches without it keep their old shape
+    if (kept.length || attendance.length || keptFunds.length) meeting.batches.push(batch);
     return batch;
   }
 
@@ -285,7 +333,7 @@
       const j = b.entries.map((e) => e.memberId === memberId && e.type === type).lastIndexOf(true);
       if (j === -1) continue;
       const [removed] = b.entries.splice(j, 1);
-      if (!b.entries.length && !b.attendance.length) meeting.batches.splice(i, 1);
+      if (!b.entries.length && !b.attendance.length && !(b.funds || []).length) meeting.batches.splice(i, 1);
       return removed;
     }
     return null;
@@ -317,6 +365,15 @@
       batches: JSON.parse(JSON.stringify(meeting.batches)),
       members,
     };
+    // The group's own loans: kept in the record only for sources it has or used, so meetings without any
+    // keep their old shape (and their seals).
+    const funds = {};
+    for (const src of FUND_SOURCES) {
+      const f = s.funds[src];
+      if (f.before || f.in || f.repay || f.interest || f.after) funds[src] = { before: f.before, in: f.in, repay: f.repay, interest: f.interest, after: f.after };
+    }
+    if (Object.keys(funds).length) record.funds = funds;
+    group.funds = Object.fromEntries(FUND_SOURCES.map((src) => [src, s.funds[src].after]));
     group.openingCash = s.cash;
     history.unshift(record);
     return record;
@@ -369,14 +426,17 @@
     for (const k of ['saving', 'principal', 'interest', 'penalty', 'newLoan', 'withdrawal']) totals[k] = out.reduce((a, r) => a + r[k], 0);
     totals.present = out.filter((r) => r.present === true).length;
     const t = record.totals || {};
-    const receipts = num(t.saving) + num(t.repay) + num(t.interest) + num(t.fine);
-    const payments = num(t.loan) + num(t.withdraw);
+    const rf = isObj(record.funds) ? record.funds : {};
+    const funds = FUND_SOURCES.filter((src) => isObj(rf[src])).map((src) => ({ source: src, before: num(rf[src].before), in: num(rf[src].in),
+      repay: num(rf[src].repay), interest: num(rf[src].interest), after: num(rf[src].after) }));
+    const receipts = num(t.saving) + num(t.repay) + num(t.interest) + num(t.fine) + funds.reduce((a, f) => a + f.in, 0);
+    const payments = num(t.loan) + num(t.withdraw) + funds.reduce((a, f) => a + f.repay + f.interest, 0);
     const opening = num(record.openingCash);
     const closing = num(record.closingCash);
     const gap = closing - (opening + receipts - payments);
     const oldest = (history || [record]).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.closedAt || '').localeCompare(String(b.closedAt || '')));
     const at = oldest.findIndex((h) => h.id === record.id);
-    return { date: record.date, number: at < 0 ? null : at + 1, rows: out, totals,
+    return { date: record.date, number: at < 0 ? null : at + 1, rows: out, totals, funds,
       cash: { opening, receipts, payments, closing, balanced: gap === 0, gap } };
   }
 
@@ -558,7 +618,37 @@
     entries: shapeEntries(b.entries, num),
     attendance: shapeAttendance(b.attendance),
     notes: shapeNotes(b.notes),
+    ...withFunds(shapeFundMoves(b.funds, num)),
   }));
+  const withFunds = (list) => (list.length ? { funds: list } : {}); // left out when empty: old shapes and seals stay the same
+  function shapeFundMoves(raw, num) {
+    const out = [];
+    for (const f of arr(raw)) {
+      if (!isObj(f) || !FUND_SOURCES.includes(f.source) || !FUND_KINDS.includes(f.kind)) continue;
+      const amount = (num || lenient)(f.amount, true);
+      if (amount > 0) out.push({ source: f.source, kind: f.kind, amount });
+      if (out.length >= 50) break;
+    }
+    return out;
+  }
+  // A closed meeting's group money: per source, what was owed before and after and what moved.
+  function shapeRecordFunds(raw, num) {
+    const n = num || lenient;
+    if (!isObj(raw)) return null;
+    const out = {};
+    for (const src of FUND_SOURCES) {
+      const f = raw[src];
+      if (!isObj(f)) continue;
+      out[src] = { before: n(f.before), in: n(f.in), repay: n(f.repay), interest: n(f.interest), after: n(f.after) };
+    }
+    return Object.keys(out).length ? out : null;
+  }
+  // What the group owes the bank and the village organisation, and the revolving fund it has received.
+  function shapeGroupFunds(raw, num) {
+    const n = num || lenient;
+    const src = isObj(raw) ? raw : {};
+    return Object.fromEntries(FUND_SOURCES.map((k) => [k, Math.max(0, n(src[k]))]));
+  }
   function shapeRegister(raw, num) {
     const seen = new Set();
     const out = [];
@@ -595,9 +685,11 @@
     // meetings saved by older versions kept only a flat list of entries
     const flat = shapeEntries(h.entries, n);
     if (!rec.batches.length && flat.length) rec.entries = flat;
+    const funds = shapeRecordFunds(h.funds, n);
+    if (funds) rec.funds = funds;
     return rec;
   }
-  const shape = { isObj, safeId, text: str, day, tri, notes: shapeNotes, entries: shapeEntries, attendance: shapeAttendance, batches: shapeBatches, record: shapeRecord };
+  const shape = { isObj, safeId, text: str, day, tri, notes: shapeNotes, entries: shapeEntries, attendance: shapeAttendance, batches: shapeBatches, record: shapeRecord, groupFunds: shapeGroupFunds, fundMoves: shapeFundMoves };
 
   // A short fingerprint of a closed meeting in its stored shape.
   function recordSig(rec) {
@@ -711,7 +803,7 @@
       const extra = lose.meeting.batches
         .filter((b) => !seen.has(b.id))
         .map((b) => ({ ...copy(b), entries: b.entries.filter((e) => live.has(e.memberId)), attendance: b.attendance.filter((a) => live.has(a.memberId)) }))
-        .filter((b) => b.entries.length || b.attendance.length);
+        .filter((b) => b.entries.length || b.attendance.length || (b.funds || []).length);
       if (!extra.length) return win;
       const out = copy(win);
       out.meeting.batches.push(...extra);
@@ -742,7 +834,7 @@
     mt.batches = mt.batches
       .filter((b) => !gone.batches.has(b.id))
       .map((b) => ({ ...b, entries: b.entries.filter((e) => live.has(e.memberId)), attendance: b.attendance.filter((a) => live.has(a.memberId)) }))
-      .filter((b) => b.entries.length || b.attendance.length)
+      .filter((b) => b.entries.length || b.attendance.length || (b.funds || []).length)
       .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
     const shown = new Set(out.feed.map((f) => f.batchId).filter(Boolean));
     const inMeeting = new Set(mt.batches.map((b) => b.id));
@@ -753,7 +845,7 @@
 
   const api = { TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
     closeMeeting, recordRows, registerData, mergeLedgers, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
-    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet };
+    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet, fundState, FUND_SOURCES, FUND_KINDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakLedger = api;
 })(typeof window !== 'undefined' ? window : globalThis);

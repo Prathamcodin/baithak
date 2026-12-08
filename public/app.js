@@ -116,7 +116,7 @@
       b.attendance = b.attendance.filter((a) => a.memberId !== id);
       if (b.entries.length + b.attendance.length !== n) renewBatch(b);
     }
-    state.meeting.batches = state.meeting.batches.filter((b) => b.entries.length || b.attendance.length);
+    state.meeting.batches = state.meeting.batches.filter((b) => b.entries.length || b.attendance.length || (b.funds || []).length);
     save();
   }
   // Removed sentences and members are remembered so that merging with another device never brings them back.
@@ -265,7 +265,7 @@
       b.attendance = (Array.isArray(b.attendance) ? b.attendance : []).filter((a) => a && known.has(a.memberId));
       if (!Array.isArray(b.notes)) b.notes = [];
     }
-    mt.batches = mt.batches.filter((b) => b.entries.length || b.attendance.length);
+    mt.batches = mt.batches.filter((b) => b.entries.length || b.attendance.length || (b.funds || []).length);
     if (!mt.id) mt.id = uid('mt');
     if (typeof mt.notes !== 'string') mt.notes = '';
     mt.started = mt.batches.length > 0 || mt.started === true;
@@ -1153,14 +1153,14 @@
   function record(text, parsed, ask) {
     ensureStarted();
     const batch = L.applyParsed(state.group, state.meeting, text, parsed);
-    const stored = batch.entries.length > 0 || batch.attendance.length > 0;
+    const stored = batch.entries.length > 0 || batch.attendance.length > 0 || (batch.funds || []).length > 0;
     lastTouched = new Set([...batch.entries.map((e) => e.memberId), ...batch.attendance.map((a) => a.memberId)]);
     const notes = batch.notes.slice();
     const asking = Boolean(ask && state.confirm && stored);
     pendingConfirm = asking ? batch.id : null;
     if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
     if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
-    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, notes });
+    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, ...(batch.funds ? { funds: batch.funds } : {}), notes });
     speak(I.readBack(state.lang, state.group, batch) + (asking ? ' ' + tt('n_confirm_q') : ''));
     save();
     render();
@@ -1182,7 +1182,7 @@
   function bestReading(text, alts) {
     const options = [...new Set([text, ...(alts || [])].map((t) => String(t || '').trim()).filter(Boolean))];
     const read = options.map((t) => ({ t, r: P.parse(t, state.group.members) }));
-    const understood = (x) => x.r.command || x.r.entries.length || x.r.attendance.length;
+    const understood = (x) => x.r.command || x.r.entries.length || x.r.attendance.length || (x.r.funds || []).length;
     return read.find((x) => understood(x) && !x.r.issues.length) || read.find(understood) || read[0];
   }
 
@@ -1478,8 +1478,11 @@
     return `<div class="note ${level}">${icon(NOTE_ICON[level])}<div>${esc(text)}</div></div>`;
   }
   const TAG_TYPES = new Set(L.TYPES);
-  function tagsHtml(entries, attendance, max) {
+  // The group's own money in a sentence: "Bank loan · repayment ₹5,000"
+  const fundTag = (f) => `<span class="tag fund ${esc(f.kind)}">${esc(I.fundName(state.lang, f.source))} · ${esc(tt('fund_kind_' + f.kind))} ${R(Number(f.amount) || 0)}</span>`;
+  function tagsHtml(entries, attendance, max, funds) {
     const all = [
+      ...(funds || []).filter((f) => f && L.FUND_SOURCES.includes(f.source) && L.FUND_KINDS.includes(f.kind)).map(fundTag),
       ...(entries || []).filter((e) => e && TAG_TYPES.has(e.type)).map((e) => `<span class="tag ${e.type}">${esc(nm(memberOf(e.memberId)))} · ${esc(I.typeWord(state.lang, e.type))} ${R(Number(e.amount) || 0)}</span>`),
       ...(attendance || []).filter(Boolean).map((a) => `<span class="tag ${a.present ? 'present' : 'absent'}">${esc(nm(memberOf(a.memberId)))} · ${esc(tt(a.present ? 'present' : 'absent'))}</span>`),
     ];
@@ -1495,7 +1498,7 @@
     return items.map((f, i) => {
       const isNew = start + i >= feedSeen ? ' new' : '';
       if (f.role === 'user') return `<div class="msg user${isNew}"><div class="bubble">${esc(f.text)}</div><div class="meta">${esc(tt('you'))} · ${esc(f.time)}</div></div>`;
-      const body = tagsHtml(f.entries || [], f.attendance || [], 8) + (f.notes || []).map(noteHtml).join('');
+      const body = tagsHtml(f.entries || [], f.attendance || [], 8, f.funds) + (f.notes || []).map(noteHtml).join('');
       const rm = f.batchId && alive.has(f.batchId) ? `<button class="rm" data-rm-batch="${esc(f.batchId)}" title="${esc(tt('remove_entry'))}" aria-label="${esc(tt('remove_entry'))}">${icon('x')}</button>` : '';
       const ask = f.batchId && f.batchId === pendingConfirm && alive.has(f.batchId)
         ? `<div class="confirm-row"><button class="btn primary sm" data-confirm="yes">${icon('check')}${esc(tt('confirm_yes'))}</button><button class="btn ghost sm" data-confirm="no">${icon('x')}${esc(tt('confirm_no'))}</button></div>` : '';
@@ -1631,6 +1634,7 @@
         ${statHtml('accent', 'calendar', tt('meetings_held'), cnt('h-meet', state.history.length, 'n'), state.history[0] ? esc(tt('last_on', { d: fmtDate(state.history[0].date, { day: 'numeric', month: 'short' }) })) : '')}
       </section>
       ${healthHtml()}
+      ${fundsHtml(s.funds)}
       <section class="g3 mt">
         <div class="card">
           <div class="card-head"><h3>${esc(tt('savings_growth'))}</h3><a class="link" href="#/reports">${esc(tt('nav_reports'))} ${icon('arrow')}</a></div>
@@ -1649,6 +1653,24 @@
         v.querySelectorAll('[data-loans]').forEach((a) => { a.onclick = () => { memberFilter = 'loans'; }; });
       },
     };
+  }
+
+  // The group's own loans and funds: what it owes the bank and the village organisation (CIF), and the
+  // revolving fund it has received. Shown only once the group has any, so groups without stay uncluttered.
+  function fundsHtml(funds, tf) {
+    const tr = tf || tt;
+    const live = L.FUND_SOURCES.filter((src) => { const f = funds[src]; return f && (f.before || f.in || f.repay || f.interest || f.after); });
+    if (!live.length) return '';
+    const moved = (f) => [f.in ? `${tr('fund_kind_in')} ${R(f.in)}` : '', f.repay ? `${tr('fund_kind_repay')} ${R(f.repay)}` : '', f.interest ? `${tr('fund_kind_interest')} ${R(f.interest)}` : ''].filter(Boolean).join(' · ');
+    const rows = live.map((src) => {
+      const f = funds[src];
+      const now = moved(f);
+      return `<div class="fund-row"><span class="avatar" style="background:var(--${src === 'rf' ? 'leaf' : 'sky'}-soft);color:var(--ink)">${icon(src === 'rf' ? 'piggy' : 'org')}</span>
+        <div class="grow"><b>${esc(tr(src === 'rf' ? 'fund_rf_name' : 'fund_' + src))}</b>${now ? `<small>${esc(now)}</small>` : ''}</div>
+        <div class="num">${esc(tr(src === 'rf' ? 'fund_rf_got' : 'fund_owed', { v: R(f.after) }))}</div></div>`;
+    }).join('');
+    return `<section class="card mt"><div class="card-head"><div><h3>${esc(tr('fund_title'))}</h3><p class="hint">${esc(tr('fund_sub'))}</p></div>${icon('org')}</div>
+      <div class="fund-list">${rows}</div></section>`;
   }
 
   // The five Panchasutra rules, checked from the group's own records.
@@ -2290,7 +2312,7 @@
         <div class="grow"><div class="title">${esc(nameFor(rid))} ${r ? statusPill(r.present) : ''}</div>${tags ? `<div class="tags">${tags}</div>` : ''}</div>
         ${r && r.savingsAfter !== undefined ? `<div class="end"><small>${esc(tt('total_saved'))}</small><div class="num">${R(r.savingsAfter)}</div>${r.loanAfter ? `<small>${esc(tt('loan_due'))} ${R(r.loanAfter)}</small>` : ''}</div>` : ''}</div>`;
     }).join('');
-    const said = (h.batches || []).map((b) => `<div class="said"><div class="q">“${esc(b.text)}”</div>${tagsHtml(b.entries, b.attendance, 12)}</div>`).join('')
+    const said = (h.batches || []).map((b) => `<div class="said"><div class="q">“${esc(b.text)}”</div>${tagsHtml(b.entries, b.attendance, 12, b.funds)}</div>`).join('')
       || (h.entries && h.entries.length ? `<div class="said">${tagsHtml(h.entries, [], 30)}</div>` : '');
     return {
       title: fmtDate(h.date, { day: 'numeric', month: 'long', year: 'numeric' }),
@@ -2314,6 +2336,7 @@
       <section class="g2 mt">
         <div class="card"><div class="card-head"><h3>${esc(tt('nav_members'))}</h3><span class="pill">${esc(tt('saved_of', { n: ids.filter((rid) => rows[rid] && rows[rid].saving > 0).length, t: count }))}</span></div><div class="rows">${memberRows}</div></div>
         <div class="side-col">
+          ${h.funds ? fundsHtml(h.funds).replace('<section class="card mt">', '<section class="card">') : ''}
           ${notesHtml(h.notes)}
           <div class="card"><div class="card-head"><h3>${esc(tt('what_was_said'))}</h3>${icon('mic')}</div>${said || `<div class="empty">${esc(tt('no_entries_yet'))}</div>`}</div>
         </div>
@@ -2395,6 +2418,7 @@
             ${kv(tf('lk_payments'), '− ' + R(sh.cash.payments))}
             ${kv(tf('lk_closing'), R(sh.cash.closing))}
           </div>
+          ${sh.funds.length ? `<h3>${esc(tf('fund_title'))}</h3><div class="lk-scroll" tabindex="0" role="region" aria-label="${esc(tf('fund_title'))}"><table class="bf-table lk-funds"><thead><tr><th></th><th class="n">${esc(tf('fund_before'))}</th><th class="n">${esc(tf('fund_kind_in'))}</th><th class="n">${esc(tf('fund_kind_repay'))}</th><th class="n">${esc(tf('fund_kind_interest'))}</th><th class="n">${esc(tf('fund_after'))}</th></tr></thead><tbody>${sh.funds.map((f) => `<tr><th scope="row">${esc(I.fundName(lang, f.source))}</th><td class="n">${R(f.before)}</td><td class="n">${R(f.in)}</td><td class="n">${R(f.repay)}</td><td class="n">${R(f.interest)}</td><td class="n"><b>${R(f.after)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
           <p class="lk-check ${sh.cash.balanced ? 'ok' : 'bad'}">${icon(sh.cash.balanced ? 'check' : 'alert')}<span>${esc(sh.cash.balanced ? tf('lk_balanced') : tf('lk_gap', { v: R(Math.abs(sh.cash.gap)) }))}</span></p>
         </section>
       </article>`,
@@ -2495,6 +2519,7 @@
             ${kv(tf('bf_savings'), R(s.savingsTotal))}
             ${kv(tf('loans_out'), R(s.loansTotal))}
             ${kv(tf('cash_in_hand'), R(s.cash))}
+            ${L.FUND_SOURCES.filter((src) => s.funds[src].after).map((src) => kv(I.fundName(lang, src), R(s.funds[src].after))).join('')}
             ${kv(tf('interest_earned'), R(sum('interest')))}
             ${kv(tf('bf_fines'), R(sum('fine')))}
             ${kv(tf('bf_lent_year'), R(lent))}
@@ -2549,6 +2574,11 @@
     for (const h of meetings) {
       const t = h.totals;
       lines.push(row([h.date, t.present, t.saving, t.repay, t.interest, t.loan, t.fine, t.withdraw || 0, Math.round(h.openingCash), Math.round(h.closingCash), h.notes || '']));
+    }
+    const live = L.FUND_SOURCES.filter((src) => { const f = s.funds[src]; return f.before || f.in || f.repay || f.interest || f.after; });
+    if (live.length) {
+      lines.push('', row(['Group loans and funds', 'Before this meeting', 'Received', 'Repaid', 'Interest paid', 'Owed now (revolving fund: received so far)']));
+      for (const src of live) { const f = s.funds[src]; lines.push(row([I.fundName('en', src), f.before, f.in, f.repay, f.interest, f.after])); }
     }
     const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -2607,6 +2637,9 @@
           <label class="field full">${esc(tt('meets_every'))}<select name="meetingFrequency">${freqOptions(g)}</select><small class="hint">${esc(tt('freq_hint'))}</small></label>
           <label class="field full">${esc(tt('loan_limit'))}<input name="loanMultiple" type="number" min="0" max="20" step="0.5" value="${Number(g.loanMultiple) || 0}"><small class="hint">${esc(tt('loan_limit_hint'))}</small></label>
           <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" value="${Math.round(L.computeState(g, state.meeting).cash)}"></label>
+          <fieldset class="full fund-fields"><legend>${esc(tt('fund_settings'))}</legend><small class="hint">${esc(tt('fund_settings_sub'))}</small>
+            ${L.FUND_SOURCES.map((src) => `<label class="field">${esc(tt(src === 'rf' ? 'fund_rf_total' : 'fund_' + src + '_owed'))}<input name="fund_${src}" type="number" min="0" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).funds[src].after)}"></label>`).join('')}
+          </fieldset>
           <div class="full"><button class="btn dark">${icon('check')}${esc(tt('save'))}</button></div>
         </form>
       </section>
@@ -2663,6 +2696,15 @@
           // "cash now" includes today's entries, so keep today's movement and correct the opening amount
           const todayNet = L.computeState(g, state.meeting).cash - g.openingCash;
           if (f.get('cashNow') !== '') g.openingCash = Math.round(Number(f.get('cashNow')) || 0) - todayNet;
+          // Like the cash, what is owed now includes today's payments: keep them and correct what was owed before.
+          const today = L.computeState(g, state.meeting).funds;
+          g.funds = Object.fromEntries(L.FUND_SOURCES.map((src) => {
+            const raw = f.get('fund_' + src);
+            const t = today[src];
+            if (raw === null || raw === '') return [src, t.before];
+            const now = Math.max(0, Math.round(Number(raw) || 0));
+            return [src, Math.max(0, src === 'rf' ? now - t.in : now - t.in + t.repay)];
+          }));
           save();
           render();
           toast(tt('saved_toast'));

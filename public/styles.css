@@ -1239,3 +1239,21 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
   .lk-table .lk-zero { opacity: 1; color: #555 !important; }
   .lk-check { background: none !important; color: #000 !important; border: 1px solid #888; }
 }
+
+/* ===== The group's own loans and funds (bank, CIF, revolving fund) ===== */
+.tag.fund { border-style: dashed; }
+.tag.fund.in { background: var(--leaf-soft); }
+.tag.fund.repay, .tag.fund.interest { background: var(--orange-soft); }
+.fund-list { display: grid; gap: 10px; }
+.fund-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1.5px solid var(--line); }
+.fund-row .grow { flex: 1; min-width: 0; }
+.fund-row b { display: block; }
+.fund-row small { color: var(--muted); display: block; overflow-wrap: anywhere; }
+.fund-row .num { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fund-say { margin-top: 10px; }
+.fund-fields { border: 0; padding: 14px 0 0; margin: 4px 0 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; border-top: 1.5px dashed var(--line); }
+.fund-fields legend { padding: 0; font-weight: 700; margin-bottom: 2px; float: left; width: 100%; }
+.fund-fields > small { grid-column: 1 / -1; }
+.lk-funds { min-width: 520px; }
+.lk-funds tbody th { white-space: nowrap; }
+@media print { .lk-funds { min-width: 0; } }

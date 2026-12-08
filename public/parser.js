@@ -100,6 +100,20 @@
       'बैठक खत्म', 'बैठक ख़त्म', 'সভা শেষ', 'মিটিং শেষ', 'கூட்டம் முடி', 'సమావేశం ముగి', 'మీటింగ్ ముగి'] },
   ];
 
+  // The group's own loans and grants, said with no member's name: "bank kist 5000", "CIF 30000 mila", "RF 15000 mila".
+  // bank: the bank loan (SHG-bank linkage). cif: the Community Investment Fund loan from the village organisation.
+  // rf: the revolving fund, a grant that is never repaid. Scripts with endings ("बँकेचा", "ব্যাংকের", "வங்கிக்கு") match by stem.
+  const FUND_SOURCES = {
+    bank: ['bank', 'banks', 'baink', 'बैंक', 'बेंक', 'बँक', 'ব্যাংক', 'ব্যাঙ্ক', 'வங்கி', 'பேங்க்', 'బ్యాంకు', 'బ్యాంక', 'బ్యాంక్'],
+    cif: ['cif', 'सीआईएफ', 'सीआइएफ', 'सीआयएफ', 'সিআইএফ', 'சிஐஎஃப்', 'సిఐఎఫ్'],
+    rf: ['rf', 'revolving', 'आरएफ', 'रिवॉल्विंग', 'रिवाल्विंग', 'चक्रीय', 'परिक्रामी', 'फिरता', 'আরএফ', 'আবর্তনশীল', 'ঘূর্ণায়মান', 'சுழல்', 'ஆர்எஃப்', 'రివాల్వింగ్', 'ఆర్ఎఫ్'],
+  };
+  // "सी आई एफ", "r f": letters said one by one
+  const FUND_SPELLED = { 'c i f': 'cif', 'सी आई एफ': 'cif', 'सी आइ एफ': 'cif', 'r f': 'rf', 'आर एफ': 'rf' };
+  // Money that came to the group: "mila", "aaya", "received", "मिळाले", "পেয়েছি", "கிடைத்தது", "వచ్చింది"
+  const RECEIVED = ['mila', 'mile', 'mili', 'milaa', 'milaa', 'aaya', 'aaye', 'aayi', 'aya', 'aye', 'received', 'got', 'get', 'sanctioned', 'credited', 'disbursed',
+    'मिला', 'मिले', 'मिली', 'आया', 'आए', 'आये', 'आई', 'मिळाले', 'मिळाला', 'मिळाली', 'आले', 'आला', 'পেয়েছি', 'পেয়েছে', 'পেল', 'এসেছে', 'পাওয়া',
+    'கிடைத்தது', 'கிடைச்சது', 'வந்தது', 'వచ్చింది', 'వచ్చాయి', 'అందింది'];
   const PAISE_SET = new Set(['paise', 'paisa', 'paisay', 'pase', 'पैसे', 'पैसा', 'পয়সা', 'பைசா', 'పైసలు', 'పైసా']);
 
   // Number words. UNITS add up, MULTIPLIERS scale, FRACTIONS stand alone, MODIFIERS change the next number.
@@ -234,11 +248,28 @@
   const DATE_SET = toSet(DATE_WORDS);
   const TOO_SET = toSet(TOO);
   const GIVE_BACK_SET = toSet(GIVE_BACK);
+  const RECEIVED_SET = toSet(RECEIVED);
+  const FUND_LOOKUP = new Map();
+  const FUND_STEMS = [];
+  for (const [source, words] of Object.entries(FUND_SOURCES)) {
+    for (const w of words) {
+      const n = normalizeWord(w);
+      FUND_LOOKUP.set(n, source);
+      if (!isLatin(n) && stem(n).length >= 2) FUND_STEMS.push({ s: stem(n), source });
+    }
+  }
+  const fundSource = (tok) => {
+    if (FUND_LOOKUP.has(tok)) return FUND_LOOKUP.get(tok);
+    if (isLatin(tok)) return null;
+    for (const { s, source } of FUND_STEMS) if (tok.startsWith(s) && tok.length - s.length <= 5) return source;
+    return null;
+  };
   const normMap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [normalizeWord(k), v]));
   const UNITS_N = normMap(UNITS);
   const MULT_N = normMap(MULTIPLIERS);
   const FRAC_N = normMap(FRACTIONS);
   const MOD_N = normMap(MODIFIERS);
+  const FUND_SPELLED_N = new Map(Object.entries(FUND_SPELLED).map(([k, v]) => [normalizeText(k), v]));
   const COMMANDS_N = COMMANDS.map((c) => ({ cmd: c.cmd, phrases: c.phrases.map(normalizeText) }));
 
   function matchKeyword(tok) {
@@ -464,6 +495,13 @@
         i = next - 1;
         continue;
       }
+      const spelled3 = tokens.slice(i, i + 3).join(' ');
+      const spelled2 = tokens.slice(i, i + 2).join(' ');
+      if (FUND_SPELLED_N.has(spelled3)) { out.push({ kind: 'src', source: FUND_SPELLED_N.get(spelled3), raw: spelled3 }); i += 2; continue; }
+      if (FUND_SPELLED_N.has(spelled2)) { out.push({ kind: 'src', source: FUND_SPELLED_N.get(spelled2), raw: spelled2 }); i += 1; continue; }
+      if (fundSource(tok) && !index.full.has(tok)) { out.push({ kind: 'src', source: fundSource(tok), raw: tok }); continue; }
+      // "loan mila", "मिला": received, never a fuzzy guess at a name ("mila" sounds like Meena)
+      if (RECEIVED_SET.has(tok) && !CAME_SET.has(tok) && !index.full.has(tok)) { out.push({ kind: 'recv', raw: tok }); continue; }
       if (nextTok && index.full.has(tok + ' ' + nextTok)) {
         out.push({ kind: 'name', id: index.full.get(tok + ' ' + nextTok), fuzzy: false, raw: tok + ' ' + nextTok });
         i++;
@@ -550,7 +588,7 @@
   // members: [{ id, name, names, aliases }]
   // Returns { command, memberId (for 'balance'), entries, attendance, issues, fuzzy, unknown }
   function parse(text, members) {
-    const result = { command: null, entries: [], attendance: [], issues: [], fuzzy: [], unknown: [], exclude: [] };
+    const result = { command: null, entries: [], attendance: [], issues: [], fuzzy: [], unknown: [], exclude: [], funds: [] };
     if (!text || !String(text).trim()) {
       result.issues.push({ kind: 'empty' });
       return result;
@@ -596,6 +634,25 @@
     }
     if (items.some((x) => x.kind === 'minus')) { result.issues.push({ kind: 'negative' }); return result; }
     result.paise = Boolean(items.paise) || items.some((x) => x.kind === 'num' && x.paise);
+    // The group's own money: a source is named and no member is. Each amount goes to the source named
+    // last before it (or the first one, in "5000 kist bank ko"), never to a member.
+    const firstSrc = items.find((x) => x.kind === 'src');
+    const fundMode = Boolean(firstSrc) && !items.some((x) => x.kind === 'name' || x.kind === 'ambiguous' || x.kind === 'all');
+    const received = fundMode && words.some((w) => RECEIVED_SET.has(w));
+    let source = firstSrc ? firstSrc.source : null;
+    const FUND_KIND = { loan: 'in', repay: 'repay', interest: 'interest' };
+    const fund = (type, amount) => {
+      if (!(amount > 0)) { result.issues.push({ kind: 'no_amount', type }); return; }
+      const kind = type === null ? (received ? 'in' : null) : mixed ? null : FUND_KIND[type];
+      if (kind) result.funds.push({ source, kind, amount });
+      else result.issues.push({ kind: 'fund_no_kind', source, amount });
+    };
+    if (fundMode) {
+      // "bank kist jama ki": a saving or fine word next to a repayment word only says it was paid
+      const hasOwn = items.some((x) => x.kind === 'kw' && FUND_KIND[x.type]);
+      for (const x of items) if (x.kind === 'kw' && !FUND_KIND[x.type] && hasOwn) x.kind = 'skip';
+      for (const x of items) if (x.kind === 'att' || x.kind === 'weak') x.kind = 'skip'; // "aaya", "bhara" say how, not who
+    }
     // "loan 500 wapas", "loan chukaya": the loan is what is being repaid, not a new loan.
     // "bachat 500 wapas", "bachat nikali": the savings are being paid out.
     // Only when the word names what the next amount is for: in "2000 loan 500 kist" the loan has its own amount.
@@ -643,6 +700,7 @@
     let correctingPending = false;
     let corrected = null;
     const emit = (type, amount, raw) => {
+      if (fundMode) { fund(type, amount); used = true; return; }
       if (!(amount > 0)) { result.issues.push({ kind: 'no_amount', memberId: one(), type }); used = true; return; } // "Sunita 0 bachat"
       if (!targets.length) { if (!sawAmbiguous) result.issues.push({ kind: 'no_name', type, amount, raw }); }
       else if (((adjacent && targets.length > 1) || targets[0] === 'ALL') && (type === 'loan' || type === 'withdraw')) {
@@ -655,6 +713,7 @@
       used = true;
     };
     const flushNumber = () => {
+      if (pendingNum && fundMode) { fund(null, pendingNum.value); pendingNum = null; return; }
       if (pendingNum) {
         result.issues.push({ kind: 'no_type', memberId: one(), amount: pendingNum.value, raw: pendingNum.raw });
         pendingNum = null;
@@ -711,6 +770,11 @@
           break;
         case 'weak':
           if (pendingNum && !pendingKw && !pendingNum.beforeAnd) { emit('repay', pendingNum.value, pendingNum.raw); pendingNum = null; }
+          break;
+        case 'src':
+          source = item.source;
+          break;
+        case 'recv':
           break;
         case 'mix':
         case 'date':

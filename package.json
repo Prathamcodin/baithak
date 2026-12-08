@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test test/parser.test.js test/ledger.test.js test/i18n.test.js test/db.test.js test/store.test.js test/server.test.js test/features.test.js test/ngo.test.js test/lokos.test.js",
+    "test": "node --test test/parser.test.js test/ledger.test.js test/i18n.test.js test/db.test.js test/store.test.js test/server.test.js test/features.test.js test/ngo.test.js test/lokos.test.js test/funds.test.js",
     "eval": "node eval/run.js sentences.json && node eval/run.js holdout.json",
     "test:browser": "playwright test"
   },
