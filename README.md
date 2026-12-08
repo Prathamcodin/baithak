@@ -24,7 +24,7 @@ Built for **India Runs on Voice**, the Scaler × Wispr Flow hackathon, by **Team
 ### For the judges: try it in 60 seconds
 
 1. Open the live demo in Chrome (or run `docker compose up --build` and open http://localhost:3000). Choose a language, name the group, put ₹5,000 as the cash in hand, and add three members: Sunita, Rekha and Meena (say or type their names).
-2. On **Meeting**, tap the mic and say *"Sunita 100 bachat. Rekha 100 bachat. Meena ko do hazaar loan."* The ledger fills in and Baithak reads it back.
+2. On **Meeting**, tap the mic and say *"Sunita 100 bachat. Rekha 100 bachat. Meena ko do hazaar loan."* The ledger fills in, and Baithak reads each sentence back and asks *"Is this right?"* (*"सही है?"*): the member says *haan*, or you simply go on, to keep it, or *nahi* to take it out.
 3. Say something wrong on purpose: *"Meena 200 byaaj"*. Her loan was given today, so no interest is due yet; Baithak says so instead of writing it down.
 4. Say *"baithak band"*: Baithak asks for the cash counted. Type ₹3,100, which is ₹100 short, and it names the savings that may not have been paid.
 5. Open the closed meeting: it has a **seal**, also in its WhatsApp summary, that changes if any amount is edited later.
@@ -73,7 +73,7 @@ Names only need to be entered once, in any script. Baithak compares names by sou
 ## A meeting, start to finish
 
 1. **Start**: the Meeting page asks for the date (today, or an earlier day if the meeting is being entered late) and starts the meeting. Tapping the mic or ticking a name also starts today's meeting. Every entry is stored under that date.
-2. **Record**: speak or type entries, or tap names in **Today's register**: one tap records the fixed saving and puts a green tick on the member. Absent members show a cross; members who came without saving show a ring. With Settings → **Ask "Is this right?"** turned on, Baithak reads each sentence back and asks; the member says *haan* to keep it or *nahi* to remove it (or taps Yes / No). Going on to the next sentence counts as a yes.
+2. **Record**: speak or type entries, or tap names in **Today's register**: one tap records the fixed saving and puts a green tick on the member. Absent members show a cross; members who came without saving show a ring. Baithak reads each sentence back and asks **"Is this right?"**, so every member hears her own entry; she says *haan* to keep it or *nahi* to remove it (or taps Yes / No). Going on to the next sentence counts as a yes. It is on by default; Settings → Voice turns it off on that phone.
 3. **Fix mistakes**: every recorded sentence in the activity list has an × to remove just that sentence, and every entry on a member's page has an × to remove just that entry. "Undo last" removes the most recent sentence.
 4. **Notes**: write the meeting's notes (decisions, problems, things to do), or tap "Speak notes" and say them. They save as you type. The date can be corrected at any time.
 5. **Count the cash**: before closing, Baithak says how much should be in the cash box and asks for the amount counted (spoken or typed). If it does not match, it says by how much and points to the entries that would explain the gap: a payment written down but perhaps not made, a loan written down but not handed over, the same entry said twice, an amount with a zero too many or too few, or a member present with no saving written. The group can count again, fix the entries, or close and keep the difference in the meeting's notes. Counting can also be skipped.

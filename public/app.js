@@ -67,8 +67,12 @@
   const emptyGroup = () => ({ name: '', village: '', monthlySaving: 100, interestRatePct: 2, meetingFrequency: 'monthly', loanMultiple: 0, openingCash: 0, members: [] });
   const FREQS = ['weekly', 'fortnightly', 'monthly'];
   const freqOptions = (g) => FREQS.map((f) => `<option value="${f}"${(g.meetingFrequency || 'monthly') === f ? ' selected' : ''}>${esc(tt('freq_' + f))}</option>`).join('');
+  // "Is this right?" (each entry read back, the member says haan or nahi) is on unless it was turned off on
+  // this phone. The choice has its own key, so phones that kept the old default (off) have it on.
+  const CONFIRM_KEY = 'baithak.confirm';
+  const confirmPref = () => { try { return localStorage.getItem(CONFIRM_KEY) !== 'off'; } catch (e) { return true; } };
   const fresh = (lang) => ({ v: 5, group: emptyGroup(), meeting: L.nextMeeting(), history: [], feed: [],
-    removed: { batches: [], members: [] }, lang: lang || 'hi', speak: true, onboarded: false, setupStep: 0, updatedAt: 0 });
+    removed: { batches: [], members: [] }, lang: lang || 'hi', speak: true, confirm: confirmPref(), onboarded: false, setupStep: 0, updatedAt: 0 });
   const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const uid = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -193,6 +197,7 @@
   }
   loadedSigs.clear();
   let state = loaded || fresh();
+  state.confirm = confirmPref(); // phones that kept the old default (off) now have it on
   let sync = loadSync(Boolean(loaded));
   function load() {
     for (const key of [STORE_KEY, ...OLD_KEYS]) {
@@ -273,7 +278,7 @@
     for (const kind of ['batches', 'members']) if (!Array.isArray(st.removed[kind])) st.removed[kind] = [];
     if (typeof st.lang !== 'string') st.lang = 'hi';
     if (typeof st.speak !== 'boolean') st.speak = true;
-    if (typeof st.confirm !== 'boolean') st.confirm = false;
+    if (typeof st.confirm !== 'boolean') st.confirm = confirmPref();
     st.v = 5;
     return st;
   }
@@ -2507,7 +2512,13 @@
       bind(v) {
         v.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); toast(I.langInfo(b.dataset.lang).native); }; });
         $('speakSwitch').onclick = () => { state.speak = !state.speak; if (!state.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
-        $('confirmSwitch').onclick = () => { state.confirm = !state.confirm; if (!state.confirm) pendingConfirm = null; save(); render(); };
+        $('confirmSwitch').onclick = () => {
+          state.confirm = !state.confirm;
+          try { localStorage.setItem(CONFIRM_KEY, state.confirm ? 'on' : 'off'); } catch (e) { /* storage blocked: kept for this visit */ }
+          if (!state.confirm) pendingConfirm = null;
+          save();
+          render();
+        };
         v.querySelectorAll('#themeSeg [data-t]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.t); render(); }; });
         $('csvBtn2').onclick = downloadCsv;
         if ($('installBtn')) {
