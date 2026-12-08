@@ -35,9 +35,8 @@ test('a wrong amount is flagged, and Undo removes the whole sentence', async ({ 
   expect((await serverState(request)).meeting.batches).toEqual([]);
 });
 
-test('"Is this right?": yes keeps the entry, "nahi" removes it', async ({ page, request }) => {
-  await page.locator('#confirmSwitch').click();
-  await expect(page.locator('#confirmSwitch')).toHaveAttribute('aria-checked', 'true');
+test('"Is this right?" is on from the start: yes keeps the entry, "nahi" removes it', async ({ page, request }) => {
+  await expect(page.locator('#confirmSwitch')).toHaveAttribute('aria-checked', 'true'); // nobody had to turn it on
   await startMeeting(page);
   await say(page, 'Sunita 100 bachat');
   await page.locator('[data-confirm="yes"]').click();
@@ -49,6 +48,28 @@ test('"Is this right?": yes keeps the entry, "nahi" removes it', async ({ page, 
   await expectCash(page, 4300);
   await saved(page);
   expect((await serverState(request)).meeting.batches.map((b) => b.text)).toEqual(['Sunita 100 bachat']);
+});
+
+test('"Is this right?" turned off stays off on that phone, even after the app is opened again', async ({ page }) => {
+  await page.locator('#confirmSwitch').click();
+  await expect(page.locator('#confirmSwitch')).toHaveAttribute('aria-checked', 'false');
+  await page.reload();
+  await expect(page.locator('#confirmSwitch')).toHaveAttribute('aria-checked', 'false');
+  await startMeeting(page);
+  await say(page, 'Sunita 100 bachat');
+  await expect(page.locator('#feed')).toContainText('Sunita · saving ₹100');
+  await expect(page.locator('[data-confirm]')).toHaveCount(0);
+});
+
+test('a phone that kept the old default (off) gets "Is this right?" on', async ({ page }) => {
+  // What a phone saved before the switch had its own key: the whole ledger, with confirm: false in it.
+  await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem('baithak.v5'));
+    localStorage.setItem('baithak.v5', JSON.stringify({ ...st, confirm: false }));
+    localStorage.removeItem('baithak.confirm');
+  });
+  await page.reload();
+  await expect(page.locator('#confirmSwitch')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a member asks for her balance: Baithak answers and records nothing', async ({ page }) => {

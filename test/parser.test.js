@@ -379,3 +379,87 @@ test('"sab 500 loan" asks instead of lending to the whole group', () => {
   assert.ok(r.issues.some((i) => i.kind === 'multi_out'));
   assert.ok(parse('sab 100 bachat', M).entries.length > 0, 'savings from everyone still work');
 });
+
+test('names that sound alike are asked about, never guessed (found testing "Soumy" with Chrome speech)', () => {
+  const mk = (id, name, extra) => ({ id, name, names: {}, aliases: [], ...extra });
+  const G = [mk('a', 'Prat'), mk('b', 'Soumy'), mk('c', 'Ramesh'), mk('e', 'Dhanyavad Pratham'), mk('f', 'Somi Ka Lover Saumya')];
+  // speech wrote "Saumya": a later word of one member's name that sounds like what another member is called
+  for (const said of ['Saumya ne do hazar rupay JAMA kiye.', 'सौम्या ने 2000 जमा किए']) {
+    const r = parse(said, G);
+    assert.deepEqual(r.entries, [], said);
+    const amb = r.issues.find((x) => x.kind === 'ambiguous');
+    assert.deepEqual([...amb.ids].sort(), ['b', 'f'], said);
+    assert.deepEqual(amb.pending, [{ type: 'saving', amount: 2000 }], `${said}: the amount waits for the answer`);
+  }
+  // the name each member is called by still goes straight to them
+  assert.deepEqual(parse('Soumy ne 2000 rupee jama kiye', G).entries.map((e) => e.memberId), ['b']);
+  assert.deepEqual(parse('Somi ne 500 bachat', G).entries.map((e) => e.memberId), ['f']);
+  assert.deepEqual(parse('Pratham 100 bachat', G).entries.map((e) => e.memberId), ['e']); // Pratham does not sound like Prat
+  // a word that matched no one is asked about; once kept as her spelling, it is hers
+  const lost = parse('Swami ne do hazar rupay JAMA kiye.', G);
+  assert.deepEqual([lost.entries, lost.issues.map((x) => x.kind), lost.unknown], [[], ['no_name'], ['swami']]);
+  const learned = G.map((m) => (m.id === 'b' ? { ...m, aliases: ['swami'] } : m));
+  assert.deepEqual(parse('Swami ne 100 jama kiye', learned).entries.map((e) => [e.memberId, e.type, e.amount]), [['b', 'saving', 100]]);
+  // two members with the same first name: the amount waits too
+  const twins = [mk('x', 'Sunita Devi'), mk('y', 'Sunita Bai')];
+  assert.deepEqual(parse('Sunita 100 bachat', twins).issues.find((i) => i.kind === 'ambiguous').pending, [{ type: 'saving', amount: 100 }]);
+});
+
+
+test('"nahi" and then another name never crashes: nothing is guessed, the sentence is asked about (found by fuzzing)', () => {
+  for (const said of ['Sunita 500 bachat nahi Rekha 600', 'bachat sau nahi Sunita hazaar', 'Sunita 100 bachat nahi sab 200', 'जमा सौ नहीं Sunita सौ']) {
+    const r = p(said);
+    assert.deepEqual(r.entries, [], said);
+  }
+  assert.ok(p('Sunita 500 bachat nahi Rekha 600').issues.some((i) => i.kind === 'negated'));
+  assert.deepEqual(entries('Sunita 100 bachat, nahi, Sunita 200'), [['m1', 'saving', 200]]); // the same name again: a correction
+  assert.deepEqual(entries('Sunita 100 bachat, nahi nahi 200'), [['m1', 'saving', 200]]);
+});
+
+test('everyday words are never taken for an unknown name, so tapping a member never teaches them as her name', () => {
+  for (const w of ['Akka', 'Maine', 'bhabhi', 'usne', 'kal', 'phir', 'madam', 'अक्का', 'मैंने', 'அக்கா', 'అక్క']) {
+    assert.deepEqual(p(`${w} 500 bachat`).unknown, [], w);
+  }
+  assert.deepEqual(p('Swami 500 bachat').unknown, ['swami'], 'a misheard name can still be learned');
+  const amma = [{ id: 'a', name: 'Amma Devi', names: {}, aliases: [] }];
+  assert.deepEqual(parse('Amma 300 bachat', amma).entries.map((e) => e.memberId), ['a'], 'a member really called by one of them is still found');
+});
+
+test('every Hindi number from 11 to 99 is read, so "solah sau" is 1,600 and never ₹100', () => {
+  const HI = ['ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस', 'बीस', 'इक्कीस', 'बाईस', 'तेईस', 'चौबीस', 'पच्चीस',
+    'छब्बीस', 'सत्ताईस', 'अट्ठाईस', 'उनतीस', 'तीस', 'इकतीस', 'बत्तीस', 'तैंतीस', 'चौंतीस', 'पैंतीस', 'छत्तीस', 'सैंतीस', 'अड़तीस', 'उनतालीस',
+    'चालीस', 'इकतालीस', 'बयालीस', 'तैंतालीस', 'चवालीस', 'पैंतालीस', 'छियालीस', 'सैंतालीस', 'अड़तालीस', 'उनचास', 'पचास', 'इक्यावन',
+    'बावन', 'तिरपन', 'चौवन', 'पचपन', 'छप्पन', 'सत्तावन', 'अट्ठावन', 'उनसठ', 'साठ', 'इकसठ', 'बासठ', 'तिरसठ', 'चौंसठ', 'पैंसठ', 'छियासठ',
+    'सड़सठ', 'अड़सठ', 'उनहत्तर', 'सत्तर', 'इकहत्तर', 'बहत्तर', 'तिहत्तर', 'चौहत्तर', 'पचहत्तर', 'छिहत्तर', 'सतहत्तर', 'अठहत्तर', 'उनासी',
+    'अस्सी', 'इक्यासी', 'बयासी', 'तिरासी', 'चौरासी', 'पचासी', 'छियासी', 'सत्तासी', 'अट्ठासी', 'नवासी', 'नब्बे', 'इक्यानबे', 'बानबे',
+    'तिरानबे', 'चौरानबे', 'पचानबे', 'छियानबे', 'सत्तानबे', 'अट्ठानबे', 'निन्यानबे'];
+  HI.forEach((w, i) => assert.equal(readNumber(normalizeText(`${w} सौ`).split(' '), 0).value, (i + 11) * 100, w));
+  for (const [said, v] of [['solah sau', 1600], ['pachpan sau', 5500], ['ikkees sau', 2100], ['unnis sau', 1900], ['ek hazaar pachpan', 1055],
+    ['fifteen hundred', 1500], ['twenty five', 25], ['twenty five hundred', 2500], ['ఇరవై ఐదు', 25], ['இருபத்தி ஐந்து', 25],
+    ['நாலாயிரத்து முன்னூறு', 4300], ['ஐநூற்று ஐம்பது', 550], ['పదిహేను వందలు', 1500], ['পনেরো শো', 1500], ['पंधरा शे', 1500]]) {
+    assert.equal(readNumber(normalizeText(said).split(' '), 0).value, v, said);
+  }
+  assert.deepEqual(entries('Sunita solah sau bachat'), [['m1', 'saving', 1600]]);
+  assert.deepEqual(entries('Sunita twenty five bachat'), [['m1', 'saving', 25]]);
+  assert.equal(p('sab bees bees').issues.filter((i) => i.kind === 'no_type').length, 2, '"bees bees" is still two amounts');
+});
+
+test('a word Baithak does not know right before "sau" makes the amount a question, never ₹100', () => {
+  const r = p('Sunita xyzzy sau bachat');
+  assert.deepEqual(r.entries, []);
+  assert.deepEqual(r.issues.map((i) => i.kind), ['unclear_amount']);
+  assert.equal(r.issues[0].raw, 'xyzzy sau');
+  assert.deepEqual(entries('Sunita ne sau bachat'), [['m1', 'saving', 100]], 'a filler word before "sau" is fine');
+});
+
+test('the cash counted, said aloud: corrections, zero, and unreadable numbers', () => {
+  const { amountOf } = require('../public/parser.js');
+  assert.equal(amountOf('4300 nahi 4200'), 4200);
+  assert.equal(amountOf('chaar hazaar teen sau nahi chaar hazaar do sau'), 4200);
+  assert.equal(amountOf('zero'), 0);
+  assert.equal(amountOf('शून्य'), 0);
+  assert.equal(amountOf('pachpan sau'), 5500);
+  assert.equal(amountOf('box mein sau hain'), 100);
+  assert.equal(amountOf('xyzzy sau'), null, 'asked again, not taken as ₹100');
+  assert.equal(amountOf('4300 rupaye 50 paise'), 4300);
+});

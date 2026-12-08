@@ -81,8 +81,12 @@
   const emptyGroup = () => ({ name: '', village: '', monthlySaving: 100, interestRatePct: 2, meetingFrequency: 'monthly', loanMultiple: 0, openingCash: 0, members: [] });
   const FREQS = ['weekly', 'fortnightly', 'monthly'];
   const freqOptions = (g) => FREQS.map((f) => `<option value="${f}"${(g.meetingFrequency || 'monthly') === f ? ' selected' : ''}>${esc(tt('freq_' + f))}</option>`).join('');
+  // "Is this right?" (each entry read back, the member says haan or nahi) is on unless it was turned off on
+  // this phone. The choice has its own key, so phones that kept the old default (off) have it on.
+  const CONFIRM_KEY = 'baithak.confirm';
+  const confirmPref = () => { try { return localStorage.getItem(CONFIRM_KEY) !== 'off'; } catch (e) { return true; } };
   const fresh = (lang) => ({ v: 5, group: emptyGroup(), meeting: L.nextMeeting(), history: [], feed: [],
-    removed: { batches: [], members: [] }, lang: lang || 'hi', speak: true, onboarded: false, setupStep: 0, updatedAt: 0 });
+    removed: { batches: [], members: [] }, lang: lang || 'hi', speak: true, confirm: confirmPref(), onboarded: false, setupStep: 0, updatedAt: 0 });
   const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const uid = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -207,6 +211,7 @@
   }
   loadedSigs.clear();
   let state = loaded || fresh();
+  state.confirm = confirmPref(); // phones that kept the old default (off) now have it on
   let sync = loadSync(Boolean(loaded));
   function load() {
     for (const key of [STORE_KEY, ...OLD_KEYS]) {
@@ -289,7 +294,7 @@
     for (const kind of ['batches', 'members']) if (!Array.isArray(st.removed[kind])) st.removed[kind] = [];
     if (typeof st.lang !== 'string') st.lang = 'hi';
     if (typeof st.speak !== 'boolean') st.speak = true;
-    if (typeof st.confirm !== 'boolean') st.confirm = false;
+    if (typeof st.confirm !== 'boolean') st.confirm = confirmPref();
     st.v = 5;
     return st;
   }
@@ -514,16 +519,19 @@
     if (!hasData(state)) { adopt(remote, true); return; }
     const merged = L.mergeLedgers(state, theirs);
     if (merged === theirs) { adopt(remote, true); return; }
+    // Each phone checked only its own sentences: the merged meeting is checked as a whole.
+    const warns = L.mergeChecks(merged, state, theirs);
     const changed = merged !== state && (JSON.stringify(merged.meeting.batches) !== JSON.stringify(state.meeting.batches) || merged.group.members.length !== state.group.members.length);
     state = merged;
+    if (warns.length) pushFeed({ role: 'app', notes: warns });
     sync.rev = remote.rev;
     sync.sigs = remote.sigs || {};
     sync.dirty = true;
     changeNo++;
     writeLocal();
-    if (changed) {
+    if (changed || warns.length) {
       if (!isBusy()) render();
-      toast(tt('sync_updated'));
+      toast(tt(warns.length ? 'sync_check' : 'sync_updated'));
     }
     schedulePush(0);
   }
@@ -629,7 +637,15 @@
     if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) { hasServer = false; setSync('local'); return; }
     hasServer = true;
     const remote = res.data;
-    if (pinJoin) { pinJoin = false; pinJoinMsg = ''; if (!remote.state) render(); } // unlocked: the group's ledger (or setup, if it has none yet)
+    if (pinJoin) { // unlocked: the group's ledger (or setup, if it has none yet)
+      pinJoin = false;
+      pinJoinMsg = '';
+      // The join screen is going away: its PIN box, focused again by a late tap, must not count as
+      // typing and hold the group's ledger back (the screen would then stay up with the right PIN in it).
+      const box = document.activeElement;
+      if (box && box.closest && box.closest('#joinForm')) box.blur();
+      if (!remote.state) render();
+    }
     if (!remote.state) { // empty database: send what this device has
       sync.rev = remote.rev;
       sync.sigs = {};
@@ -982,7 +998,7 @@
     }
     done();
     if (!texts.length) return micError('no-speech', true);
-    for (const t of texts) handleText(t, []);
+    for (const t of texts) handleText(t, [], true);
   }
 
   // True while the mic is being opened (the permission prompt may be up): a second tap must not open a second one.
@@ -1178,11 +1194,44 @@
     pendingConfirm = asking ? batch.id : null;
     if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
     if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
-    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, ...(batch.funds ? { funds: batch.funds } : {}), notes });
+    pendingPick = pickFor(text, parsed);
+    pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, ...(batch.funds ? { funds: batch.funds } : {}), notes, ...(pendingPick ? { pick: pendingPick.id } : {}) });
     speak(I.readBack(state.lang, state.group, batch) + (asking ? ' ' + tt('n_confirm_q') : ''));
     save();
     render();
   }
+  // Baithak asked whose entry it was ("Swami" matched no one; "Saumya" sounds like two members): the
+  // members it could be are shown as buttons under the question, and the entry waits for a tap.
+  let pendingPick = null;
+  function clearPick() {
+    pendingPick = null;
+    for (const f of state.feed) if (f.pick) delete f.pick;
+  }
+  function pickFor(text, parsed) {
+    const amb = parsed.issues.filter((x) => x.kind === 'ambiguous' && x.pending && x.pending.length);
+    const lost = parsed.issues.filter((x) => x.kind === 'no_name' && x.type && x.type !== 'attendance' && x.amount > 0);
+    if (amb.length === 1 && !lost.length) return { id: uid('pk'), text, options: amb[0].ids, entries: amb[0].pending, heard: '' };
+    if (amb.length || !lost.length) return null;
+    const words = (parsed.unknown || []).filter((w) => /^\D{3,}$/.test(w));
+    if (lost.length > 1 && words.length !== 1) return null; // amounts with no name at all: asked about, not guessed
+    return { id: uid('pk'), text, options: state.group.members.map((m) => m.id), entries: lost.map((x) => ({ type: x.type, amount: x.amount })), heard: words.length === 1 ? words[0] : '' };
+  }
+  function pickMember(id, said) {
+    const pk = pendingPick;
+    clearPick();
+    const m = memberOf(id);
+    if (!pk || !m || !pk.options.includes(id)) return;
+    pushFeed({ role: 'user', text: said || nm(m) });
+    // A name speech got wrong ("Swami" for Soumy) is kept as another way of saying hers, unless it already
+    // means someone. Her page lists these and can forget one.
+    if (pk.heard && !P.findMember(pk.heard, state.group.members) && !(m.aliases || []).includes(pk.heard) && (m.aliases || []).length < 20) {
+      m.aliases = [...(m.aliases || []), pk.heard];
+      pushFeed({ role: 'app', notes: [{ level: 'info', code: 'learned', p: { heard: pk.heard, m: id } }] });
+    }
+    record(`${pk.text} → ${nm(m)}`, { command: null, entries: pk.entries.map((e) => ({ memberId: id, type: e.type, amount: e.amount })),
+      attendance: [], issues: [], fuzzy: [], unknown: [], exclude: [], paise: false }, true);
+  }
+
   function answerConfirm(yes) {
     const id = pendingConfirm;
     pendingConfirm = null;
@@ -1204,9 +1253,20 @@
     return read.find((x) => understood(x) && !x.r.issues.length) || read.find(understood) || read[0];
   }
 
-  function handleText(input, alts) {
+  // fromNote: a piece of a voice note. "Is this right?" is for people answering live: in a recording, a
+  // lone "nahi" is part of the conversation, never an answer, so pieces are not asked about.
+  function handleText(input, alts, fromNote) {
+    if (pendingPick) {
+      // "Soumy" said on its own answers "whose was it?"; anything else is a new entry
+      for (const t of [input, ...(alts || [])]) {
+        const words = String(t || '').trim().split(/\s+/).filter(Boolean);
+        const who = words.length && words.length <= 3 ? P.findMember(t, state.group.members) : null;
+        if (who && !who.fuzzy && pendingPick.options.includes(who.id) && !P.parse(t, state.group.members).entries.length) { pickMember(who.id, String(input).trim()); return; }
+      }
+      clearPick();
+    }
     if (pendingConfirm) {
-      const answer = [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
+      const answer = fromNote ? null : [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
       if (answer) { pushFeed({ role: 'user', text: String(input).trim() }); answerConfirm(answer === 'yes'); return; }
       pendingConfirm = null; // the next entry was said instead: the last one stands
       for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q');
@@ -1218,7 +1278,7 @@
     if (!parsed.command) ensureStarted();
     pushFeed({ role: 'user', text });
     if (parsed.command) return command(parsed.command, true, parsed);
-    record(text, parsed, true);
+    record(text, parsed, !fromNote);
   }
 
   // Quick entries from a member's page or the register, without speaking.
@@ -1414,6 +1474,7 @@
   function confirmClose() {
     if (!state.meeting.batches.length) return confirmCancel(); // nothing to close: offer to cancel instead
     pendingConfirm = null;
+    clearPick();
     const s = L.computeState(state.group, state.meeting);
     if (L.FUND_SOURCES.some((src) => s.funds[src].over)) { toast(tt('fund_over_close')); return; } // the books would show a repayment of nothing
     const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
@@ -1451,7 +1512,6 @@
         const res = L.cashCheck(state.group, state.meeting, counted);
         const gap = Math.abs(res.diff);
         const head = note(res.diff === 0 ? 'count_match' : res.diff < 0 ? 'count_short' : 'count_extra', { v: res.expected, gap });
-        const line = note(res.diff === 0 ? 'count_note_match' : res.diff < 0 ? 'count_note_short' : 'count_note_extra', { v: res.counted, gap });
         const said = (n) => I.noteText(state.lang, n, state.group, true);
         if (res.diff === 0) {
           out.innerHTML = noteHtml({ ...head, level: 'ok' });
@@ -1464,7 +1524,12 @@
           speak([said(head), ...res.causes.map(said)].join(' '));
         }
         wire();
-        acts.querySelector('[data-a=close]').onclick = () => finish(I.noteText(state.lang, line, state.group));
+        acts.querySelector('[data-a=close]').onclick = () => {
+          // The note records the count against the books at the moment of closing: another phone may have added a sentence since the check.
+          const now = L.cashCheck(state.group, state.meeting, counted);
+          const code = now.diff === 0 ? 'count_note_match' : now.diff < 0 ? 'count_note_short' : 'count_note_extra';
+          finish(I.noteText(state.lang, note(code, { v: now.counted, gap: Math.abs(now.diff) }), state.group));
+        };
       };
       b.querySelector('#countForm').onsubmit = (e) => { e.preventDefault(); check(); };
       const mic = b.querySelector('#countMic');
@@ -1480,7 +1545,9 @@
         const text = I.summaryText(state.lang, L.computeState(state.group, state.meeting)); // fresh, in case a sync arrived
         const rec = L.closeMeeting(state.group, state.meeting, state.history);
         state.meeting = L.nextMeeting(); // its date is set when the next meeting starts
-        state.removed.batches = [];
+        // Sentences undone in this meeting stay listed: a phone that was offline may still have one, and it
+        // must not come back into the next meeting when that phone reconnects.
+        state.removed.batches = state.removed.batches.slice(-2000);
         state.feed = [];
         feedSeen = 0;
         lastTouched = new Set();
@@ -1539,7 +1606,9 @@
       const rm = f.batchId && alive.has(f.batchId) ? `<button class="rm" data-rm-batch="${esc(f.batchId)}" title="${esc(tt('remove_entry'))}" aria-label="${esc(tt('remove_entry'))}">${icon('x')}</button>` : '';
       const ask = f.batchId && f.batchId === pendingConfirm && alive.has(f.batchId)
         ? `<div class="confirm-row"><button class="btn primary sm" data-confirm="yes">${icon('check')}${esc(tt('confirm_yes'))}</button><button class="btn ghost sm" data-confirm="no">${icon('x')}${esc(tt('confirm_no'))}</button></div>` : '';
-      return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}${ask}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
+      const pick = pendingPick && f.pick === pendingPick.id
+        ? `<div class="pick-row"><small>${esc(tt('pick_who'))}</small><div class="pick-btns">${pendingPick.options.map(memberOf).filter(Boolean).map((m) => `<button class="btn ghost sm" data-pick="${esc(m.id)}">${esc(nm(m))}</button>`).join('')}</div></div>` : '';
+      return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}${ask}${pick}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
     }).join('');
   }
   function statHtml(tone, ico, label, valueHtml, sub, dark) {
@@ -1978,6 +2047,7 @@
         v.querySelectorAll('[data-tick]').forEach((b) => { b.onclick = () => tapTick(b.dataset.tick); });
         v.querySelectorAll('[data-rm-batch]').forEach((b) => { b.onclick = () => removeBatchById(b.dataset.rmBatch); });
         v.querySelectorAll('[data-confirm]').forEach((b) => { b.onclick = () => answerConfirm(b.dataset.confirm === 'yes'); });
+        v.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => pickMember(b.dataset.pick); });
         $('dateBtn').onclick = openDatePicker;
         if ($('noteFile')) $('noteFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importVoiceNote(f); };
         if ($('cancelMeeting')) $('cancelMeeting').onclick = confirmCancel;
@@ -2092,7 +2162,8 @@
       <section class="card profile-card">
         <div class="profile">
           <span class="avatar lg" style="background:${avatarColor(id)}">${esc(nm(m)[0])}</span>
-          <div><h2>${esc(nm(m))}</h2><div class="names">${esc(otherNames)}</div><div style="margin-top:8px">${statusPill(r.attendance)}</div></div>
+          <div><h2>${esc(nm(m))}</h2><div class="names">${esc(otherNames)}</div><div style="margin-top:8px">${statusPill(r.attendance)}</div>
+            ${(m.aliases || []).length ? `<div class="aka"><small>${esc(tt('also_heard'))}</small>${m.aliases.map((a) => `<span class="tag">${esc(a)}<button type="button" class="aka-x" data-rm-alias="${esc(a)}" title="${esc(tt('forget_alias'))}" aria-label="${esc(tt('forget_alias'))}: ${esc(a)}">${icon('x')}</button></span>`).join('')}</div>` : ''}</div>
           <div class="acts"><button class="btn dark" id="listenBtn">${icon('sound')}${esc(tt('listen_balance'))}</button></div>
         </div>
       </section>
@@ -2196,6 +2267,7 @@
           b.querySelector('[data-a=yes]').onclick = () => { closeModal(); removeMember(id); location.hash = '#/members'; };
         });
         $('listenBtn').onclick = () => speak(I.slipSpeech(state.lang, m, r));
+        v.querySelectorAll('[data-rm-alias]').forEach((b) => { b.onclick = () => { m.aliases = (m.aliases || []).filter((a) => a !== b.dataset.rmAlias); save(); render(); }; });
         v.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => quick(id, b.dataset.q, Number(b.dataset.v || 0)); });
         v.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => removeOne(id, b.dataset.rm); });
         const phoneNow = () => {
@@ -2741,7 +2813,13 @@
       bind(v) {
         v.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); toast(I.langInfo(b.dataset.lang).native); }; });
         $('speakSwitch').onclick = () => { state.speak = !state.speak; if (!state.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
-        $('confirmSwitch').onclick = () => { state.confirm = !state.confirm; if (!state.confirm) pendingConfirm = null; save(); render(); };
+        $('confirmSwitch').onclick = () => {
+          state.confirm = !state.confirm;
+          try { localStorage.setItem(CONFIRM_KEY, state.confirm ? 'on' : 'off'); } catch (e) { /* storage blocked: kept for this visit */ }
+          if (!state.confirm) pendingConfirm = null;
+          save();
+          render();
+        };
         v.querySelectorAll('#themeSeg [data-t]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.t); render(); }; });
         $('csvBtn2').onclick = downloadCsv;
         if ($('installBtn')) {
@@ -2970,11 +3048,12 @@
       </div>`;
     ob.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { state.lang = b.dataset.lang; loadFonts(state.lang); renderJoin(ob); render(); }; });
     const input = $('joinPin');
-    setTimeout(() => input.focus(), 50);
+    const focusSoon = setTimeout(() => input.focus(), 50);
     $('joinForm').onsubmit = (e) => {
       e.preventDefault();
       const pin = input.value.trim();
       if (!pin) return;
+      clearTimeout(focusSoon); // a PIN sent within 50 ms of this form appearing must not get its box focused again
       input.blur(); // a focused box counts as typing, and would hold back the ledger that arrives
       setPin(pin, $('joinKeep').checked);
       pinSnoozed = false;
