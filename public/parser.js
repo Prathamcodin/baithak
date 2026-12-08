@@ -96,10 +96,15 @@
       'मागचे काढा', 'मागची नोंद काढा', 'चूक', 'আগেরটা মুছে', 'ভুল হয়েছে', 'கடைசியை நீக்கு', 'தவறு', 'చివరిది తీసేయి', 'తప్పు'] },
     { cmd: 'summary', phrases: ['hisaab sunao', 'hisab sunao', 'hisaab batao', 'hisab batao', 'saaransh', 'summary', 'हिसाब सुनाओ',
       'हिसाब बताओ', 'हिसाब बोलो', 'सारांश', 'हिशोब सांगा',
-      'हिशेब सांगा', 'হিসাব শোনাও', 'হিসাব বলো', 'கணக்கு சொல்', 'లెక్క చెప్పు', 'ಲೆಕ್ಕ ಹೇಳಿ', 'ಲೆಕ್ಕ ಹೇಳು', 'ಸಾರಾಂಶ'] },
+      'हिशेब सांगा', 'হিসাব শোনাও', 'হিসাব বলো', 'கணக்கு சொல்', 'లెక్క చెప్పు'] },
     { cmd: 'close', phrases: ['baithak band', 'baithak khatam', 'meeting band', 'close meeting', 'end meeting', 'बैठक बंद',
-      'बैठक खत्म', 'बैठक ख़त्म', 'সভা শেষ', 'মিটিং শেষ', 'கூட்டம் முடி', 'సమావేశం ముగి', 'మీటింగ్ ముగి', 'ಸಭೆ ಮುಗಿಸಿ', 'ಸಭೆ ಮುಗಿಯಿತು', 'ಮೀಟಿಂಗ್ ಮುಗಿಸಿ', 'ಬೈಠಕ್ ಮುಗಿಸಿ'] },
+      'बैठक खत्म', 'बैठक ख़त्म', 'সভা শেষ', 'মিটিং শেষ', 'கூட்டம் முடி', 'సమావేశం ముగి', 'మీటింగ్ ముగి'] },
   ];
+
+  // Kannada commands, kept apart from the list above
+  const KN_COMMANDS = { undo: ['ಹಿಂದಿನದನ್ನು ತೆಗೆ', 'ಕೊನೆಯದನ್ನು ತೆಗೆ', 'ತಪ್ಪಾಯಿತು'], summary: ['ಲೆಕ್ಕ ಹೇಳಿ', 'ಲೆಕ್ಕ ಹೇಳು', 'ಸಾರಾಂಶ'],
+    close: ['ಸಭೆ ಮುಗಿಸಿ', 'ಸಭೆ ಮುಗಿಯಿತು', 'ಮೀಟಿಂಗ್ ಮುಗಿಸಿ', 'ಬೈಠಕ್ ಮುಗಿಸಿ'] };
+  for (const c of COMMANDS) if (KN_COMMANDS[c.cmd]) c.phrases.push(...KN_COMMANDS[c.cmd]);
 
   // Number words. UNITS add up, MULTIPLIERS scale, FRACTIONS stand alone, MODIFIERS change the next number.
   const UNITS = {

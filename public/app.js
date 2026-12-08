@@ -2844,7 +2844,6 @@
     bn: ['Baloo+Da+2:wght@500;700;800', 'Noto+Sans+Bengali:wght@400;500;600;700'],
     ta: ['Baloo+Thambi+2:wght@500;700;800', 'Noto+Sans+Tamil:wght@400;500;600;700'],
     te: ['Baloo+Tammudu+2:wght@500;700;800', 'Noto+Sans+Telugu:wght@400;500;600;700'],
-    kn: ['Baloo+Tamma+2:wght@500;700;800', 'Noto+Sans+Kannada:wght@400;500;600;700'],
   };
   const fontsAsked = new Set();
   function loadFonts(lang) {
