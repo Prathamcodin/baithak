@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test test/security-headers.test.js test/money-format.test.js test/offline-files.test.js test/manifest.test.js test/accuracy-sets.test.js test/lang/*.test.js test/tools/*.test.js test/fuzz.test.js test/parser.test.js test/ledger.test.js test/i18n.test.js test/db.test.js test/store.test.js test/server.test.js test/features.test.js test/ngo.test.js test/lokos.test.js test/funds.test.js test/schedule.test.js",
+    "test": "node --test test/passbook.test.js test/security-headers.test.js test/money-format.test.js test/offline-files.test.js test/manifest.test.js test/accuracy-sets.test.js test/lang/*.test.js test/tools/*.test.js test/fuzz.test.js test/parser.test.js test/ledger.test.js test/i18n.test.js test/db.test.js test/store.test.js test/server.test.js test/features.test.js test/ngo.test.js test/lokos.test.js test/funds.test.js test/schedule.test.js",
     "eval": "node eval/run.js sentences.json && node eval/run.js holdout.json",
     "test:browser": "playwright test"
   },
