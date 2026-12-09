@@ -3,19 +3,21 @@
 const { test, expect } = require('@playwright/test');
 const { reset, useLanguage, startMeeting, say, expectCash } = require('./helpers.js');
 
-// A stand-in for the browser's SpeechRecognition that sends the final results it is given, one by one.
-async function fakeSpeech(page, finals) {
-  await page.addInitScript((list) => {
+// A stand-in for the browser's SpeechRecognition. Each time the mic starts it says the next utterance:
+// a list of final results, each a string or a list of guesses (the phone's alternatives, best first).
+async function fakeSpeech(page, ...utterances) {
+  await page.addInitScript((queue) => {
     class FakeRec {
       start() {
+        const finals = queue.shift() || [];
         setTimeout(() => {
           const results = [];
-          list.forEach((t, n) => setTimeout(() => {
-            const r = [{ transcript: t }];
+          finals.forEach((f, n) => setTimeout(() => {
+            const r = (Array.isArray(f) ? f : [f]).map((t) => ({ transcript: t }));
             r.isFinal = true;
             results.push(r);
             this.onresult && this.onresult({ results: results.slice() });
-            if (n === list.length - 1) setTimeout(() => this.onend && this.onend(), 50);
+            if (n === finals.length - 1) setTimeout(() => this.onend && this.onend(), 50);
           }, n * 30));
         }, 20);
       }
@@ -23,14 +25,14 @@ async function fakeSpeech(page, finals) {
     }
     window.SpeechRecognition = FakeRec;
     window.webkitSpeechRecognition = FakeRec;
-  }, finals);
+  }, utterances);
   await page.route('**/api/config', async (route) => {
     const res = await route.fetch();
     await route.fulfill({ response: res, json: { ...(await res.json()), wispr: false } });
   });
 }
 
-test.beforeEach(async ({ request }) => { await reset(request); });
+test.beforeEach(async ({ request }, info) => { if (!info.title.includes('during setup')) await reset(request); });
 
 test('a repeat that differs only in case, "₹" or a full stop is heard once', async ({ page }) => {
   await fakeSpeech(page, ['Sunita 500 bachat.', 'sunita ₹500 bachat']);
@@ -60,4 +62,39 @@ test('two names back to back are asked about with buttons; the tap records it fo
   await say(page, 'Anita aur Rekha 100 bachat');
   await expect(page.locator('#feed')).toContainText('Anita · saving ₹100');
   await expect(page.locator('#feed')).toContainText('Rekha · saving ₹100');
+});
+
+test('a name said during setup is checked before it is added, and the mishearing is learned', async ({ page, request }) => {
+  await reset(request, { empty: true });
+  // 1. "Soumy" heard as "Swami." with "Soumy" and "Somi" as other guesses; 2. "Sunita. Devi" (the phone's full stop)
+  await fakeSpeech(page, [['Swami.', 'Soumy', 'Somi']], [['Sunita. Devi']]);
+  await page.goto('/');
+  await page.locator('.ob-lang[data-lang="en"]').click();
+  await page.locator('#obNext').click();
+  await page.locator('#obGroup input[name="name"]').fill('Voice names SHG');
+  await page.locator('#obNext').click();
+
+  await page.locator('#obMic').click();
+  await expect(page.locator('#obNameInput')).toHaveValue('Swami');
+  await expect(page.locator('#obHeard [data-heard]')).toHaveCount(3);
+  await expect(page.locator('.ob-name')).toHaveCount(0); // nothing added until Add is tapped
+  // the card fits a phone screen, nothing cut off at the right
+  expect(await page.evaluate(() => document.querySelector('.ob-card').getBoundingClientRect().right <= innerWidth)).toBe(true);
+  await page.locator('#obHeard [data-heard]', { hasText: /^Soumy$/ }).click();
+  await expect(page.locator('#obNameInput')).toHaveValue('Soumy');
+  await page.locator('#obName button.primary').click();
+  await expect(page.locator('.ob-name')).toHaveCount(1);
+  await expect(page.locator('.ob-names')).toContainText('Soumy');
+
+  await page.locator('#obMic').click();
+  await expect(page.locator('#obNameInput')).toHaveValue('Sunita Devi');
+  await page.locator('#obName button.primary').click();
+  await expect(page.locator('.ob-name')).toHaveCount(2); // one member, not "Sunita" and "Devi"
+  await expect(page.locator('.ob-names')).toContainText('Sunita Devi');
+
+  await page.locator('#obNext').click();
+  await startMeeting(page);
+  // the phone writes "Swami" again in the meeting: it is Soumy
+  await say(page, 'Swami 100 bachat');
+  await expect(page.locator('#feed')).toContainText('Soumy · saving ₹100');
 });

@@ -91,7 +91,49 @@
   const uid = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   // Adds names typed or spoken; several can be separated by commas. Returns how many were added.
-  function addMembers(text) {
+  // A name said into the mic is never added straight away: speech writes the commonest word it knows
+  // ("Swami" for Soumy) and often adds a full stop, which would split one name into two. What it heard goes
+  // into the name box with its other guesses as buttons; she checks the spelling and taps Add.
+  const SPOKEN_FILLER = new Set(['mera', 'meri', 'mere', 'naam', 'name', 'my', 'is', 'hai', 'he', 'ji', 'jee', 'didi', 'behen', 'bahan',
+    'मेरा', 'मेरी', 'नाम', 'है', 'जी', 'दीदी', 'बहन', 'माझे', 'माझं', 'नाव', 'आहे', 'আমার', 'নাম', 'என்', 'பெயர்', 'నా', 'పేరు', 'ನನ್ನ', 'ಹೆಸರು']);
+  function spokenName(t) {
+    const c = P.cleanName(t);
+    if (!c) return '';
+    const words = c.split(' ').filter((w) => !SPOKEN_FILLER.has(w.toLowerCase()));
+    return words.length ? words.join(' ') : c;
+  }
+  function heardNames(text, options) {
+    const seen = new Set();
+    return [text, ...(options || [])].map(spokenName).filter((n) => {
+      const k = n && P.normalizeWord(n);
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    }).slice(0, 3);
+  }
+  // Fills the name box from the mic and shows speech's other guesses as buttons under it (in `box`).
+  // Returns a getter for what was heard, kept with the member when she is added.
+  function nameByVoice(input, mic, box) {
+    let heard = [];
+    const show = () => {
+      box.innerHTML = heard.length ? `<div class="pick-row"><small>${esc(tt(heard.length > 1 ? 'heard_pick' : 'heard_check'))}</small>${heard.length > 1
+        ? `<div class="pick-btns">${heard.map((n, i) => `<button type="button" class="btn ghost sm" data-heard="${i}">${esc(n)}</button>`).join('')}</div>` : ''}</div>` : '';
+      box.querySelectorAll('[data-heard]').forEach((b) => { b.onclick = () => { input.value = heard[Number(b.dataset.heard)]; input.focus(); }; });
+    };
+    mic.onclick = () => listenOnce((text, options) => {
+      heard = heardNames(text, options);
+      if (!heard.length) { toast(tt('not_a_name')); return; }
+      input.value = heard[0];
+      show();
+      input.focus();
+    }, (on) => {
+      mic.classList.toggle('on', on);
+      input.placeholder = on ? tt('say_name') : tt('member_name');
+    });
+    return { heard: () => heard, clear: () => { heard = []; show(); } };
+  }
+
+  function addMembers(text, heard) {
     const raw = String(text).split(/[,\n;،।.]+|\s+(?:aur|and|और|आणि|আর|এবং|மற்றும்|మరియు)\s+/i).map((x) => x.trim()).filter(Boolean);
     const names = raw.map(P.cleanName).filter(Boolean);
     if (!names.length) { toast(tt('not_a_name')); return 0; }
@@ -104,6 +146,18 @@
       if (exists) { dup.push(name); continue; }
       state.group.members.push({ id: newId(), name, names: {}, aliases: [], savings: 0, loan: 0 });
       added++;
+    }
+    // One name added after the mic heard it: speech's other spellings ("Swami" when she corrected it to Soumy)
+    // are kept as other ways of saying her name, so the same mishearing finds her in a meeting.
+    if (added === 1 && names.length === 1 && heard && heard.length) {
+      const m = state.group.members[state.group.members.length - 1];
+      const others = state.group.members.filter((x) => x !== m);
+      const own = P.normalizeWord(m.name);
+      m.aliases = heard.filter((h) => {
+        if (P.normalizeWord(h) === own) return false;
+        const hit = P.findMember(h, others); // never a word that already means someone else
+        return !(hit && !hit.fuzzy);
+      }).slice(0, 5);
     }
     if (added) save();
     // One message for everything left out, so a repeated or mistyped name never just disappears.
@@ -2986,18 +3040,15 @@
         <input id="nameInput" autocomplete="off" placeholder="${esc(tt('member_name'))}" aria-label="${esc(tt('member_name'))}">
         <button type="button" class="icon-btn mic-mini" id="nameMic" aria-label="${esc(tt('say_name'))}">${icon('mic')}</button>
         <button class="btn primary">${esc(tt('add'))}</button>
-      </form>`, (b) => {
+      </form>
+      <div id="nameHeard" aria-live="polite"></div>`, (b) => {
       const input = b.querySelector('#nameInput');
       input.focus();
+      const voice = nameByVoice(input, b.querySelector('#nameMic'), b.querySelector('#nameHeard'));
       b.querySelector('#nameForm').onsubmit = (e) => {
         e.preventDefault();
-        if (addMembers(input.value)) { closeModal(); render(); toast(tt('saved_toast')); }
+        if (addMembers(input.value, voice.heard())) { closeModal(); render(); toast(tt('saved_toast')); }
       };
-      const mic = b.querySelector('#nameMic');
-      mic.onclick = () => listenOnce((text) => { input.value = P.cleanName(text) || text; }, (on) => {
-        mic.classList.toggle('on', on);
-        input.placeholder = on ? tt('say_name') : tt('member_name');
-      });
     });
   }
 
@@ -3065,6 +3116,7 @@
             <button type="button" class="icon-btn mic-mini" id="obMic" aria-label="${esc(tt('say_name'))}">${icon('mic')}</button>
             <button class="btn primary">${esc(tt('add'))}</button>
           </form>
+          <div id="obHeard" aria-live="polite"></div>
           <p class="ob-tip">${esc(tt('add_many_hint'))}</p>
           <div class="ob-names">${g.members.length ? g.members.map((m) => `<span class="ob-name"><i style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</i>${esc(nm(m))}<button data-del="${m.id}" aria-label="${esc(tt('remove_member'))}">×</button></span>`).join('') : `<span class="ob-tip">${esc(tt('no_members_yet'))}</span>`}</div>
         </div>
@@ -3098,13 +3150,9 @@
     if (step === 2) {
       const input = $('obNameInput');
       input.focus();
-      $('obName').onsubmit = (e) => { e.preventDefault(); if (addMembers(input.value)) renderOnboarding(); else input.select(); };
+      const voice = nameByVoice(input, $('obMic'), $('obHeard'));
+      $('obName').onsubmit = (e) => { e.preventDefault(); if (addMembers(input.value, voice.heard())) renderOnboarding(); else input.select(); };
       ob.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { removeMember(b.dataset.del); renderOnboarding(); }; });
-      $('obMic').onclick = () => listenOnce((text) => { if (addMembers(text)) renderOnboarding(); }, (on) => {
-        const mic = $('obMic');
-        if (mic) mic.classList.toggle('on', on);
-        if ($('obNameInput')) $('obNameInput').placeholder = on ? tt('say_name') : tt('member_name');
-      });
       $('obNext').onclick = () => { state.onboarded = true; state.setupStep = 0; save(); location.hash = '#/meeting'; render(); };
     }
   }

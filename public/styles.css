@@ -482,6 +482,7 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 /* ===== welcome and setup ===== */
 .onboard {
   position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; overflow-y: auto; color: var(--ink);
+  grid-template-columns: minmax(0, 1fr); /* the card fits the screen: a name box never pushes it wider */
   background-color: var(--bg); background-image: radial-gradient(var(--dot) 1.3px, transparent 1.4px); background-size: 22px 22px; isolation: isolate;
 }
 .onboard::before { content: ""; position: fixed; z-index: -1; width: 340px; height: 340px; left: -110px; top: -110px; border-radius: 50%; background: var(--marigold); border: 2px solid var(--line); }
