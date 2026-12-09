@@ -814,9 +814,12 @@
       const OWN = (x) => x && x.kind === 'kw' && ['saving', 'fine', 'withdraw'].includes(x.type);
       const FUNDY = (x, k) => x && (x.kind === 'recv' || x.kind === 'mix' || (x.kind === 'kw' && ['loan', 'repay', 'interest'].includes(x.type))
         || (x.kind === 'num' && !OWN(items[k + 1]) && !OWN(items[k - 1])));
+      // "Sunita ne bank se 2000 nikale": money taken out with the bank named is most likely the group's money
+      // drawn from its account, not her savings. Unless her savings are named, the bank is not in passing: ask.
+      const takenOut = items.some((x) => x.kind === 'kw' && x.type === 'withdraw') && !items.some((x) => x.kind === 'kw' && x.type === 'saving');
       items.forEach((x, i) => {
         if (x.kind !== 'src') return;
-        let near = false;
+        let near = takenOut;
         for (const dir of [-1, 1]) {
           for (let k = i + dir, n = 0; k >= 0 && k < items.length && n < 2; k += dir, n++) {
             if (['name', 'ambiguous', 'all'].includes(items[k].kind)) break;
@@ -980,6 +983,7 @@
           result.negated = true;
           if (pendingNum && !pendingKw) correctingPending = true; // "Rekha 500 nahi 600 kist": 600 replaces 500
           else if (curEmits.length) correcting = true; // a number after "nahi" may correct the entry
+          else if (fundMode && result.funds.length) correcting = 'fund'; // "bank kist 5000 nahi 4000"
           break;
         case 'weak':
           if (pendingNum && !pendingKw && !pendingNum.beforeAnd) { emit('repay', pendingNum.value, pendingNum.raw); pendingNum = null; }
@@ -1005,6 +1009,12 @@
           if (correctingPending) {
             pendingNum = item;
             correctingPending = false;
+            result.negated = false;
+            break;
+          }
+          if (correcting === 'fund') { // "bank kist 5000 nahi 4000": the group's last amount is replaced
+            result.funds[result.funds.length - 1].amount = item.value;
+            correcting = false;
             result.negated = false;
             break;
           }

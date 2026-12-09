@@ -211,10 +211,14 @@ test('every new label and check is in all six languages', () => {
   }
 });
 
-test('a "nahi" in a bank sentence cancels it and asks, never saves the first amount', () => {
-  const r = P.parse('bank kist 5000 nahi 4000', DEMO.group.members);
+test('a "nahi" in a bank sentence: with a new amount it corrects, alone it cancels and asks', () => {
+  const r = P.parse('bank kist 5000 nahi', DEMO.group.members);
   assert.deepEqual(r.funds || [], []);
   assert.ok(r.issues.some((i) => i.kind === 'negated'));
+  // found by Pratham: the amount after "nahi" replaces the first, as it does for a member
+  assert.deepEqual(fundsOf('bank kist 5000 nahi 4000'), [{ source: 'bank', kind: 'repay', amount: 4000 }]);
+  assert.deepEqual(fundsOf('बैंक किस्त 5000 नहीं 4000'), [{ source: 'bank', kind: 'repay', amount: 4000 }]);
+  assert.deepEqual(fundsOf('bank loan 20000 mila nahi 25000'), [{ source: 'bank', kind: 'in', amount: 25000 }]);
   // the correction said before the word for what happened replaces the amount
   assert.deepEqual(fundsOf('bank se 5000 nahi 4000 kist'), [{ source: 'bank', kind: 'repay', amount: 4000 }]);
   assert.deepEqual(fundsOf('bank kist 4000'), [{ source: 'bank', kind: 'repay', amount: 4000 }]);
@@ -246,6 +250,17 @@ test('Kannada: the group\'s bank, CIF and revolving fund money by voice', () => 
   assert.deepEqual(f('ಸಿಐಎಫ್ 30000 ಬಂತು'), ['cif:in:30000']);
   assert.deepEqual(f('ಆರ್ಎಫ್ 15000 ಸಿಕ್ಕಿತು'), ['rf:in:15000']);
   assert.deepEqual(f('ಸುತ್ತು ನಿಧಿ 15000 ಬಂತು'), ['rf:in:15000']);
-  const fix = P.parse('ಬ್ಯಾಂಕ್ ಕಂತು 5000 ಅಲ್ಲ 4000', m);
-  assert.equal(fix.funds.length, 0, 'a corrected amount is asked about, never saved');
+  assert.deepEqual(f('ಬ್ಯಾಂಕ್ ಕಂತು 5000 ಅಲ್ಲ 4000'), ['bank:repay:4000'], 'the corrected amount, never the first');
+});
+
+test('"bank se nikale" asks: money taken out with the bank named is the group\'s, not her savings', () => {
+  const g = JSON.parse(JSON.stringify(DEMO.group));
+  for (const said of ['Sunita ne bank se 2000 nikale', 'सुनीता ने बैंक से 2000 निकाले', 'Sunita withdrew 2000 from the bank', 'সুনীতা ব্যাংক থেকে 2000 তুলল', 'ಸುನೀತಾ ಬ್ಯಾಂಕಿನಿಂದ 2000 ಹಿಂಪಡೆದರು']) {
+    const r = P.parse(said, g.members);
+    assert.deepEqual(r.entries, [], said);
+    assert.ok(r.issues.some((i) => i.kind === 'fund_mixed'), said);
+  }
+  for (const said of ['Sunita ne apni bachat se 2000 nikale', 'Sunita 2000 nikale']) {
+    assert.deepEqual(P.parse(said, g.members).entries.map((e) => `${e.memberId}:${e.type}:${e.amount}`), ['m1:withdraw:2000'], said);
+  }
 });
