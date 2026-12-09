@@ -3707,8 +3707,10 @@
     const back = `<a class="back" href="#/ngo">${icon('left')}${esc(tt('back'))}</a>`;
     const g = ngoList().find((x) => x.id === id);
     if (!g) return { title: tt('nav_ngo'), sub: '', html: `${back}<section class="card"><div class="ngo-empty">${icon('alert')}<span>${esc(tt('ngo_not_found'))}</span></div></section>` };
-    const { group, history } = g.state;
+    const { group, meeting, history } = g.state;
     const gr = g.grade;
+    // The same balances as the figures at the top (a meeting not yet closed included), so the rows add up to them.
+    const now = L.computeState(group, meeting && meeting.started ? meeting : L.newMeeting(L.localDate()));
     const seen = (x) => {
       const p = x.p;
       if (x.marks === null) return tt('ngo_s_na');
@@ -3725,7 +3727,7 @@
       <span class="m-marks">${x.marks === null ? '—' : `${x.marks}<small> / ${x.max}</small>`}</span></div>`;
     const recent = history.slice(0, 3);
     const memberRow = (m) => {
-      const s = L.computeState(group, L.newMeeting(L.localDate())).rows[m.id];
+      const s = now.rows[m.id];
       const came = recent.filter((h) => { const r = (h.members || []).find((x) => x.id === m.id); return r && r.present; }).length;
       return `<div class="ngo-mrow"><span class="title">${esc(nm(m))}</span><span class="c-n" data-l="${esc(tt('ngo_col_saved'))}">${R(s.savingsAfter)}</span><span class="c-n${s.loanAfter > 0 ? '' : ' dim'}" data-l="${esc(tt('ngo_col_loan'))}">${s.loanAfter > 0 ? R(s.loanAfter) : '—'}</span><span class="c-n" data-l="${esc(tt('ngo_col_came'))}">${recent.length ? `${came}<small> / ${recent.length}</small>` : '—'}</span></div>`;
     };
