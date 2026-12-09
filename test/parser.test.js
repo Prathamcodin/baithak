@@ -25,6 +25,12 @@ test('speech engines: "so" after a number is hundred, words in the wrong script 
   assert.deepEqual(got('সুনিতা এক্শো টাকা সন্চা'), [['m1', 'saving', 100]]);
   // a number word cut short in its own script is asked about, never a smaller number ("পন্চা" is not 5)
   assert.deepEqual(parse('গিতা পন্চা স্টাকা জুডিমানা দিলো', group.members).entries, []);
+  // a word one sound off at its start is a different word: ಬಂತು (came) is not ಕಂತು (instalment)
+  assert.deepEqual(parse('ಸುನೀತಾ 500 ಬಂತು', group.members).entries.filter((e) => e.type === 'repay'), []);
+  // a word another list understands is never rewritten by sound ("परत", paid back, is not "bachat")
+  assert.ok(!parse('Sunita परत 100', group.members).entries.some((e) => e.type === 'saving'));
+  // and an everyday word one sound from a number is not a number ("hamara" is not হাজার)
+  assert.deepEqual(got('Sunita hamara 100 bachat'), [['m1', 'saving', 100]]);
 });
 
 test('every common spelling of saadhe, sava, paune and adhai keeps the fraction', () => {

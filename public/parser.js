@@ -625,15 +625,12 @@
       return list.find((x) => x.meaning.startsWith('m:')).word;
     }
     if (meanings.size > 1) return null;
-    if (k.length >= 5) { // one sound off, for long number words written in the wrong script ("आयरम" for ஆயிரம்)
-      const nearNum = new Map();
-      for (const [key, l] of exact) if (Math.abs(key.length - k.length) <= 1 && levenshtein(key, k) <= 1) for (const x of l) if (!x.meaning.startsWith('kw:') && crossNum(x)) nearNum.set(x.meaning, x.word);
-      if (nearNum.size === 1) return [...nearNum.values()][0];
-      if (nearNum.size > 1) return null;
-    }
+    // Number words are never matched one sound off: "hamara" (our) is one sound from হাজার (thousand).
     if (phoneticKey(tok).length < 5) return null; // long enough before the final vowel is dropped ("व्यास" for व्याज)
     const near = new Map();
-    for (const [key, l] of kws) if (Math.abs(key.length - k.length) <= 1 && levenshtein(key, k) <= 1) {
+    // One sound off, but never the first sound: speech engines keep how a word starts, and "ಬಂತು" (came)
+    // is not "ಕಂತು" (instalment).
+    for (const [key, l] of kws) if (key[0] === k[0] && Math.abs(key.length - k.length) <= 1 && levenshtein(key, k) <= 1) {
       for (const x of l) if ((x.meaning.startsWith('kw:') && (x.script !== 'english' || sc === 'latin')) || x.meaning === 'rupee') near.set(x.meaning, x.word);
     }
     return near.size === 1 && !near.has('rupee') ? [...near.values()][0] : null;
@@ -642,6 +639,20 @@
   const AFTER_NUMBER = { so: 'sau', sow: 'sau', saw: 'sau', sao: 'sau', sav: 'sau', soo: 'sau', सो: 'सौ', साव: 'सौ', सव: 'सौ', सौं: 'सौ', सों: 'सौ',
     hajaa: 'hazaar', हजा: 'हजार', हज़ा: 'हजार', হাজা: 'হাজার' };
   let afterNumberN = null;
+  let knownN = null;
+  function knownWords() {
+    if (knownN) return knownN;
+    const sets = [PRESENT_SET, ABSENT_SET, NOT_SET, CAME_SET, GAIR_SET, AA_SET, GAYI_SET, AND_SET, ALL_SET, FILLER_SET, NOT_NAMES_SET, QUERY_SET,
+      CAN_SET, LEND_SET, EXCEPT_SET, WEAK_SET, MIX_SET, MINUS_SET, DATE_SET, TOO_SET, GIVE_BACK_SET, ZERO_SET];
+    // lists that only some versions have (UPI, money received, paise)
+    /* global UPI_SET, RECEIVED_SET, PAISE_SET */
+    if (typeof UPI_SET !== 'undefined') sets.push(UPI_SET);
+    if (typeof RECEIVED_SET !== 'undefined') sets.push(RECEIVED_SET);
+    if (typeof PAISE_SET !== 'undefined') sets.push(PAISE_SET);
+    knownN = new Set();
+    for (const set of sets) for (const w of set) knownN.add(w);
+    return knownN;
+  }
   const RUPEE_N = new Set(['rupaye', 'rupay', 'rupaiya', 'rupees', 'rupee', 'rs', 'रुपये', 'रुपए', 'रुपया', 'रुपे', 'रूपये', 'रूपए', 'টাকা', 'ரூபாய்', 'రూపాయలు', 'ರೂಪಾಯಿ'].map((w) => normalizeWord(w)));
   const BEFORE_RUPEE_N = Object.fromEntries(Object.entries({ साव: 'सौ', सो: 'सौ', sav: 'sau', so: 'sau', साथ: 'साठ', saath: 'saath60' })
     .filter(([, v]) => v !== 'saath60').map(([k, v]) => [normalizeWord(k), normalizeWord(v)]));
@@ -655,8 +666,8 @@
       if (!RUPEE_N.has(tokens[i + 1])) continue;
       if (BEFORE_RUPEE_N[tokens[i]] && !matchName(tokens[i], index)) tokens[i] = BEFORE_RUPEE_N[tokens[i]];
     }
-    const known = (t) => isNumberToken(t) || matchKeyword(t) || AND_SET.has(t) || ABSENT_SET.has(t) || PRESENT_SET.has(t) || CAME_SET.has(t)
-      || ALL_SET.has(t) || NOT_SET.has(t) || FILLER_SET.has(t) || NOT_NAMES_SET.has(t) || QUERY_SET.has(t) || EXCEPT_SET.has(t) || matchName(t, index);
+    // Any word some list already understands is left alone ("परत", paid back, is not "bachat").
+    const known = (t) => isNumberToken(t) || matchKeyword(t) || knownWords().has(t) || matchName(t, index);
     for (let i = 0; i < tokens.length; i++) {
       if (known(tokens[i])) continue;
       const w = soundWord(tokens[i]);
