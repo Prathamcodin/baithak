@@ -51,8 +51,8 @@ Without Docker:
 
 ```bash
 npm start      # or: npm run dev   (restarts by itself when server code changes)
-npm test   # 129 tests: parser, ledger, register, interest, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security
-npm run eval   # the accuracy sets: 118 sentences in six languages (see "Measured, not claimed")
+npm test   # 142 tests: parser, ledger, register, interest, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security
+npm run eval   # the accuracy sets: 128 sentences in seven languages (see "Measured, not claimed"); npm run eval:speech scores speech
 npm run test:browser   # 21 browser tests on a phone-sized Chromium (first: npm ci && npx playwright install chromium)
 ```
 
@@ -134,15 +134,37 @@ Bookkeepers often get the meeting's numbers as a WhatsApp voice note. With Wispr
 | [`eval/holdout.json`](eval/holdout.json): written after those fixes, never tuned on | 48 (8 per language) | 39 right as written | 48 (100%) |
 
 - **What the first runs found, and what changed.** The 70-sentence set found three parser bugs: a name said last ("ढाई हज़ार का लोन गीता को"), "लौटा दिए" (gave back) read as a loan, and the Tamil "இரண்டாயிரத்து ஐநூறு" read as ₹500 instead of ₹2,500. The unseen set found two more: "didn't come" not read as absent, and "byaaj saath rupaye", where *saath* is sixty, read as "with", which split a repayment. Each is fixed and has a test. Seven of the unseen set's nine misses were mistakes in the set itself: loans of ₹5,000 when the group had ₹4,200 in cash, and a repayment from a member with no loan. Baithak rightly asks about both, so those sentences now expect a question; [`eval/holdout.json`](eval/holdout.json) says so at the top.
-- **What this does not measure.** These are sentences as text, as Wispr Flow or the browser hands them over. How often speech comes back as the right text depends on the speech engine, the phone and the room, and is not measured here yet. Wrong amounts are the costly mistake, so Baithak reads every entry back, can ask "Is this right?" after each sentence, and checks the cash box at closing.
+- **What this does not measure.** These are sentences as text, as Wispr Flow or the browser hands them over. The next section measures the step before: speech to text.
+
+### Speech accuracy: from audio, not text
+
+`eval/speech.py` turns the 128 sentences of the three sets into speech with Microsoft's neural Indian voices, a woman's and a man's voice per language (256 recordings), writes each one down with OpenAI's Whisper (large-v3-turbo, on a laptop CPU, told the sentence's language), and `npm run eval:speech` puts what Whisper heard through the same parser and ledger as the app.
+
+For a ledger the question that matters is: **did a wrong amount reach the books without a question?**
+
+| 256 recordings | Saved exactly right | Asked again | Wrong amount saved without asking |
+|---|---|---|---|
+| Before the speech fixes | 116 (45%) | 132 | 7 |
+| Now | **181 (71%)** | 69 | **4 (1.6%)** |
+
+So 98% of the time Baithak either got it right or asked. **All four wrong entries left are Whisper hearing a different number**: "20000" for *do sau* (200) twice, "85" for पन्नास (50), and "54" for fifty. No parser can know that; it is what "Is this right?" (on by default) and the cash count at closing are for.
+
+| Language (both voices) | English | Hindi | Marathi | Tamil | Kannada | Telugu | Bengali |
+|---|---|---|---|---|---|---|---|
+| Saved exactly right | 31/32 | 47/56 | 32/40 | 24/36 | 11/20 | 19/36 | 17/36 |
+
+- **What it found.** Whisper writes money words the way they sound (किस्ट for किस्त, हपता for हप्ता, রিন for ঋণ, ஐனோரு for ஐநூறு, వందా, ಸಾಲಾ), "so" or "साव" for *sau* after a number, and often writes Tamil, Telugu or Kannada in Devanagari or Latin letters ("अनिदा आयरम रूबाय तवने" for அனிதா ஆயிரம் ரூபாய் தவணை). Baithak now matches a word it does not know by its sound to a money word, and to a number word only in that wrong-script case: a near word in its own script ("देर", late, near *dedh*) or a cut-short one ("পন্চা" for পঞ্চাশ) is asked about, never taken as a number. It also found ways a mishearing became a wrong entry: "पांच सो किस्त" saved as ₹5, "लोटा दिये" (gave back) saved as a loan, "மூவாயிரத்து …" with the rest misheard saved as ₹3,000, "kist 60 byaaj" with the first amount lost saved as repayment, and "ருபாய்" (rupee) taken for the English "repay". Looking for the same kind of bug by hand found three more: "saadhe teen sau" read as ₹300, the Bengali "সাড়ে তিনশো" read as ₹300, and the Indian-English "one fifty" read as ₹50. Each is fixed and has a test.
+- **Checked on recordings it was not tuned on.** The fixes were made looking at the woman's recordings and the man's first 20 Hindi ones. On the man's other 108 recordings, never looked at while fixing, sentences saved exactly right went from 50 (46%) to 69 (64%), and the wrong entries saved stayed at 2, both a misheard number.
+- **Honest limits.** Computer voices are cleaner than a meeting room, and Whisper on a laptop stands in for Chrome's speech and Wispr Flow, which a phone actually uses. Bengali, Telugu and Kannada are weakest, mostly because Whisper mishears the member's name or runs two words together. Real recordings from group meetings are the next step.
+- **Run it.** `pip install edge-tts transformers torch soundfile scipy`, then `python eval/speech.py` (about 1.6 GB model download; around 25 seconds a recording on a laptop CPU) and `npm run eval:speech -- --misses`.
 
 ## How it is tested
 
 | Layer | What | Run |
 |---|---|---|
-| Unit tests | 129 tests: parser, ledger, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
-| Accuracy sets | 118 sentences in six languages, scored entry by entry (above) | `npm run eval` |
-| Browser tests | 21 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
+| Unit tests | 142 tests: parser, ledger, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
+| Accuracy sets | 128 sentences in seven languages, scored entry by entry, and the same sentences as speech (above) | `npm run eval` |
+| Browser tests | 24 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
 | CI | GitHub Actions runs all three on every push, and checks that `docker compose up` starts and answers on a fresh clone | [`.github/workflows/test.yml`](.github/workflows/test.yml) |
 
 The browser tests cover: a new group set up by typing, then this README's walkthrough for judges step by step; entries in Hinglish reaching the ledger, the register, the cash and the server; a wrong amount flagged and Undo; "Is this right?" with yes and *nahi*; a balance question; the whole app in Tamil; the cash count finding a missing ₹500 and keeping the difference in the notes; the seal in the WhatsApp summary and the warning when a closed meeting is changed later; two phones on one ledger, and two phones lending the same cash at once (both loans kept, the later one flagged); entries made with no internet reaching the server later; a new phone joining with the group PIN; a WhatsApp voice note cut at its pauses and written down (by a stand-in for Wispr Flow), with a lone *nahi* in it removing nothing; the sample group; loan advice following the group's rule and recording nothing; a voice passbook link shown and read aloud in Hindi; and the bank loan file with its English copy and print.
@@ -212,8 +234,8 @@ Each phone also remembers the hash of every closed meeting the first time it see
 
 ## Honest limits
 
-- **Speech accuracy is not measured on real recordings yet** (see [Measured, not claimed](#measured-not-claimed)). The sets above test the step after speech.
-- **Seven languages.** Kannada was added for the Bengaluru finale; its translations were written for this build and still need a native speaker's review. The accuracy sets cover the first six languages; Kannada is covered by unit and browser tests. Malayalam, Odia and others are not there yet.
+- **Speech accuracy is measured on computer voices, not real meetings yet** (see [Speech accuracy](#speech-accuracy-from-audio-not-text)). Bengali, Telugu and Kannada speech is the weakest; a wrong number heard by the speech engine is caught only by "Is this right?" and the cash count.
+- **Seven languages.** Kannada was added for the Bengaluru finale; its translations were written for this build and still need a native speaker's review. Kannada has its own 10-sentence accuracy set ([`eval/kannada.json`](eval/kannada.json)) and unit and browser tests. Malayalam, Odia and others are not there yet.
 - **One group per server.** A federation or block office with many groups would run one Baithak per group for now.
 - **Seals** show a change only on phones that saw the meeting before it changed; a phone that joins later trusts what it is given, which is why the seal also goes out on WhatsApp.
 - **The PIN is one shared group PIN**, not an account for each member.

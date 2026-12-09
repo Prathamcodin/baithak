@@ -5,6 +5,93 @@ const { parse, readNumber, normalizeText } = require('../public/parser.js');
 const { group } = require('./fixtures.js');
 
 const M = group.members;
+
+test('speech engines: "so" after a number is hundred, words in the wrong script are matched by sound', () => {
+  const got = (t) => parse(t, group.members).entries.map((e) => [e.memberId, e.type, e.amount]);
+  assert.deepEqual(got('रेखा का पांच सो किस्त'), [['m2', 'repay', 500]]);
+  assert.deepEqual(got('अनीता ने 15 साव किस्ट जामा की'), [['m8', 'repay', 1500]]);
+  assert.deepEqual(got('Rekha paanch so kist'), [['m2', 'repay', 500]]);
+  assert.deepEqual(got('पुष्पा ने डेड़ हजार लोटा दिये'), [['m6', 'repay', 1500]]);
+  // Tamil written in Devanagari by the speech engine
+  assert.deepEqual(got('अनिदा आयिरम रूपाय तवणै'), [['m8', 'repay', 1000]]);
+  // a word that is not after a number stays itself
+  assert.deepEqual(got('so Sunita 100 bachat'), [['m1', 'saving', 100]]);
+  // a same-script word that only sounds near a number is never a number ("der" is late, not dedh)
+  assert.deepEqual(got('Lakshmi jurmana 20 rupaye, der se aayi'), [['m9', 'fine', 20]]);
+  assert.deepEqual(parse('लक्षमी जुर्माना बीज रुपए देर से आई', group.members).entries, []);
+  // a misspelled rupee word is not the English "repay"; a money word one sound off is still found
+  assert.deepEqual(got('அனிதா நூறு ருபாய் வட்டி கட்டினார்'), [['m8', 'interest', 100]]);
+  assert.deepEqual(got('अनिता ने शंभर व्यास भरले'), [['m8', 'interest', 100]]);
+  assert.deepEqual(got('সুনিতা এক্শো টাকা সন্চা'), [['m1', 'saving', 100]]);
+  // a number word cut short in its own script is asked about, never a smaller number ("পন্চা" is not 5)
+  assert.deepEqual(parse('গিতা পন্চা স্টাকা জুডিমানা দিলো', group.members).entries, []);
+});
+
+test('every common spelling of saadhe, sava, paune and adhai keeps the fraction', () => {
+  const amt = (t) => parse('Sunita ' + t + ' bachat', group.members).entries.map((e) => e.amount);
+  for (const w of ['saade', 'saadhe', 'sadhe', 'sade', 'saadhey']) assert.deepEqual(amt(w + ' teen sau'), [350], w);
+  assert.deepEqual(amt('saadhe teen hazaar'), [3500]);
+  assert.deepEqual(amt('sadhe paanch sau'), [550]);
+  assert.deepEqual(amt('savva do sau'), [225]);
+  assert.deepEqual(amt('pone do sau'), [175]);
+  assert.deepEqual(amt('adhai sau'), [250]);
+  assert.deepEqual(amt('dedh sau'), [150]);
+});
+
+test('Indian English "one fifty" is 150, and "dus hazaar" is 10,000', () => {
+  const amt = (t) => parse('Sunita ' + t, group.members).entries.map((e) => e.amount);
+  assert.deepEqual(amt('one fifty savings'), [150]);
+  assert.deepEqual(amt('two twenty five repayment'), [225]);
+  assert.deepEqual(amt('nine ninety savings'), [990]);
+  assert.deepEqual(amt('dus hazaar loan'), [10000]);
+  // a ones word that is not straight before a tens word stays itself
+  assert.deepEqual(amt('fifty savings'), [50]);
+  assert.deepEqual(amt('one hundred savings'), [100]);
+  assert.deepEqual(amt('twenty five savings'), [25]);
+});
+
+test('a half before a one-word hundred, and one-word fractions, in Marathi, Bengali, Tamil and Telugu', () => {
+  const amt = (t) => parse(t, group.members).entries.map((e) => e.amount);
+  assert.deepEqual(amt('সুনীতা সাড়ে তিনশো টাকা সঞ্চয়'), [350]);
+  assert.deepEqual(amt('সুনীতা আড়াইশো টাকা সঞ্চয়'), [250]);
+  assert.deepEqual(amt('सुनीताने दीडशे रुपये बचत भरली'), [150]);
+  assert.deepEqual(amt('सुनीता ने साडेतीनशे बचत भरली'), [350]);
+  assert.deepEqual(amt('சுனிதா இரண்டரை ஆயிரம் தவணை'), [2500]);
+  assert.deepEqual(amt('సునీత రెండున్నర వేలు వాయిదా'), [2500]);
+  assert.deepEqual(amt('సునీత వెయ్యిన్నర వాయిదా'), [1500]);
+  assert.deepEqual(amt('Sunita saade teen sau bachat'), [350]);
+});
+
+test('common speech misspellings of money words and numbers are understood', () => {
+  const got = (t) => parse(t, group.members).entries.map((e) => [e.memberId, e.type, e.amount]);
+  assert.deepEqual(got('अनीता की बचत 100, किस्ट 1000, ब्याज 100'), [['m8', 'saving', 100], ['m8', 'repay', 1000], ['m8', 'interest', 100]]);
+  assert.deepEqual(got('पुष्पा ने तीन शे हपता भरला'), [['m6', 'repay', 300]]);
+  assert.deepEqual(got('মিনাকে দুই হাজার টাকা রিন'), [['m3', 'loan', 2000]]);
+  assert.deepEqual(got('ரேகா ஐனோரு தவனே அறுபது வட்டி'), [['m2', 'repay', 500], ['m2', 'interest', 60]]);
+  assert.deepEqual(got('అనితా వందా రూపాయలు వడ్డి కట్టింది'), [['m8', 'interest', 100]]);
+  assert.deepEqual(got('ಮೀನಾಗೆ ಎರಡುಸಾವಿರ ಸಾಲಾ'), [['m3', 'loan', 2000]]);
+});
+
+test('a joining number word with no number after it is asked about, never cut short', () => {
+  const p = parse('மீனாவுக்கு மூவாயிரத்து ழெஃபு கடன்', group.members);
+  assert.deepEqual(p.entries, []);
+  assert.ok(p.issues.some((x) => x.kind === 'unclear_amount'));
+  assert.deepEqual(parse('மீனாவுக்கு மூவாயிரத்து ஐநூறு கடன்', group.members).entries.map((e) => e.amount), [3500]);
+  assert.deepEqual(parse('ಸುನೀತಾ ಸಾವಿರದ ಐನೂರು ಕಂತು', group.members).entries.map((e) => e.amount), [1500]);
+});
+
+test('an amount between two money words with nothing else to show the order is asked about', () => {
+  for (const t of ['Rekha kist 60 byaaj', 'రేఖ వాయిదా అరవై వడ్డీ', 'ಅನಿತಾ ಕಂತು ನೂರು ಬಡ್ಡಿ']) {
+    const p = parse(t, group.members);
+    assert.deepEqual(p.entries, [], t);
+    assert.ok(p.issues.some((x) => x.kind === 'no_type'), t);
+  }
+  // the order is clear from the rest of the sentence: kept
+  const got = (t) => parse(t, group.members).entries.map((e) => [e.type, e.amount]);
+  assert.deepEqual(got('Anita bachat 100, kist 1000, byaaj 100'), [['saving', 100], ['repay', 1000], ['interest', 100]]);
+  assert.deepEqual(got('Rekha 500 kist 60 byaaj'), [['repay', 500], ['interest', 60]]);
+  assert.deepEqual(got('Rekha kist 500'), [['repay', 500]]);
+});
 const p = (text) => parse(text, M);
 const entries = (text) => p(text).entries.map((e) => [e.memberId, e.type, e.amount]);
 const FULL = [

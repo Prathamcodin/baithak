@@ -8,7 +8,9 @@
     "dev": "node --watch server.js",
     "test": "node --test test/parser.test.js test/ledger.test.js test/i18n.test.js test/db.test.js test/store.test.js test/server.test.js test/features.test.js",
     "eval": "node eval/run.js sentences.json && node eval/run.js holdout.json",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "posteval": "node eval/run.js kannada.json",
+    "eval:speech": "node eval/speech-score.js"
   },
   "engines": {
     "node": ">=18"

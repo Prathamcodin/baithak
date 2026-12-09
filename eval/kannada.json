@@ -1,0 +1,15 @@
+{
+  "about": "Kannada sentences, written the way a bookkeeper says them, added on 9 Dec 2026 with Kannada support. Same format and test group as sentences.json (m1 Sunita, m2 Rekha, m3 Meena, m4 Geeta, m5 Kamla, m6 Pushpa, m7 Savitri, m8 Anita, m9 Lakshmi, m10 Radha). Written by the team, not yet checked by a native speaker.",
+  "sentences": [
+    {"lang": "kn", "text": "ಸುನೀತಾ ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ ಕಟ್ಟಿದರು", "entries": [["m1","saving",100]]},
+    {"lang": "kn", "text": "ರೇಖಾ ಐನೂರು ಕಂತು ಅರವತ್ತು ಬಡ್ಡಿ", "entries": [["m2","repay",500],["m2","interest",60]]},
+    {"lang": "kn", "text": "ಮೀನಾಗೆ ಎರಡು ಸಾವಿರ ಸಾಲ", "entries": [["m3","loan",2000]]},
+    {"lang": "kn", "text": "ಕಮಲಾ ಬಂದಿಲ್ಲ", "entries": [], "absent": ["m5"]},
+    {"lang": "kn", "text": "ಗೀತಾ ನೂರು ಉಳಿತಾಯ, ರಾಧಾ ನೂರು ಉಳಿತಾಯ", "entries": [["m4","saving",100],["m10","saving",100]]},
+    {"lang": "kn", "text": "ಅನಿತಾ ಸಾವಿರ ರೂಪಾಯಿ ಕಂತು ನೂರು ಬಡ್ಡಿ", "entries": [["m8","repay",1000],["m8","interest",100]]},
+    {"lang": "kn", "text": "ಪುಷ್ಪಾ ಐವತ್ತು ರೂಪಾಯಿ ದಂಡ", "entries": [["m6","fine",50]]},
+    {"lang": "kn", "text": "ಲಕ್ಷ್ಮಿ ಇನ್ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ", "entries": [["m9","saving",200]]},
+    {"lang": "kn", "text": "ಸಾವಿತ್ರಿಗೆ ಒಂದೂವರೆ ಸಾವಿರ ಸಾಲ", "entries": [["m7","loan",1500]]},
+    {"lang": "kn", "text": "ಎರಡು ಸಾವಿರ ಸಾಲ", "entries": [], "ask": true}
+  ]
+}
