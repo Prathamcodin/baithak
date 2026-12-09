@@ -1318,3 +1318,10 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 360px) { .tab { font-size: 11px; } }
 :lang(ta) .tab { font-size: 10.5px; padding-inline: 0; }
+/* A long name in one word ("Venkatalakshmammagaripalli…") breaks inside the word rather than leave the screen. */
+.profile > div { min-width: 0; max-width: 100%; }
+.profile h2, .profile .names { overflow-wrap: anywhere; }
+/* Setup headings scale with the screen, so one long Tamil or Kannada word ("உறுப்பினர்களைச்") fits a 320px
+   phone; any heading still too long breaks inside the word rather than leave the screen. */
+@media (max-width: 420px) { .ob-card h1 { font-size: clamp(25px, 8.4vw, 36px); } }
+h1, h2, h3 { overflow-wrap: break-word; }
