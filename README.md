@@ -168,6 +168,7 @@ Built for a bookkeeper handling other women's money on a shared phone:
 |---|---|---|---|
 | [`eval/sentences.json`](eval/sentences.json): written before the first run | 70 (hi 20, mr 12, bn 10, ta 10, te 10, en 8) | 67 right (95.7%) | 70 (100%) |
 | [`eval/holdout.json`](eval/holdout.json): written after those fixes, never tuned on | 48 (8 per language) | 39 right as written | 48 (100%) |
+| Kannada, added to `eval/sentences.json` in December 2026, after Kannada support was built (a check that it keeps working, not a blind test) | 9 | 9 right | 9 (100%) |
 
 - **What the first runs found, and what changed.** The 70-sentence set found three parser bugs: a name said last ("ढाई हज़ार का लोन गीता को"), "लौटा दिए" (gave back) read as a loan, and the Tamil "இரண்டாயிரத்து ஐநூறு" read as ₹500 instead of ₹2,500. The unseen set found two more: "didn't come" not read as absent, and "byaaj saath rupaye", where *saath* is sixty, read as "with", which split a repayment. Each is fixed and has a test. Seven of the unseen set's nine misses were mistakes in the set itself: loans of ₹5,000 when the group had ₹4,200 in cash, and a repayment from a member with no loan. Baithak rightly asks about both, so those sentences now expect a question; [`eval/holdout.json`](eval/holdout.json) says so at the top.
 - **Simulated meetings.** [`test/fuzz.test.js`](test/fuzz.test.js) runs 500 random meetings of 25 sentences (12,500 in all): names in any script, number words, swapped word order, filler, UPI words, undos and nonsense. Nothing crashes and the books always add up.

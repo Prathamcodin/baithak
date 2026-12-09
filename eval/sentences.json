@@ -1,5 +1,5 @@
 {
-  "about": "Sentences written the way a bookkeeper says them, in six languages, BEFORE they were run through Baithak. Each lists the entries it should produce ([member, type, amount]) and who is absent. An empty list with ask:true means Baithak should ask, not guess. Members are the test group in test/fixtures.js (m1 Sunita, m2 Rekha, m3 Meena, m4 Geeta, m5 Kamla, m6 Pushpa, m7 Savitri, m8 Anita, m9 Lakshmi, m10 Radha).",
+  "about": "Sentences written the way a bookkeeper says them, in six languages, BEFORE they were run through Baithak. The nine Kannada sentences at the end were added in December 2026, after Kannada support was built, so they are a check that Kannada keeps working, not a blind test. Each lists the entries it should produce ([member, type, amount]) and who is absent. An empty list with ask:true means Baithak should ask, not guess. Members are the test group in test/fixtures.js (m1 Sunita, m2 Rekha, m3 Meena, m4 Geeta, m5 Kamla, m6 Pushpa, m7 Savitri, m8 Anita, m9 Lakshmi, m10 Radha).",
   "sentences": [
     {"lang": "hi", "text": "सुनीता ने सौ रुपये बचत जमा की", "entries": [["m1","saving",100]]},
     {"lang": "hi", "text": "रेखा ने पाँच सौ किस्त और साठ रुपये ब्याज दिया", "entries": [["m2","repay",500],["m2","interest",60]]},
@@ -75,6 +75,15 @@
     {"lang": "en", "text": "Kamla is absent today", "entries": [], "absent": ["m5"]},
     {"lang": "en", "text": "Pushpa repaid three hundred", "entries": [["m6","repay",300]]},
     {"lang": "en", "text": "Anita savings one hundred", "entries": [["m8","saving",100]]},
-    {"lang": "en", "text": "Lakshmi took a loan of two thousand five hundred", "entries": [["m9","loan",2500]]}
+    {"lang": "en", "text": "Lakshmi took a loan of two thousand five hundred", "entries": [["m9","loan",2500]]},
+    {"lang": "kn", "text": "ಸುನೀತಾ 100 ಉಳಿತಾಯ", "entries": [["m1","saving",100]]},
+    {"lang": "kn", "text": "ರೇಖಾ 500 ಕಂತು 60 ಬಡ್ಡಿ", "entries": [["m2","repay",500],["m2","interest",60]]},
+    {"lang": "kn", "text": "ಮೀನಾ ಸಾವಿರ ರೂಪಾಯಿ ಸಾಲ ತಗೊಂಡರು", "entries": [["m3","loan",1000]]},
+    {"lang": "kn", "text": "ಗೀತಾ ಬಂದಿಲ್ಲ", "entries": [], "absent": ["m4"]},
+    {"lang": "kn", "text": "ಕಮಲಾ 20 ರೂಪಾಯಿ ದಂಡ", "entries": [["m5","fine",20]]},
+    {"lang": "kn", "text": "ಎಲ್ಲರೂ 100 ಉಳಿತಾಯ", "entries": [["m1","saving",100],["m2","saving",100],["m3","saving",100],["m4","saving",100],["m5","saving",100],["m6","saving",100],["m7","saving",100],["m8","saving",100],["m9","saving",100],["m10","saving",100]]},
+    {"lang": "kn", "text": "ರೇಖಾ ಐನೂರು ಕಂತು ಕಟ್ಟಿದರು", "entries": [["m2","repay",500]]},
+    {"lang": "kn", "text": "ಸುನೀತಾ ಮತ್ತು ಮೀನಾ ತಲಾ 100 ಉಳಿತಾಯ", "entries": [["m1","saving",100],["m3","saving",100]]},
+    {"lang": "kn", "text": "ಗೀತಾ ಉಳಿತಾಯದಿಂದ 200 ಹಿಂಪಡೆದರು", "entries": [["m4","withdraw",200]]}
   ]
 }
