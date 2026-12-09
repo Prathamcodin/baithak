@@ -16,7 +16,7 @@
       'kist', 'kisht', 'qist', 'kishth', 'installment', 'instalment', 'repayment', 'repaid', 'repay', 'wapas', 'vapas',
       'hapta', 'hafta', 'thavanai', 'vayida', 'vaayida', 'chukaya', 'chukaye', 'chukayi', 'chukai', 'chukana', 'lautaya',
       'lautaye', 'lautayi', 'lautana', 'lauta', 'lautai', 'returned', 'लौटा', 'लौटाये', 'लौटाएं', 'चुकाया', 'चुकाए', 'चुकाई', 'चुकाना', 'लौटाया', 'लौटाए', 'लौटाई', 'लौटाना',
-      'किस्त', 'किश्त', 'वापस', 'हप्ता', 'हफ्ता', 'परतफेड', 'কিস্তি', 'ফেরত', 'தவணை', 'திருப்பி', 'వాయిదా', 'కిస్తీ', 'ಕಂತು', 'ಮರುಪಾವತಿ', 'ವಾಪಸ್', 'kantu',
+      'किस्त', 'किश्त', 'वापस', 'वापसी', 'wapsi', 'vapsi', 'परत', 'திருப்பம்', 'हप्ता', 'हफ्ता', 'परतफेड', 'কিস্তি', 'ফেরত', 'தவணை', 'திருப்பி', 'వాయిదా', 'కిస్తీ', 'ಕಂತು', 'ಮರುಪಾವತಿ', 'ವಾಪಸ್', 'kantu',
     ],
     interest: [
       'byaj', 'byaaj', 'biyaj', 'biyaaj', 'interest', 'sood', 'sud', 'vyaj', 'vyaaj', 'vatti', 'vaddi',
@@ -37,9 +37,10 @@
     ],
   };
   // Repayment words that mean "given back": after "bachat" they mean the savings were paid out.
-  const GIVE_BACK = ['wapas', 'vapas', 'returned', 'lautaya', 'lautaye', 'lautayi', 'lauta', 'लौटा', 'लौटाया', 'लौटाए', 'लौटाई', 'वापस', 'परत', 'ফেরত', 'திருப்பி', 'ವಾಪಸ್'];
+  // The app's own label for a withdrawal in each language ("बचत वापसी", "बचत परत", "சேமிப்பு திருப்பம்") must read back as one.
+  const GIVE_BACK = ['wapas', 'vapas', 'returned', 'lautaya', 'lautaye', 'lautayi', 'lauta', 'लौटा', 'लौटाया', 'लौटाए', 'लौटाई', 'वापस', 'वापसी', 'wapsi', 'vapsi', 'परत', 'ফেরত', 'திருப்பி', 'திருப்பம்', 'ವಾಪಸ್'];
   const PRESENT = ['haazir', 'hazir', 'haajir', 'hajir', 'hajar', 'present', 'हाजिर', 'हाज़िर', 'हजर', 'উপস্থিত', 'এসেছে',
-    'வந்தார்', 'வந்தாங்க', 'வந்தாள்', 'வந்தனர்', 'வந்தார்கள்', 'வந்திருக்கிறார்கள்', 'வருகை', 'వచ్చింది', 'వచ్చారు', 'హాజరు', 'ಹಾಜರು', 'ಹಾಜರ್', 'ಬಂದರು', 'ಬಂದಿದ್ದಾರೆ', 'ಬಂದಳು', 'ಬಂದಿದ್ದಳು'];
+    'வந்தார்', 'வந்தாங்க', 'வந்தாள்', 'வந்தனர்', 'வந்தார்கள்', 'வந்திருக்கிறார்கள்', 'வருகை', 'వచ్చింది', 'వచ్చారు', 'హాజరు', 'ஆஜர்', 'ಹಾಜರು', 'ಹಾಜರ್', 'ಬಂದರು', 'ಬಂದಿದ್ದಾರೆ', 'ಬಂದಳು', 'ಬಂದಿದ್ದಳು'];
   const ABSENT = ['absent', 'gairhaazir', 'gairhazir', 'chutti', 'chhutti', 'leave', 'छुट्टी', 'छुट्टीवर', 'रजेवर', 'रजा', 'ছুটি', 'லீவு', 'విరామం', 'సెలవు',
     'गैरहाजिर', 'ग़ैरहाज़िर', 'गैरहजर', 'अनुपस्थित', 'অনুপস্থিত', 'আসেনি',
     'வரவில்லை', 'வரலை', 'రాలేదు', 'గైర్హాజరు', 'ಗೈರು', 'ಗೈರುಹಾಜರು', 'ಗೈರುಹಾಜರ್', 'ಬಂದಿಲ್ಲ', 'ಬರಲಿಲ್ಲ', 'ರಜೆ'];
@@ -194,6 +195,9 @@
     இரண்டாயிரத்து: 2000, மூவாயிரத்து: 3000, நாலாயிரத்து: 4000, நான்காயிரத்து: 4000, ஐயாயிரத்து: 5000, ஆறாயிரத்து: 6000,
     ஏழாயிரத்து: 7000, எட்டாயிரத்து: 8000, ஒன்பதாயிரத்து: 9000, பத்தாயிரத்து: 10000,
     // Telugu
+    // Hundreds written as one word, as Telugu keyboards and recognisers often give them: "ఐదువందలు" = 500
+    రెండువందలు: 200, మూడువందలు: 300, నాలుగువందలు: 400, ఐదువందలు: 500, ఆరువందలు: 600, ఏడువందలు: 700, ఎనిమిదివందలు: 800, తొమ్మిదివందలు: 900,
+    రెండువందల: 200, మూడువందల: 300, నాలుగువందల: 400, ఐదువందల: 500, ఆరువందల: 600, ఏడువందల: 700, ఎనిమిదివందల: 800, తొమ్మిదివందల: 900,
     ఒకటి: 1, రెండు: 2, మూడు: 3, నాలుగు: 4, ఐదు: 5, ఆరు: 6, ఏడు: 7, ఎనిమిది: 8, తొమ్మిది: 9, పది: 10, ఇరవై: 20,
     ముప్పై: 30, నలభై: 40, యాభై: 50, అరవై: 60, డెబ్బై: 70, ఎనభై: 80, తొంభై: 90, పదకొండు: 11, పన్నెండు: 12, పదమూడు: 13,
     పద్నాలుగు: 14, పదిహేను: 15, పదహారు: 16, పదిహేడు: 17, పద్దెనిమిది: 18, పందొమ్మిది: 19, నూట: 100,
@@ -798,6 +802,11 @@
     result.paise = Boolean(items.paise) || items.some((x) => x.kind === 'num' && x.paise);
     // The group's own money: a source is named and no member is. Each amount goes to the source named
     // last before it (or the first one, in "5000 kist bank ko"), never to a member.
+    // "রেখা এসেছে", "రేఖ వచ్చింది": "came" is also "money came" ("RF 15000 এসেছে"). With a member named and
+    // no fund, it is her attendance.
+    if (!items.some((x) => x.kind === 'src') && items.some((x) => x.kind === 'name')) {
+      for (const x of items) if (x.kind === 'recv' && PRESENT_SET.has(x.raw)) { x.kind = 'att'; x.present = true; }
+    }
     // "Rekha bank gayi thi, 500 bachat": with a member named, a fund word with no amount or fund word next to it
     // was said in passing (where she went, where money came from) and is not the group's own money.
     if (items.some((x) => x.kind === 'name' || x.kind === 'ambiguous' || x.kind === 'all')) {
