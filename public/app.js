@@ -867,6 +867,8 @@
       $('orbStatus').textContent = tt(mode === 'listening' ? 'listening' : mode === 'speaking' ? 'speaking' : mode === 'busy' ? 'transcribing' : 'tap_speak');
     }
   }
+  // The words of a piece of speech, for telling a repeat from new words: no case, punctuation, "₹" or extra spaces.
+  const sameWords = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
   function startListening() {
     if (!SR) return toast(tt('mic_unsupported'));
     if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -891,9 +893,12 @@
         if (!t) continue;
         if (!ev.results[i].isFinal) { interim += (interim ? ' ' : '') + t; continue; }
         const last = finals[finals.length - 1];
-        // Android Chrome repeats earlier words inside later results: keep the longest version only.
-        if (last && t.startsWith(last)) { finals[finals.length - 1] = t; kept[kept.length - 1] = i; }
-        else if (!last || !last.startsWith(t)) { finals.push(t); kept.push(i); }
+        // Android Chrome repeats earlier words inside later results: keep the longest version only. Compared
+        // without case, punctuation or "₹" ("Sunita 500 bachat." then "sunita ₹500 bachat"), so a repeat
+        // that differs only in those is never recorded twice.
+        const a = last ? sameWords(last) : '', b = sameWords(t);
+        if (last && b.startsWith(a)) { finals[finals.length - 1] = t; kept[kept.length - 1] = i; }
+        else if (!last || !a.startsWith(b)) { finals.push(t); kept.push(i); }
       }
       live.final = finals.join(' ');
       live.alts = [1, 2].map((k) => kept.map((i) => (ev.results[i][k] || ev.results[i][0]).transcript.trim()).join(' '));

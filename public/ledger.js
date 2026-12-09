@@ -297,7 +297,7 @@
       if (issue.kind === 'no_name') note('ask', 'ask_name', {});
       if (issue.kind === 'no_amount') note('ask', 'ask_amount', { type: issue.type });
       if (issue.kind === 'unclear_amount') note('ask', 'unclear_amount', { raw: String(issue.raw || '').slice(0, 60) });
-      if (issue.kind === 'ambiguous') note('ask', 'ask_which', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(' / ') });
+      if (issue.kind === 'ambiguous') note('ask', issue.adjacent ? 'ask_two_names' : 'ask_which', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(' / ') });
       if (issue.kind === 'negated') note('ask', 'negated', {});
       if (issue.kind === 'negative') note('ask', 'negative', {});
       if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });

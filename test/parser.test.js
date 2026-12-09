@@ -498,3 +498,35 @@ test('review 5: "and" inside an amount, savaa, Kannada "except", ₹80 in Kannad
   p('1'.repeat(200000) + '-1 k');
   assert.ok(Date.now() - t < 1000, 'a pasted page of digits does not freeze the phone');
 });
+
+test('two names back to back are asked about, never both paid (speech changing its mind: "Anita" then "Sunita")', () => {
+  for (const said of ['Anita Sunita 500 bachat', 'Geeta Meena 500 bachat', 'Radha Rekha ko 2000 loan']) {
+    const r = p(said);
+    assert.deepEqual(r.entries, [], said);
+    const amb = r.issues.find((x) => x.kind === 'ambiguous');
+    assert.ok(amb && amb.adjacent && amb.ids.length === 2, said);
+    assert.equal(amb.pending.length, 1, `${said}: the amount waits for the tap`);
+  }
+  // all the amounts for those names wait together; the rest of the sentence is still recorded
+  const r = p('Anita Sunita 500 bachat 20 byaj, Rekha 100 bachat');
+  assert.deepEqual(r.entries.map((e) => [e.memberId, e.type, e.amount]), [['m2', 'saving', 100]]);
+  assert.deepEqual(r.issues.find((x) => x.kind === 'ambiguous').pending, [{ type: 'saving', amount: 500 }, { type: 'interest', amount: 20 }]);
+  // said on purpose: "aur" (in any language), commas, or a longer list
+  for (const said of ['Sunita aur Rekha 100 bachat', 'सुनीता और रेखा 100 बचत', 'Sunita aani Rekha 100 bachat', 'Sunita mattu Rekha 100 bachat',
+    'Sunita mariyu Rekha 100 bachat', 'Sunita marrum Rekha 100 bachat', 'Sunita, Rekha 100 bachat']) {
+    assert.deepEqual(entries(said), [['m1', 'saving', 100], ['m2', 'saving', 100]], said);
+  }
+  assert.deepEqual(entries('Sunita Meena Geeta 100 bachat').map((e) => e[0]), ['m1', 'm3', 'm4']);
+});
+
+test('a near miss goes to the nearest member, and a tie is asked about', () => {
+  // "Savita" is two letters from both Sunita and Savitri, but shares "savit" with Savitri
+  assert.deepEqual(entries('Savita 100 bachat'), [['m7', 'saving', 100]]);
+  for (const [said, id] of [['Sunitha', 'm1'], ['Anitha', 'm8'], ['Rekla', 'm2'], ['Geetha', 'm4'], ['Radhika', 'm10']]) {
+    assert.deepEqual(entries(`${said} 100 bachat`).map((e) => e[0]), [id], said);
+  }
+  const G = [{ id: 'a', name: 'Sarita' }, { id: 'b', name: 'Savita' }];
+  const r = parse('Sajita 100 bachat', G);
+  assert.deepEqual(r.entries, []);
+  assert.deepEqual([...r.issues.find((x) => x.kind === 'ambiguous').ids].sort(), ['a', 'b']);
+});

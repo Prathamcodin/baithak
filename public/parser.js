@@ -53,7 +53,7 @@
   const GAIR = ['gair', 'ghair', 'गैर', 'ग़ैर'];
   const AA = ['aa', 'a', 'आ']; // "आ गई" = has come
   const GAYI = ['gayi', 'gai', 'gaye', 'gaya', 'गई', 'गयी', 'गए', 'गया'];
-  const AND = ['aur', 'or', 'and', 'और', 'आणि', 'আর', 'এবং', 'மற்றும்', 'మరియు', 'ಮತ್ತು'];
+  const AND = ['aur', 'or', 'and', 'aani', 'mattu', 'mariyu', 'marrum', 'और', 'आणि', 'আর', 'এবং', 'மற்றும்', 'మరియు', 'ಮತ್ತು'];
   const ALL = ['sab', 'sabhi', 'sabne', 'sabki', 'har', 'everyone', 'everybody', 'all', 'सब', 'सभी', 'सबने', 'सबकी', 'हर',
     'सगळ्यांनी', 'सर्वांनी', 'सगळे', 'सर्व', 'সবাই', 'সকলে', 'সবার', 'எல்லோரும்', 'எல்லாரும்', 'அனைவரும்',
     'எல்லோருக்கும்', 'அனைவருக்கும்', 'అందరూ', 'అందరు', 'అందరికీ', 'ಎಲ್ಲರೂ', 'ಎಲ್ಲರು', 'ಎಲ್ಲರಿಗೂ', 'ಎಲ್ಲರದು'];
@@ -510,20 +510,34 @@
       }
       if (pbest) return { id: pbest.id, fuzzy: false, key: pbest.key };
     }
-    let near = null;
     // A near miss must at least start with the same sound: "Rekla" is Rekha, but "Sita" is not Geeta.
+    // Each member's closest spelling is kept; how much of the start of the word it shares breaks a tie.
+    const lead = (a, b) => { let n = 0; while (n < a.length && n < b.length && a[n] === b[n]) n++; return n; };
+    const nearest = new Map(); // id -> { d, lead, key }
+    const offer = (id, d, key, l) => {
+      const cur = nearest.get(id);
+      if (!cur || d < cur.d || (d === cur.d && l > cur.lead)) nearest.set(id, { d, lead: l, key });
+    };
     for (const { key, pkey, id } of index.all) {
       if (key[0] !== token[0] && (!pkey || pkey[0] !== pk[0])) continue;
+      const l = Math.max(lead(token, key), pkey ? lead(pk, pkey) : 0);
       if (token.length >= 4 && Math.abs(key.length - token.length) <= 1) {
         const d = levenshtein(token, key);
-        if (d <= 1 && (!near || d < near.d)) near = { id, d, key };
+        if (d <= 1) offer(id, d, key, l);
       }
       if (pk.length >= 4 && pkey) {
         const d = levenshtein(pk, pkey);
-        if (d <= (pk.length >= 6 ? 2 : 1) && (!near || d < near.d)) near = { id, d, key };
+        if (d <= (pk.length >= 6 ? 2 : 1)) offer(id, d, key, l);
       }
     }
-    return near ? { id: near.id, fuzzy: true, key: near.key } : null;
+    if (!nearest.size) return null;
+    // "Savita" is as far from Sunita as from Savitri, but shares "savit" with Savitri: hers. When two members
+    // are just as near and neither shares clearly more of the start, it is asked about, never guessed.
+    const ranked = [...nearest.entries()].map(([id, x]) => ({ id, ...x })).sort((a, b) => a.d - b.d || b.lead - a.lead);
+    const top = ranked[0];
+    const rivals = ranked.filter((x) => x.id !== top.id && x.d === top.d && x.lead > top.lead - 2);
+    if (rivals.length) return { ambiguous: [top.id, ...rivals.map((x) => x.id)] };
+    return { id: top.id, fuzzy: true, key: top.key };
   }
 
   // ---------- numbers ----------
@@ -722,7 +736,12 @@
       result.issues.push({ kind: 'empty' });
       return result;
     }
-    const items = classify(text, buildNameIndex(members));
+    const index = buildNameIndex(members);
+    const items = classify(text, index);
+    // "Sunita, Rekha 100 bachat": a comma straight between two names makes them a list said on purpose
+    const isName = (w) => { const k = normalizeText(w); const hit = k && !k.includes(' ') ? matchName(k, index) : null; return Boolean(hit && (hit.id || hit.ambiguous)); };
+    const rawWords = String(text).replace(/([,،、])(?=\S)/g, '$1 ').split(/\s+/).filter(Boolean);
+    const commaList = rawWords.some((w, i) => /[,،、]$/.test(w) && rawWords[i + 1] && isName(w) && isName(rawWords[i + 1]));
     // A question about one member, with no amount in it, is answered and nothing is recorded.
     // Checked before the commands, so "रेखा का हिसाब बताओ" is Rekha's balance, not the group summary.
     const named = items.find((x) => x.kind === 'name');
@@ -834,11 +853,12 @@
     const one = () => (targets.length === 1 ? targets[0] : null);
     // A new name ends any correction of the last name's entry ("Sunita 500 bachat nahi Rekha 600": the
     // "nahi" stays unplaced, so the sentence is asked about instead of guessed).
-    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; adjacent = false; correcting = false; };
+    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; adjacent = false; adjAsk = null; correcting = false; };
 
     let correcting = false;
     let unclear = false; // an amount Baithak could not read ("solah sau"): asked about
     let adjacent = false; // "Sunita Rekha ko 500 loan": names in a row with no "aur" between them
+    let adjAsk = null; // the question asked about those names, which collects their amounts
     let correctingPending = false;
     let corrected = null;
     const emit = (type, amount, raw) => {
@@ -850,6 +870,14 @@
           const amb = result.issues.filter((x) => x.kind === 'ambiguous').pop();
           if (amb) (amb.pending = amb.pending || []).push({ type, amount });
         }
+      }
+      else if (adjacent && targets.length === 2 && !commaList) {
+        // "Anita Sunita 500 bachat": just two names with nothing between them is how speech changing its mind
+        // about one name arrives (the phone's first guess, then the corrected one), so the money is never given
+        // to both. Asked which member it was; the amounts wait for the tap. For both, "Anita aur Sunita".
+        // A longer list ("Sunita Meena Geeta 100 bachat") or names with commas is said on purpose.
+        if (!adjAsk) { adjAsk = { kind: 'ambiguous', adjacent: true, ids: targets.slice(), raw: '', pending: [] }; result.issues.push(adjAsk); }
+        adjAsk.pending.push({ type, amount });
       }
       else if (((adjacent && targets.length > 1) || targets[0] === 'ALL') && (type === 'loan' || type === 'withdraw')) {
         // Money going out is never shared out on a guess: each name is said with its own amount.
