@@ -463,3 +463,19 @@ test('the cash counted, said aloud: corrections, zero, and unreadable numbers', 
   assert.equal(amountOf('xyzzy sau'), null, 'asked again, not taken as ₹100');
   assert.equal(amountOf('4300 rupaye 50 paise'), 4300);
 });
+
+test('Kannada: entries, numbers, attendance, commands and answers', () => {
+  const kn = [['ಸುನೀತಾ ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ ಕಟ್ಟಿದರು', [['m1', 'saving', 100]]], ['ರೇಖಾ ಐನೂರು ಕಂತು ಅರವತ್ತು ಬಡ್ಡಿ', [['m2', 'repay', 500], ['m2', 'interest', 60]]],
+    ['ಮೀನಾಗೆ ಒಂದೂವರೆ ಸಾವಿರ ಸಾಲ', [['m3', 'loan', 1500]]], ['ಸುನೀತಾ ಎರಡು ಸಾವಿರದ ಐನೂರು ಉಳಿತಾಯ', [['m1', 'saving', 2500]]],
+    ['ಸುನೀತಾ ಹದಿನೈದು ನೂರು ಉಳಿತಾಯ', [['m1', 'saving', 1500]]], ['ಸುನೀತಾ ನೂರ ಐವತ್ತು ಉಳಿತಾಯ', [['m1', 'saving', 150]]],
+    ['ಸುನೀತಾ ೧೦೦ ಉಳಿತಾಯ', [['m1', 'saving', 100]]], ['ಸುನೀತಾ 50 ದಂಡ', [['m1', 'fine', 50]]], ['ಸುನೀತಾ 200 ಹಿಂಪಡೆದರು', [['m1', 'withdraw', 200]]]];
+  for (const [said, want] of kn) assert.deepEqual(entries(said), want, said);
+  assert.deepEqual(p('ಕಮಲಾ ಬಂದಿಲ್ಲ').attendance, [{ memberId: 'm5', present: false }]);
+  assert.deepEqual(p('ಎಲ್ಲರೂ 100 ಉಳಿತಾಯ').entries, [{ memberId: 'ALL', type: 'saving', amount: 100 }]);
+  assert.equal(p('ಲೆಕ್ಕ ಹೇಳಿ').command, 'summary');
+  assert.equal(p('ಸಭೆ ಮುಗಿಸಿ').command, 'close');
+  assert.deepEqual([p('ರೇಖಾ ಲೆಕ್ಕ ಹೇಳಿ').command, p('ರೇಖಾ ಲೆಕ್ಕ ಹೇಳಿ').memberId], ['balance', 'm2']);
+  assert.equal(p('ಮೀನಾಗೆ ಎಷ್ಟು ಸಾಲ ಕೊಡಬಹುದು').command, 'loanq');
+  const { yesNo, amountOf } = require('../public/parser.js');
+  assert.deepEqual([yesNo('ಹೌದು'), yesNo('ಇಲ್ಲ'), amountOf('ನಾಲ್ಕು ಸಾವಿರದ ಮುನ್ನೂರು'), amountOf('ಸೊನ್ನೆ')], ['yes', 'no', 4300, 0]);
+});

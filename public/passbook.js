@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
   const TYPES = ['saving', 'repay', 'interest', 'loan', 'fine', 'withdraw'];
-  const LANGS = ['en', 'hi', 'mr', 'bn', 'ta', 'te'];
+  const LANGS = ['en', 'hi', 'mr', 'bn', 'ta', 'te', 'kn'];
 
   function toB64url(text) {
     const bytes = new TextEncoder().encode(text);

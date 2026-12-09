@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/Prathamcodin/baithak/actions/workflows/test.yml/badge.svg)](https://github.com/Prathamcodin/baithak/actions/workflows/test.yml)
 
-A voice-first ledger for women's self-help group (SHG) meetings, in six Indian languages.
+A voice-first ledger for women's self-help group (SHG) meetings, in seven Indian languages.
 
 About 10 crore women in India belong to self-help groups. At every meeting, members deposit savings, take small internal loans and repay them with interest, and a bookkeeper writes it all into paper registers that many members cannot read. Baithak lets the bookkeeper simply say what happened, in her own language:
 
@@ -15,7 +15,7 @@ Like the paper register it replaces, every saving gets a **tick** against the me
 
 Any member can also just **ask**: "रेखा का हिसाब बताओ" (tell me Rekha's account) and Baithak says Rekha's savings, the loan still due and the interest due at this meeting. Home shows the group's **health** against the five rules banks check before lending to an SHG, and Baithak **installs on a phone** like an app and opens without internet.
 
-Built for **India Runs on Voice**, the Scaler × Wispr Flow hackathon, by **Team Lakshya**. The brief: products that people in India use by speaking, in their own language. Baithak is voice in (speak the meeting) and voice out (it reads every entry, check and balance back), in six Indian languages.
+Built for **India Runs on Voice**, the Scaler × Wispr Flow hackathon, by **Team Lakshya**. The brief: products that people in India use by speaking, in their own language. Baithak is voice in (speak the meeting) and voice out (it reads every entry, check and balance back), in seven Indian languages.
 
 **Demo video (2:49):** https://youtu.be/lWaxgJlDTLc
 
@@ -35,7 +35,7 @@ How well the voice-to-ledger step works, measured: [Measured, not claimed](#meas
 
 ## Languages
 
-हिन्दी · English · मराठी · বাংলা · தமிழ் · తెలుగు
+हिन्दी · English · मराठी · বাংলা · தமிழ் · తెలుగు · ಕನ್ನಡ
 
 Choosing a language changes the whole app: every label, the speech recognition language, the spoken replies and every check message. Hinglish typed in Latin letters works in every language.
 
@@ -213,7 +213,7 @@ Each phone also remembers the hash of every closed meeting the first time it see
 ## Honest limits
 
 - **Speech accuracy is not measured on real recordings yet** (see [Measured, not claimed](#measured-not-claimed)). The sets above test the step after speech.
-- **Six languages.** Kannada, Malayalam, Odia and others are not there yet; adding one means its number words, money words and translations.
+- **Seven languages.** Kannada was added for the Bengaluru finale; its translations were written for this build and still need a native speaker's review. The accuracy sets cover the first six languages; Kannada is covered by unit and browser tests. Malayalam, Odia and others are not there yet.
 - **One group per server.** A federation or block office with many groups would run one Baithak per group for now.
 - **Seals** show a change only on phones that saw the meeting before it changed; a phone that joins later trusts what it is given, which is why the seal also goes out on WhatsApp.
 - **The PIN is one shared group PIN**, not an account for each member.
@@ -252,7 +252,7 @@ For Docker or `npm start` (all settings go in `.env`; see `.env.example`):
 
 ## How it works
 
-- `public/parser.js` turns a sentence into entries: member names in every script (with endings like मीनाला, মীনাকে, மீனாவுக்கு, మీనాకు), number words, keywords for saving, repayment, interest, loan, fine and attendance, and commands, in six languages. It never guesses: an amount without a name or type becomes a question back to the user.
+- `public/parser.js` turns a sentence into entries: member names in every script (with endings like मीनाला, মীনাকে, மீனாவுக்கு, మీనాకు), number words, keywords for saving, repayment, interest, loan, fine and attendance, and commands, in seven languages. It never guesses: an amount without a name or type becomes a question back to the user.
 - `public/ledger.js` keeps the meeting state, does the money maths, runs the checks, builds the savings register and closes meetings into records. It returns check codes, not text.
 - `public/i18n.js` turns those codes, labels and spoken replies into each language.
 - `public/app.js` is the app: router, pages, charts, microphone, spoken replies, member slips and sync with the server.
