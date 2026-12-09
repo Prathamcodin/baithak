@@ -1,0 +1,92 @@
+"""Speech accuracy: from sound to the ledger.
+
+Every sentence of the accuracy sets (sentences.json, holdout.json, kannada.json) is spoken by two
+computer voices per language (a woman's and a man's, Microsoft neural voices via edge-tts), written
+down by an open speech recogniser (OpenAI Whisper large-v3-turbo, told the sentence's language, the
+way the app tells Chrome or Wispr Flow), and the text is saved to eval/speech-results.json.
+`node eval/speech-score.js` then runs that text through the real parser and ledger.
+
+What this measures: whether Baithak still records the right money when the words come through a
+speech engine instead of being typed. What it does not: real voices, accents, a noisy meeting, or
+the exact engines the app uses (Chrome and Wispr Flow cannot be driven from a script).
+
+Run (Python 3.9+; needs edge-tts, soundfile, scipy, torch and transformers; the model is about 1.6 GB):
+    python eval/speech.py              # speak, transcribe, save
+    python eval/speech.py --score-only # nothing new; use node eval/speech-score.js
+"""
+import asyncio, json, os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+AUDIO = os.path.join(HERE, '.speech-audio')  # generated sound, not kept in git
+OUT = os.path.join(HERE, 'speech-results.json')
+SETS = ['sentences.json', 'holdout.json', 'kannada.json']
+VOICES = {
+    'hi': ['hi-IN-SwaraNeural', 'hi-IN-MadhurNeural'], 'en': ['en-IN-NeerjaNeural', 'en-IN-PrabhatNeural'],
+    'mr': ['mr-IN-AarohiNeural', 'mr-IN-ManoharNeural'], 'bn': ['bn-IN-TanishaaNeural', 'bn-IN-BashkarNeural'],
+    'ta': ['ta-IN-PallaviNeural', 'ta-IN-ValluvarNeural'], 'te': ['te-IN-ShrutiNeural', 'te-IN-MohanNeural'],
+    'kn': ['kn-IN-SapnaNeural', 'kn-IN-GaganNeural'],
+}
+MODEL = os.environ.get('WHISPER_MODEL', 'openai/whisper-large-v3-turbo')
+VOICES_EACH = int(os.environ.get('VOICES_EACH', '2'))  # 1: only the woman's voice (half the time)
+
+
+def items():
+    for name in SETS:
+        with open(os.path.join(HERE, name), encoding='utf-8') as f:
+            for i, s in enumerate(json.load(f)['sentences']):
+                for voice in VOICES[s['lang']][:VOICES_EACH]:
+                    yield name, i, s, voice
+
+
+async def speak_all(todo):
+    import edge_tts
+    os.makedirs(AUDIO, exist_ok=True)
+    for name, i, s, voice in todo:
+        path = os.path.join(AUDIO, f"{name[:-5]}-{i:03d}-{voice}.mp3")
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            continue
+        for attempt in range(3):
+            try:
+                await edge_tts.Communicate(s['text'], voice).save(path)
+                break
+            except Exception as e:  # the voice service drops a request now and then
+                if attempt == 2: raise
+                time.sleep(2)
+
+
+def main():
+    todo = list(items())
+    print(f'{len(todo)} recordings ({len(set((n, i) for n, i, _, _ in todo))} sentences x 2 voices)')
+    asyncio.run(speak_all(todo))
+    import numpy as np, soundfile as sf, torch
+    from scipy.signal import resample_poly
+    from transformers import pipeline
+    torch.set_num_threads(os.cpu_count() or 4)
+    asr = pipeline('automatic-speech-recognition', model=MODEL, device='cpu', torch_dtype=torch.float32)
+    results, t0 = [], time.time()
+    done = {}
+    if os.path.exists(OUT):  # a run that stopped part-way goes on from where it was
+        with open(OUT, encoding='utf-8') as f:
+            for r in json.load(f).get('results', []): done[(r['set'], r['i'], r['voice'])] = r
+    def save():
+        with open(OUT, 'w', encoding='utf-8') as f:
+            json.dump({'model': MODEL, 'tts': 'Microsoft neural voices (edge-tts)', 'made': time.strftime('%Y-%m-%d'), 'results': results}, f, ensure_ascii=False, indent=1)
+    for k, (name, i, s, voice) in enumerate(todo):
+        if (name, i, voice) in done:
+            results.append(done[(name, i, voice)]); continue
+        audio, rate = sf.read(os.path.join(AUDIO, f"{name[:-5]}-{i:03d}-{voice}.mp3"), dtype='float32')
+        if audio.ndim > 1: audio = audio.mean(axis=1)
+        if rate != 16000: audio = resample_poly(audio, 16000, rate).astype(np.float32)
+        # max_new_tokens: a clip Whisper loops on stops at 96 tokens instead of running for half an hour
+        out = asr({'raw': audio, 'sampling_rate': 16000}, generate_kwargs={'language': s['lang'], 'task': 'transcribe', 'max_new_tokens': 96})
+        heard = (out['text'] if isinstance(out, dict) else str(out)).strip()
+        results.append({'set': name, 'i': i, 'lang': s['lang'], 'voice': voice, 'said': s['text'], 'heard': heard})
+        if (k + 1) % 10 == 0:
+            save()
+            print(f'  {k + 1}/{len(todo)} written down, {time.time() - t0:.0f} s', flush=True)
+    save()
+    print('saved', OUT)
+
+
+if __name__ == '__main__' and '--score-only' not in sys.argv:
+    main()

@@ -12,7 +12,7 @@ Voice to ledger has two steps, and they fail differently:
 | Set | Sentences | Result |
 |---|---|---|
 | `eval/sentences.json` (written before tuning) | 70, six languages | 70/70 |
-| Kannada lines added to `eval/sentences.json` (December 2026, written after Kannada support, not blind) | 9 | 9/9 |
+| `eval/kannada.json` (December 2026, written with Kannada support, not blind) | 10 | 10/10 |
 | `eval/holdout.json` (written after, never tuned on) | 48, six languages | 48/48 |
 
 `test/fuzz.test.js` adds 12,500 random sentences (500 meetings of 25) with names in any script, number words, swapped word order, filler words, UPI words, undos and nonsense. It checks that nothing crashes and the books always add up: cash equals opening cash plus money in minus money out, member totals equal group totals, no loan below zero, and counting the expected cash always matches.

@@ -126,7 +126,7 @@
   const UNITS = {
     // Hindi and Hinglish
     ek: 1, एक: 1, do: 2, दो: 2, teen: 3, tin: 3, तीन: 3, char: 4, chaar: 4, चार: 4, paanch: 5, panch: 5, पांच: 5,
-    chhah: 6, chhe: 6, chah: 6, छह: 6, छः: 6, saat: 7, सात: 7, aath: 8, आठ: 8, nau: 9, नौ: 9, das: 10, दस: 10,
+    chhah: 6, chhe: 6, chah: 6, छह: 6, छः: 6, saat: 7, सात: 7, aath: 8, आठ: 8, nau: 9, नौ: 9, das: 10, dus: 10, दस: 10,
     gyarah: 11, ग्यारह: 11, barah: 12, baarah: 12, बारह: 12, pandrah: 15, पंद्रह: 15, bees: 20, bis: 20, बीस: 20,
     pachchees: 25, pachis: 25, पच्चीस: 25, tees: 30, तीस: 30, chalees: 40, chalis: 40, चालीस: 40,
     pachaas: 50, pachas: 50, पचास: 50, sath: 60, साठ: 60, sattar: 70, सत्तर: 70, assi: 80, अस्सी: 80, nabbe: 90, नब्बे: 90,
@@ -268,8 +268,23 @@
     t = t.replace(/[.,!?।॥;:"'“”‘’()\-–—/]/g, ' ');
     t = t.replace(/\u0001/g, '.');
     t = t.replace(/(\d)([^\d\s.])/g, '$1 $2').replace(/([^\d\s.])(\d)/g, '$1 $2'); // 100बचत -> 100 बचत
-    return normalizeWord(t).split(/\s+/).filter(Boolean).join(' ');
+    return normalizeWord(t).split(/\s+/).filter(Boolean).map((w) => misheard()[w] || w).join(' ');
   }
+
+  // How speech-to-text commonly misspells the money words and numbers (long or short vowels, a dropped
+  // nukta or conjunct). Only spellings that cannot be another everyday word; measured with eval/speech.py.
+  const MISHEARD = {
+    किस्ट: 'किस्त', पंदरा: 'पंद्रह', धाई: 'ढाई', डेड़: 'डेढ', जामा: 'जमा', रुपे: 'रुपये', लोटा: 'लौटा', लोटाया: 'लौटाया', लोटाए: 'लौटाए', lota: 'lauta',
+    हपता: 'हप्ता', करज: 'कर्ज', पाच्छे: 'पाचशे', अडेच: 'अडीच', आनी: 'आणि', बचक: 'बचत',
+    এক্শো: 'একশো', এক্ষো: 'একশো', পাচ্শো: 'পাঁচশো', পাচশো: 'পাঁচশো', সন্চয়: 'সঞ্চয়', শুদ: 'সুদ', রিন: 'ঋণ', জুডিমানা: 'জরিমানা', দোশ: 'দশ',
+    ஐனோரு: 'ஐநூறு', ஐனுவுறு: 'ஐநூறு', நூரு: 'நூறு', நோறு: 'நூறு', இருனோறு: 'இருநூறு', தவனை: 'தவணை', தவனே: 'தவணை',
+    இரண்டாயிருத்து: 'இரண்டாயிரத்து', கடம்: 'கடன்',
+    వందా: 'వంద', వేలా: 'వేల', వడ్డి: 'వడ్డీ', వాయదా: 'వాయిదా', వాఇదా: 'వాయిదా', వాఈదా: 'వాయిదా', వియి: 'వెయ్యి', అయిదు: 'ఐదు', ఆఈదు: 'ఐదు', అరవే: 'అరవై',
+    ಸಾಲಾ: 'ಸಾಲ', ಉಲಿತಾಯ: 'ಉಳಿತಾಯ', ಉಲಿತಾಯಾ: 'ಉಳಿತಾಯ', ಉಳಿತಾಯಾ: 'ಉಳಿತಾಯ', ಒಂದುವರೆ: 'ಒಂದೂವರೆ', ಆಯನೂರು: 'ಐನೂರು', ಅರ್ವತು: 'ಅರವತ್ತು',
+    ಆಯವತು: 'ಐವತ್ತು', ರೂಪಾಯ: 'ರೂಪಾಯಿ', ಎರಡುಸಾವಿರ: 'ಎರಡು ಸಾವಿರ',
+  };
+  let misheardN = null;
+  const misheard = () => misheardN || (misheardN = Object.fromEntries(Object.entries(MISHEARD).map(([k, v]) => [normalizeWord(k), normalizeWord(v)])));
 
   const isLatin = (s) => /^[a-z0-9]+$/.test(s);
 
@@ -357,6 +372,15 @@
     return null;
   };
   const normMap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [normalizeWord(k), v]));
+  // More spellings, kept apart from the tables above. A missed spelling silently drops the half
+  // ("saadhe teen sau" was read as ₹300), so every common Latin spelling is here.
+  Object.assign(FRACTIONS, { dedth: 1.5, adhai: 2.5, adhaai: 2.5, अढ़ाई: 2.5, अढाई: 2.5,
+    ஒன்றரை: 1.5, இரண்டரை: 2.5, ఒకటిన్నర: 1.5, రెండున్నర: 2.5 });
+  Object.assign(MODIFIERS, { saadhe: 0.5, sadhe: 0.5, saadey: 0.5, sadhey: 0.5, saadhey: 0.5, saarhe: 0.5, sarhe: 0.5,
+    savva: 0.25, sawwa: 0.25, pone: -0.25, paone: -0.25 });
+  // Hundreds said as one word with the fraction inside: "दीडशे" (150), "আড়াইশো" (250), "వెయ్యిన్నర" (1500).
+  Object.assign(UNITS, { दीडशे: 150, अडीचशे: 250, साडेतीनशे: 350, साडेचारशे: 450, साडेपाचशे: 550, साडेसहाशे: 650, साडेसातशे: 750, साडेआठशे: 850, साडेनऊशे: 950,
+    দেড়শো: 150, দেড়শ: 150, আড়াইশো: 250, আড়াইশ: 250, వెయ్యిన్నర: 1500 });
   const UNITS_N = normMap(UNITS);
   const MULT_N = normMap(MULTIPLIERS);
   const FRAC_N = normMap(FRACTIONS);
@@ -556,6 +580,11 @@
   }
 
   // Reads a run of number tokens starting at i. Returns { value, next }.
+  // Indian English says prices digit-group by digit-group: "one fifty" is 150, "two twenty five" is 225.
+  // Only English words, only a lone ones word straight before a tens or teens word.
+  const EN_ONES = new Set(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']);
+  const EN_TENS = new Set(['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen',
+    'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']);
   function readNumber(tokens, i) {
     let total = 0;
     let current = 0;
@@ -596,6 +625,12 @@
         }
       } else {
         let v = /^\d/.test(tok) ? parseFloat(tok) : tok in FRAC_N ? FRAC_N[tok] : UNITS_N[tok];
+        if (j === i + 1 && current >= 1 && current <= 9 && total === 0 && !lastMult && EN_ONES.has(tokens[i]) && EN_TENS.has(tok)) {
+          current = current * 100 + v; // "one fifty" = 150
+          consumed = true;
+          j++;
+          continue;
+        }
         // "twenty five", "ఇరవై ఐదు", "இருபத்தி ஐந்து": a ones word right after a tens word is one number (25).
         const prevTok = tokens[j - 1];
         const tensThenOnes = consumed && !/^\d/.test(tok) && !/^\d/.test(prevTok) && !(prevTok in MULT_N) && !(prevTok in FRAC_N)
@@ -610,7 +645,8 @@
         if (consumed && after in MULT_N && MULT_N[after] >= 100 && usedMult.has(MULT_N[after])) break;
         lastMult = 0;
         if (modifier) {
-          v += modifier;
+          // "saade teen" is 3.5, but "সাড়ে তিনশো" (one word for 300) is 350: the half is of the word's own place.
+          v += modifier * (v >= 1000 ? 1000 : v >= 100 ? 100 : 1);
           modifier = 0;
         }
         current += v;
@@ -623,9 +659,116 @@
   }
 
   // ---------- tokens ----------
+  // A word nothing else understood, matched by its sound to a money word or a number word. Speech engines
+  // often write Tamil, Telugu or Bengali in the wrong script ("तवणे" for தவணை) or a little off ("সন্চয়"
+  // for সঞ্চয়). Only a match that means one thing; number words only on the exact sound, money words also
+  // one sound off when long. Never a member's name: names are tried first.
+  let soundN = null;
+  // "आयिरम" (Tamil ஆயிரம் in Devanagari) ends in a vowel the Tamil spelling does not: a final "a" is left out.
+  // Tamil ஐ at the end is often written "e" ("तवणे" for தவணை).
+  const soundKey = (w) => phoneticKey(w).replace(/a$/, '').replace(/ai$/, 'e');
+  function soundTables() {
+    if (soundN) return soundN;
+    const exact = new Map(); // sound -> [{ meaning, word, script }]
+    const add = (word, meaning) => {
+      const k = soundKey(word);
+      if (k.length < 3) return;
+      if (!exact.has(k)) exact.set(k, []);
+      exact.get(k).push({ meaning, word: normalizeWord(word), script: ENGLISH_MONEY.has(word) ? 'english' : scriptOf(word) });
+    };
+    for (const [type, words] of Object.entries(KEYWORDS)) for (const w of words) add(w, 'kw:' + type);
+    for (const [w, v] of Object.entries(UNITS)) add(w, 'n:' + v);
+    for (const [w, v] of Object.entries(MULTIPLIERS)) add(w, 'm:' + v);
+    for (const [w, v] of Object.entries(FRACTIONS)) add(w, 'n:' + v);
+    // Rupee words are in the list too, so "ருபாய்" is not taken for the English "repay"
+    for (const w of ['rupaye', 'rupees', 'रुपये', 'रुपया', 'টাকা', 'ரூபாய்', 'రూపాయలు', 'రూపాయి', 'ರೂಪಾಯಿ']) add(w, 'rupee');
+    const kws = [...exact.entries()].filter(([k]) => k.length >= 4);
+    return (soundN = { exact, kws });
+  }
+  // English money words are matched only to words in English letters: "ருபாய்" is not "repay".
+  // Indian words in Latin letters ("sanchay", "vatti") stay open to every script.
+  const ENGLISH_MONEY = new Set(['saving', 'savings', 'save', 'saved', 'deposit', 'deposited', 'deposits', 'installment', 'instalment', 'repayment',
+    'repaid', 'repay', 'returned', 'interest', 'loan', 'loans', 'borrowed', 'borrow', 'borrows', 'fine', 'penalty', 'withdraw', 'withdrew', 'withdrawal', 'withdrawn']);
+  const scriptOf = (w) => { const c = String(w).codePointAt(0) || 0; return c < 0x900 ? 'latin' : c < 0xd80 ? (c >> 7) : 'other'; };
+  function soundWord(tok) {
+    if (/^\d/.test(tok)) return null;
+    const k = soundKey(tok);
+    if (k.length < 3) return null;
+    const { exact, kws } = soundTables();
+    // A number word only across scripts ("नूरु" for நூறு): within one script a near word is a different
+    // word ("देर", late, is not "derh", one and a half), and a wrong amount is the costliest mistake.
+    // Only the wrong-script case: a word written in Latin or Devanagari that sounds like a Bengali,
+    // Tamil, Telugu or Kannada number word. A cut-short word in its own script ("পন্চা" for পঞ্চাশ, 50)
+    // is not matched to a Hindi number ("panch", 5).
+    const sc = scriptOf(tok);
+    const crossNum = (x) => (sc === 'latin' || sc === 0x900 >> 7) && x.script !== 'latin' && x.script !== 'english' && x.script !== 0x900 >> 7;
+    // a money word in English letters only for a word in English letters
+    const fits = (x) => (x.meaning.startsWith('kw:') && (x.script !== 'english' || sc === 'latin')) || crossNum(x) || x.meaning === 'rupee';
+    const list = (exact.get(k) || []).filter(fits);
+    const meanings = new Set(list.map((x) => x.meaning));
+    if (meanings.size === 1) return list[0].meaning === 'rupee' ? null : list[0].word;
+    // "nuru": Kannada ನೂರು (a hundred-word) and Tamil நூறು (a number) are both 100: the hundred-word wins
+    if (meanings.size === 2 && list.every((x) => /^[nm]:/.test(x.meaning)) && new Set(list.map((x) => x.meaning.slice(2))).size === 1) {
+      return list.find((x) => x.meaning.startsWith('m:')).word;
+    }
+    if (meanings.size > 1) return null;
+    // Number words are never matched one sound off: "hamara" (our) is one sound from হাজার (thousand).
+    if (phoneticKey(tok).length < 5) return null; // long enough before the final vowel is dropped ("व्यास" for व्याज)
+    const near = new Map();
+    // One sound off, but never the first sound: speech engines keep how a word starts, and "ಬಂತು" (came)
+    // is not "ಕಂತು" (instalment).
+    for (const [key, l] of kws) if (key[0] === k[0] && Math.abs(key.length - k.length) <= 1 && levenshtein(key, k) <= 1) {
+      for (const x of l) if ((x.meaning.startsWith('kw:') && (x.script !== 'english' || sc === 'latin')) || x.meaning === 'rupee') near.set(x.meaning, x.word);
+    }
+    return near.size === 1 && !near.has('rupee') ? [...near.values()][0] : null;
+  }
+  // Right after a number, these are "hundred" or "thousand" misheard: "पांच सो किस्त" was saved as ₹5.
+  const AFTER_NUMBER = { so: 'sau', sow: 'sau', saw: 'sau', sao: 'sau', sav: 'sau', soo: 'sau', सो: 'सौ', साव: 'सौ', सव: 'सौ', सौं: 'सौ', सों: 'सौ',
+    hajaa: 'hazaar', हजा: 'हजार', हज़ा: 'हजार', হাজা: 'হাজার' };
+  let afterNumberN = null;
+  let knownN = null;
+  function knownWords() {
+    if (knownN) return knownN;
+    const sets = [PRESENT_SET, ABSENT_SET, NOT_SET, CAME_SET, GAIR_SET, AA_SET, GAYI_SET, AND_SET, ALL_SET, FILLER_SET, NOT_NAMES_SET, QUERY_SET,
+      CAN_SET, LEND_SET, EXCEPT_SET, WEAK_SET, MIX_SET, MINUS_SET, DATE_SET, TOO_SET, GIVE_BACK_SET, ZERO_SET];
+    // lists that only some versions have (UPI, money received, paise)
+    /* global UPI_SET, RECEIVED_SET, PAISE_SET */
+    if (typeof UPI_SET !== 'undefined') sets.push(UPI_SET);
+    if (typeof RECEIVED_SET !== 'undefined') sets.push(RECEIVED_SET);
+    if (typeof PAISE_SET !== 'undefined') sets.push(PAISE_SET);
+    knownN = new Set();
+    for (const set of sets) for (const w of set) knownN.add(w);
+    return knownN;
+  }
+  const RUPEE_N = new Set(['rupaye', 'rupay', 'rupaiya', 'rupees', 'rupee', 'rs', 'रुपये', 'रुपए', 'रुपया', 'रुपे', 'रूपये', 'रूपए', 'টাকা', 'ரூபாய்', 'రూపాయలు', 'ರೂಪಾಯಿ'].map((w) => normalizeWord(w)));
+  const BEFORE_RUPEE_N = Object.fromEntries(Object.entries({ साव: 'सौ', सो: 'सौ', sav: 'sau', so: 'sau', साथ: 'साठ', saath: 'saath60' })
+    .filter(([, v]) => v !== 'saath60').map(([k, v]) => [normalizeWord(k), normalizeWord(v)]));
+  function soundFix(tokens, index) {
+    afterNumberN = afterNumberN || Object.fromEntries(Object.entries(AFTER_NUMBER).map(([k, v]) => [normalizeWord(k), normalizeWord(v)]));
+    for (let i = 1; i < tokens.length; i++) {
+      if (afterNumberN[tokens[i]] && isNumberToken(tokens[i - 1]) && !(tokens[i - 1] in MULT_N) && !matchName(tokens[i], index)) tokens[i] = afterNumberN[tokens[i]];
+    }
+    // Before a rupee word: "साव रुपे" is सौ (100), "साथ रुपये" is साठ (60), never "with".
+    for (let i = 0; i + 1 < tokens.length; i++) {
+      if (!RUPEE_N.has(tokens[i + 1])) continue;
+      if (BEFORE_RUPEE_N[tokens[i]] && !matchName(tokens[i], index)) tokens[i] = BEFORE_RUPEE_N[tokens[i]];
+    }
+    // Any word some list already understands is left alone ("परत", paid back, is not "bachat").
+    const known = (t) => isNumberToken(t) || matchKeyword(t) || knownWords().has(t) || matchName(t, index);
+    for (let i = 0; i < tokens.length; i++) {
+      if (known(tokens[i])) continue;
+      const w = soundWord(tokens[i]);
+      if (w) tokens[i] = w;
+    }
+  }
+
+  let joiningN = null;
+  const joining = () => joiningN || (joiningN = new Set(Object.entries(Object.assign({}, UNITS, MULTIPLIERS))
+    .filter(([k, v]) => v >= 100 && /த்து$|ற்று$|ನೂರ$|^ಸಾವಿರದ$|^నూట$/.test(k)).map(([k]) => normalizeWord(k)))); // not "பத்து" (10)
   function classify(text, index) {
     const tokens = normalizeText(text).split(' ').filter(Boolean);
     const out = [];
+    soundFix(tokens, index);
     for (let i = 0; i < tokens.length; i++) {
       const tok = tokens[i];
       const nextTok = tokens[i + 1];
@@ -637,6 +780,14 @@
           const end = readNumber(tokens, i).next;
           out[out.length - 1] = { kind: 'unclear', raw: before.raw + ' ' + tokens.slice(i, end).join(' ') };
           i = end - 1;
+          continue;
+        }
+        // "மூவாயிரத்து …" (three thousand and …) promises more: when no number follows, the rest was
+        // misheard. Asked about, never saved as ₹3,000.
+        const joinEnd = readNumber(tokens, i).next;
+        if (joining().has(tokens[joinEnd - 1]) && joinEnd < tokens.length && !isNumberToken(tokens[joinEnd])) {
+          out.push({ kind: 'unclear', raw: tokens.slice(i, joinEnd + 1).join(' ') });
+          i = joinEnd;
           continue;
         }
         const { value, next } = readNumber(tokens, i);
@@ -935,7 +1086,15 @@
       }
     };
 
+    // "kist 60 byaaj" with nothing else: the 60 is the kist's (keyword first) or the byaaj's (amount
+    // first, how most Indian languages say it). With no other pair in the sentence to show the order,
+    // it is asked about, never saved under a guess.
+    let step = 0;
+    let kwFirst = null;
+    let pendingKwAt = -1;
+    let emitsBefore = 0;
     for (const item of items) {
+      step++;
       switch (item.kind) {
         case 'name': {
           if (excluding) { result.exclude.push(item.id); break; }
@@ -1028,7 +1187,10 @@
             break;
           }
           if (pendingKw) {
+            emitsBefore = result.entries.length;
+            kwFirst = { at: step, type: pendingKw, value: item.value, raw: item.raw, targets: targets.slice(), entries: -1 };
             emit(pendingKw, item.value, item.raw);
+            kwFirst.entries = result.entries.length;
             pendingKw = null;
           } else {
             flushNumber();
@@ -1050,6 +1212,7 @@
             pendingNum = null;
           } else {
             pendingKw = item.type;
+            pendingKwAt = step;
           }
           break;
         case 'att':
@@ -1076,6 +1239,11 @@
       }
     }
     for (const d of deferred) result.issues.push({ kind: 'no_type', memberId: d.targets.length === 1 ? d.targets[0] : null, amount: d.num.value, raw: d.num.raw });
+    if (pendingKw && kwFirst && kwFirst.type !== pendingKw && pendingKwAt === kwFirst.at + 1 && emitsBefore === 0 && kwFirst.entries === result.entries.length
+      && kwFirst.targets.length === 1 && targets.length === 1 && targets[0] === kwFirst.targets[0]) {
+      result.entries = result.entries.filter((e) => !(e.memberId === kwFirst.targets[0] && e.type === kwFirst.type && e.amount === kwFirst.value));
+      result.issues.push({ kind: 'no_type', memberId: kwFirst.targets[0], amount: kwFirst.value, raw: kwFirst.raw });
+    }
     if (pendingKw && !unclear) result.issues.push({ kind: 'no_amount', memberId: one(), type: pendingKw });
     // a member named last with nothing for them ("Sunita 100 bachat, Rekha") is asked about, not dropped
     if (targets.length === 1 && targets[0] !== 'ALL' && !used && !pendingKw && (result.entries.length || result.attendance.length)) {
