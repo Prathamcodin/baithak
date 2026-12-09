@@ -109,16 +109,16 @@
   // bank: the bank loan (SHG-bank linkage). cif: the Community Investment Fund loan from the village organisation.
   // rf: the revolving fund, a grant that is never repaid. Scripts with endings ("बँकेचा", "ব্যাংকের", "வங்கிக்கு") match by stem.
   const FUND_SOURCES = {
-    bank: ['bank', 'banks', 'baink', 'बैंक', 'बेंक', 'बँक', 'ব্যাংক', 'ব্যাঙ্ক', 'வங்கி', 'பேங்க்', 'బ్యాంకు', 'బ్యాంక', 'బ్యాంక్'],
-    cif: ['cif', 'सीआईएफ', 'सीआइएफ', 'सीआयएफ', 'সিআইএফ', 'சிஐஎஃப்', 'సిఐఎఫ్'],
-    rf: ['rf', 'revolving', 'आरएफ', 'रिवॉल्विंग', 'रिवाल्विंग', 'चक्रीय', 'परिक्रामी', 'फिरता', 'আরএফ', 'আবর্তনশীল', 'ঘূর্ণায়মান', 'சுழல்', 'ஆர்எஃப்', 'రివాల్వింగ్', 'ఆర్ఎఫ్'],
+    bank: ['bank', 'banks', 'baink', 'बैंक', 'बेंक', 'बँक', 'ব্যাংক', 'ব্যাঙ্ক', 'வங்கி', 'பேங்க்', 'బ్యాంకు', 'బ్యాంక', 'బ్యాంక్', 'ಬ್ಯಾಂಕ್', 'ಬ್ಯಾಂಕು', 'ಬ್ಯಾಂಕಿ', 'ಬ್ಯಾಂಕ'],
+    cif: ['cif', 'सीआईएफ', 'सीआइएफ', 'सीआयएफ', 'সিআইএফ', 'சிஐஎஃப்', 'సిఐఎఫ్', 'ಸಿಐಎಫ್'],
+    rf: ['rf', 'revolving', 'आरएफ', 'रिवॉल्विंग', 'रिवाल्विंग', 'चक्रीय', 'परिक्रामी', 'फिरता', 'আরএফ', 'আবর্তনশীল', 'ঘূর্ণায়মান', 'சுழல்', 'ஆர்எஃப்', 'రివాల్వింగ్', 'ఆర్ఎఫ్', 'ಆರ್ಎಫ್', 'ರಿವಾಲ್ವಿಂಗ್', 'ಆವರ್ತ', 'ಸುತ್ತು'],
   };
   // "सी आई एफ", "r f": letters said one by one
   const FUND_SPELLED = { 'c i f': 'cif', 'सी आई एफ': 'cif', 'सी आइ एफ': 'cif', 'r f': 'rf', 'आर एफ': 'rf' };
   // Money that came to the group: "mila", "aaya", "received", "मिळाले", "পেয়েছি", "கிடைத்தது", "వచ్చింది"
   const RECEIVED = ['mila', 'mile', 'mili', 'milaa', 'milaa', 'aaya', 'aaye', 'aayi', 'aya', 'aye', 'received', 'got', 'get', 'sanctioned', 'credited', 'disbursed',
     'मिला', 'मिले', 'मिली', 'आया', 'आए', 'आये', 'आई', 'मिळाले', 'मिळाला', 'मिळाली', 'आले', 'आला', 'পেয়েছি', 'পেয়েছে', 'পেল', 'এসেছে', 'পাওয়া',
-    'கிடைத்தது', 'கிடைச்சது', 'வந்தது', 'వచ్చింది', 'వచ్చాయి', 'అందింది'];
+    'கிடைத்தது', 'கிடைச்சது', 'வந்தது', 'వచ్చింది', 'వచ్చాయి', 'అందింది', 'ಬಂತು', 'ಬಂದಿದೆ', 'ಸಿಕ್ಕಿತು', 'ಸಿಕ್ಕಿದೆ', 'ಮಂಜೂರಾಯಿತು'];
   const PAISE_SET = new Set(['paise', 'paisa', 'paisay', 'pase', 'पैसे', 'पैसा', 'পয়সা', 'பைசா', 'పైసలు', 'పైసా']);
 
   // Number words. UNITS add up, MULTIPLIERS scale, FRACTIONS stand alone, MODIFIERS change the next number.
@@ -798,6 +798,25 @@
     result.paise = Boolean(items.paise) || items.some((x) => x.kind === 'num' && x.paise);
     // The group's own money: a source is named and no member is. Each amount goes to the source named
     // last before it (or the first one, in "5000 kist bank ko"), never to a member.
+    // "Rekha bank gayi thi, 500 bachat": with a member named, a fund word with no amount or fund word next to it
+    // was said in passing (where she went, where money came from) and is not the group's own money.
+    if (items.some((x) => x.kind === 'name' || x.kind === 'ambiguous' || x.kind === 'all')) {
+      // An amount next to a member-only word ("500 bachat", "jurmana 50") is hers, not the fund's.
+      const OWN = (x) => x && x.kind === 'kw' && ['saving', 'fine', 'withdraw'].includes(x.type);
+      const FUNDY = (x, k) => x && (x.kind === 'recv' || x.kind === 'mix' || (x.kind === 'kw' && ['loan', 'repay', 'interest'].includes(x.type))
+        || (x.kind === 'num' && !OWN(items[k + 1]) && !OWN(items[k - 1])));
+      items.forEach((x, i) => {
+        if (x.kind !== 'src') return;
+        let near = false;
+        for (const dir of [-1, 1]) {
+          for (let k = i + dir, n = 0; k >= 0 && k < items.length && n < 2; k += dir, n++) {
+            if (['name', 'ambiguous', 'all'].includes(items[k].kind)) break;
+            if (FUNDY(items[k], k)) near = true;
+          }
+        }
+        if (!near) x.kind = 'skip';
+      });
+    }
     const firstSrc = items.find((x) => x.kind === 'src');
     const fundMode = Boolean(firstSrc) && !items.some((x) => x.kind === 'name' || x.kind === 'ambiguous' || x.kind === 'all');
     if (firstSrc && !fundMode && items.some((x) => x.kind === 'num')) {

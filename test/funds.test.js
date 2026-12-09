@@ -219,3 +219,33 @@ test('a "nahi" in a bank sentence cancels it and asks, never saves the first amo
   assert.deepEqual(fundsOf('bank se 5000 nahi 4000 kist'), [{ source: 'bank', kind: 'repay', amount: 4000 }]);
   assert.deepEqual(fundsOf('bank kist 4000'), [{ source: 'bank', kind: 'repay', amount: 4000 }]);
 });
+
+test('"bank" said in passing next to a member is not the group\'s money; next to an amount it still asks', () => {
+  const m = DEMO.group.members;
+  const r1 = P.parse('Rekha bank gayi thi, 500 bachat', m);
+  assert.deepEqual(r1.entries.map((e) => `${e.memberId}:${e.type}:${e.amount}`), ['m2:saving:500']);
+  assert.equal(r1.issues.length, 0);
+  const r2 = P.parse('रेखा बैंक गई थी, 500 बचत', m);
+  assert.equal(r2.entries.length, 1);
+  assert.equal(r2.entries[0].amount, 500);
+  const r3 = P.parse('Rekha bank se aayi, 100 bachat 50 jurmana', m);
+  assert.deepEqual(r3.entries.map((e) => `${e.memberId}:${e.type}:${e.amount}`), ['m2:saving:100', 'm2:fine:50']);
+  for (const t of ['Rekha 500 kist bank', 'Sunita bank 500', 'Rekha bank kist 5000']) {
+    const r = P.parse(t, m);
+    assert.equal(r.entries.length, 0, t);
+    assert.equal(r.issues[0].kind, 'fund_mixed', t);
+  }
+});
+
+test('Kannada: the group\'s bank, CIF and revolving fund money by voice', () => {
+  const m = DEMO.group.members;
+  const f = (t) => P.parse(t, m).funds.map((x) => `${x.source}:${x.kind}:${x.amount}`);
+  assert.deepEqual(f('ಬ್ಯಾಂಕ್ ಕಂತು 5000'), ['bank:repay:5000']);
+  assert.deepEqual(f('ಬ್ಯಾಂಕಿಗೆ 5000 ಕಂತು 300 ಬಡ್ಡಿ'), ['bank:repay:5000', 'bank:interest:300']);
+  assert.deepEqual(f('ಬ್ಯಾಂಕ್ ಸಾಲ 50000 ಬಂತು'), ['bank:in:50000']);
+  assert.deepEqual(f('ಸಿಐಎಫ್ 30000 ಬಂತು'), ['cif:in:30000']);
+  assert.deepEqual(f('ಆರ್ಎಫ್ 15000 ಸಿಕ್ಕಿತು'), ['rf:in:15000']);
+  assert.deepEqual(f('ಸುತ್ತು ನಿಧಿ 15000 ಬಂತು'), ['rf:in:15000']);
+  const fix = P.parse('ಬ್ಯಾಂಕ್ ಕಂತು 5000 ಅಲ್ಲ 4000', m);
+  assert.equal(fix.funds.length, 0, 'a corrected amount is asked about, never saved');
+});
