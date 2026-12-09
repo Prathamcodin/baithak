@@ -2508,7 +2508,7 @@
       sub: tt('members_sub', { group: state.group.name }),
       html: `
       <div class="toolbar">
-        <label class="search">${icon('search')}<input id="memberSearch" value="${esc(memberQuery)}" placeholder="${esc(tt('search_member'))}" autocomplete="off"></label>
+        <label class="search">${icon('search')}<input id="memberSearch" type="search" value="${esc(memberQuery)}" placeholder="${esc(tt('search_member'))}" aria-label="${esc(tt('search_member'))}" autocomplete="off"></label>
         <div class="seg" id="memberTabs">${tabs.map(([key, label]) => `<button data-f="${key}" class="${memberFilter === key ? 'on' : ''}">${esc(tt(label))}<span class="count">${counts[key]}</span></button>`).join('')}</div>
         ${counts.loans ? `<a class="btn ghost" href="#/collect">${icon('coin')}${esc(tt('collect_title'))}</a>` : ''}
         <button class="btn primary" id="addMemberBtn">${icon('users')}${esc(tt('add_member'))}</button>
