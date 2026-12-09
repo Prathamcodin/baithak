@@ -31,6 +31,12 @@ test('speech engines: "so" after a number is hundred, words in the wrong script 
   assert.ok(!parse('Sunita परत 100', group.members).entries.some((e) => e.type === 'saving'));
   // and an everyday word one sound from a number is not a number ("hamara" is not হাজার)
   assert.deepEqual(got('Sunita hamara 100 bachat'), [['m1', 'saving', 100]]);
+  // a new woman whose name sounds like a money word keeps her name, so she can be added (Sudha ~ sood)
+  for (const t of ['Sudha 500 bachat', 'Rina ne 200 bachat di', 'Kanta ne 300 bachat jama ki', 'सुधा ने 100 बचत दी']) {
+    const p = parse(t, group.members);
+    assert.deepEqual(p.entries, [], t);
+    assert.ok(p.unknown.length > 0, t + ': the name is kept as an unknown word');
+  }
 });
 
 test('every common spelling of saadhe, sava, paune and adhai keeps the fraction', () => {
