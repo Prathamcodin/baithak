@@ -248,6 +248,26 @@ Each phone also remembers the hash of every closed meeting the first time it see
 - **Loan advice** follows the group's own rule, cash and repayment record; it is not a credit score and does not replace the group's decision.
 - **A passbook link** shows the balance to anyone it is forwarded to, and its seal is for comparing with the group's record, not a proof by itself.
 
+## Business model and launch plan
+
+**Who pays.** Not the women. A savings group should never pay to keep its own books. The ones who pay today for SHG bookkeeping are the ones who would pay for Baithak:
+
+| Payer | Why they pay | What they get |
+|---|---|---|
+| State rural livelihood missions (DAY-NRLM) and their federations | they pay community resource persons (CRPs) and bookkeepers to keep registers and enter them into LokOS | registers kept at the meeting itself, and the LokOS sheet ready to upload |
+| NGOs that promote SHGs | they report group health to funders | the NGO view: every group graded the way LokOS grades them |
+| Banks lending to SHGs | they need clean records before a linkage loan | the bank loan file, with sealed meeting records |
+
+**Pricing (planned).** Free for every group on the phone. A federation or NGO pays per group per year for the NGO view, LokOS export and support, priced well below what one register-writing visit costs.
+
+**What it costs to run.** The app is static files and one small server per federation with SQLite; there is no per-user cloud bill. Speech uses Wispr Flow when a key is set (capped per day with `WISPR_DAILY_LIMIT`) and the phone's free recogniser otherwise.
+
+**Launch plan.**
+
+1. **Pilot (4 weeks):** six groups in five languages, through CRPs who already visit them. Run the in-app voice check on day one and keep the paper register alongside ([`docs/FIELD_TEST.md`](docs/FIELD_TEST.md)).
+2. **One block (3 months):** every group under one block federation, with the NGO view for the federation office and LokOS sheets for the block.
+3. **One district, then a state mission:** move from NGO-paid to mission-paid once the pilot numbers hold: entries right at the meeting, cash counts matching, time saved for the CRP.
+
 ## What it depends on, and what happens if it gets costly
 
 | Dependency | Used for | If it is unavailable or too costly |
