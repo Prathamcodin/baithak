@@ -284,3 +284,14 @@ test('PASSBOOK_KEY must be 64 hex characters', () => {
   assert.match(run('short'), /64 hex/);
   assert.equal(run('a'.repeat(64)), 'ok');
 });
+
+test('review 5: other people\'s wrong PINs do not shut out a phone that already gave the right one', async () => {
+  const s = await start({ pin: '246810', trustProxy: true });
+  const get = (ip, pin) => call(s.port, 'GET', '/api/rev', { headers: { 'X-Forwarded-For': ip, 'X-Baithak-Pin': pin } });
+  try {
+    assert.equal((await get('203.0.113.9', '246810')).status, 200, 'the group\'s phone is in');
+    for (let i = 0; i < 100; i++) await get(`198.51.${Math.floor(i / 4)}.${i % 4 + 1}`, '000000'); // guesses from many addresses
+    assert.equal((await get('192.0.2.77', '246810')).status, 429, 'a new address waits while guessing is going on');
+    assert.equal((await get('203.0.113.9', '246810')).status, 200, 'the group\'s phone keeps working');
+  } finally { s.close(); }
+});

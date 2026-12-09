@@ -565,3 +565,23 @@ test('an amount that cannot be read is asked about, and nothing is recorded', ()
   assert.deepEqual(codes(b), ['unclear_amount']);
   assert.equal(mt.batches.length, 0);
 });
+
+test('review 5: a member added on the phone that lost the merge comes along with her entries, and both phones\' notes are kept', () => {
+  const [a, b] = twoPhones();
+  b.group.members.push({ id: 'm11', name: 'Asha', names: {}, aliases: [], savings: 0, loan: 0 });
+  say(b.group, b.meeting, 'Asha 100 bachat');
+  L.closeMeeting(a.group, a.meeting, a.history); // phone A closes the meeting meanwhile
+  a.meeting = L.nextMeeting();
+  for (const m of [L.mergeLedgers(a, b), L.mergeLedgers(b, a)]) {
+    assert.ok(m.group.members.some((x) => x.id === 'm11'), 'Asha is kept');
+    assert.deepEqual(m.meeting.batches.map((x) => x.text), ['Asha 100 bachat']);
+  }
+  const [c, d] = twoPhones();
+  c.meeting.notes = 'Next meeting at the school';
+  c.updatedAt = 2;
+  d.meeting.notes = 'Bank visit on Monday';
+  d.updatedAt = 3;
+  const n = L.mergeLedgers(c, d).meeting.notes;
+  assert.ok(n.includes('Next meeting at the school') && n.includes('Bank visit on Monday'), n);
+  assert.equal(L.mergeLedgers(L.mergeLedgers(c, d), d).meeting.notes, n, 'merging again adds nothing twice');
+});

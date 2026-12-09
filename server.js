@@ -93,8 +93,9 @@ function readJson(req, limit) {
     let size = 0;
     let tooBig = false;
     req.on('data', (chunk) => {
-      if (tooBig) return;
       size += chunk.length;
+      // Far past the limit: the 413 has long been sent, so the rest is no longer read at all.
+      if (tooBig) { if (size > limit + 1048576) req.destroy(); return; }
       if (size > limit) {
         // Answer 413 at once, but keep reading (and dropping) the rest: destroying the
         // request here reset the connection, so the app never saw the 413.
@@ -415,7 +416,7 @@ function createServer(opts) {
     store,
     wispr: { key: o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
     sms: { key: o.smsKey !== undefined ? o.smsKey : SMS_API_KEY, url: o.smsUrl !== undefined ? o.smsUrl : SMS_API_URL },
-    limits: { pinFails: new Map(), pinFailsAll: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map(), saves: new Map(), checks: new Map() },
+    limits: { pinFails: new Map(), pinFailsAll: new Map(), pinGood: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map(), saves: new Map(), checks: new Map() },
     passbookKey: o.passbookKey || envKey(PASSBOOK_KEY) || passbookKey(o.store ? o.keyDir : (o.keyDir || DATA_DIR)),
     client: (req) => clientKey(req, trustProxy),
   };
@@ -457,8 +458,10 @@ function createServer(opts) {
       if (pin) {
         const who = ctx.client(req);
         // 5 wrong PINs per phone, and 100 from everyone together, in 10 minutes: guessing from many
-        // addresses (or flooding the per-phone list until it forgets a lockout) is stopped too.
-        if (recent(limits.pinFails, who, 600000).length >= 5 || recent(limits.pinFailsAll, 'all', 600000).length >= 100) {
+        // addresses (or flooding the per-phone list until it forgets a lockout) is stopped too. A phone
+        // that gave the right PIN in the last 12 hours is not shut out by other people's guessing.
+        const trusted = recent(limits.pinGood, who, 43200000).length > 0;
+        if (recent(limits.pinFails, who, 600000).length >= 5 || (!trusted && recent(limits.pinFailsAll, 'all', 600000).length >= 100)) {
           return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
         }
         if (!samePin(req.headers['x-baithak-pin'], pin)) {
@@ -466,6 +469,7 @@ function createServer(opts) {
           return sendJson(res, 401, { error: 'PIN required.' });
         }
         limits.pinFails.delete(who);
+        if (!trusted) note(limits.pinGood, who, 43200000);
       }
       if (pathname === '/api/rev' && m === 'GET') return sendJson(res, 200, { rev: store.rev() });
       if (pathname === '/api/state' && m === 'GET') return sendJson(res, 200, { ...store.read(), storage: store.kind, ...signing });

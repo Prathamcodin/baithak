@@ -45,8 +45,12 @@
     const add = (key, max, value, p) => items.push({ key, max, value, marks: value === null ? null : Math.round((value * max) / 10) / 10, p: p || {} });
 
     // 1. Meetings held, against the meetings due in the window.
+    // Months are not 30 days, so a meeting up to half a gap before the window still counts: a group that
+    // meets on the same date every month always has its 3 of 3, whatever day it is graded.
     const due = Math.max(1, Math.round(WINDOW_DAYS / gap));
-    add('meetings', 10, pct(recent.length, due), { n: recent.length, t: due });
+    const edge = addDays(from, -Math.floor(gap / 2));
+    const held = Math.min(due, (history || []).filter((h) => h.date && h.date > edge && h.date <= now).length);
+    add('meetings', 10, pct(held, due), { n: held, t: due });
 
     // 2. Attendance: members present, against members x meetings.
     let came = 0; let seats = 0;
@@ -89,8 +93,9 @@
     const s = L.computeState(group, meeting && meeting.started ? meeting : L.newMeeting(now));
     const cash = Math.max(0, s.cash);
     const funds = cash + (s.loansTotal || 0);
-    const idle = funds > 0 ? Math.round((cash / funds) * 100) : null;
-    const idleMarks = idle === null ? null : idle <= 5 ? 100 : idle <= 10 ? 50 : 0;
+    const ratio = funds > 0 ? (cash / funds) * 100 : null; // marked on the exact share, shown rounded
+    const idle = ratio === null ? null : Math.round(ratio);
+    const idleMarks = ratio === null ? null : ratio <= 5 ? 100 : ratio <= 10 ? 50 : 0;
     add('idle', 10, idleMarks, { pct: idle, v: Math.round(cash) });
 
     const judged = items.filter((x) => x.marks !== null);

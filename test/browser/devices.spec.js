@@ -114,3 +114,16 @@ test('a lone "nahi" inside a voice note is conversation, not an answer: no entry
   await expect(page.locator('[data-confirm]')).toHaveCount(0);
   expect((await wisprLog(request)).seen).toHaveLength(4);
 });
+
+test('review 5: a server error page while the app opens is a short outage, not "no server": the phone keeps trying and saves', async ({ page, request }) => {
+  let failures = 1;
+  await page.route('**/api/pull', (route) => (failures-- > 0
+    ? route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' })
+    : route.fallback()));
+  await useLanguage(page, 'en'); // opening waits until the ledger is saved on the server: never stuck on "this phone only"
+  expect(failures).toBeLessThan(1);
+  await startMeeting(page);
+  await say(page, 'Sunita 100 bachat');
+  await expect(page.locator('#syncPill')).toHaveClass(/s-saved/, { timeout: 40000 });
+  expect((await serverState(request)).meeting.batches.map((b) => b.text)).toEqual(['Sunita 100 bachat']);
+});

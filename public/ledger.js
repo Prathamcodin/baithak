@@ -896,15 +896,21 @@
       const lose = win === mine ? theirs : mine;
       const seen = new Set([...win.meeting.batches, ...win.history.flatMap((h) => h.batches || [])].map((b) => b.id));
       for (const id of [...win.removed.batches, ...lose.removed.batches]) seen.add(id);
-      const live = new Set(win.group.members.map((m) => m.id));
+      // Members the other device added meanwhile come along too (unless either device removed them), so
+      // their entries are not dropped.
+      const goneMembers = new Set([...win.removed.members, ...lose.removed.members]);
+      const have = new Set(win.group.members.map((m) => m.id));
+      const newMembers = lose.group.members.filter((m) => !have.has(m.id) && !goneMembers.has(m.id));
+      const live = new Set([...have, ...newMembers.map((m) => m.id)]);
       const extra = lose.meeting.batches
         .filter((b) => !seen.has(b.id))
         .map((b) => ({ ...copy(b), entries: b.entries.filter((e) => live.has(e.memberId)), attendance: b.attendance.filter((a) => live.has(a.memberId)) }))
         .filter((b) => b.entries.length || b.attendance.length || (b.funds || []).length);
-      if (!extra.length) return win;
+      if (!extra.length && !newMembers.length) return win;
       const out = copy(win);
+      out.group.members.push(...newMembers.map(copy));
       out.meeting.batches.push(...extra);
-      if (!out.meeting.started) Object.assign(out.meeting, { started: true, date: localDate(), startedAt: new Date().toISOString() });
+      if (extra.length && !out.meeting.started) Object.assign(out.meeting, { started: true, date: localDate(), startedAt: new Date().toISOString() });
       out.updatedAt = Date.now();
       return out;
     }
@@ -924,7 +930,7 @@
     const om = older.meeting;
     if (mt.id === om.id) {
       if (!mt.started && om.started) Object.assign(mt, { started: true, date: om.date, startedAt: om.startedAt });
-      if (!mt.notes && om.notes) mt.notes = om.notes;
+      if (om.notes && !String(mt.notes || '').includes(om.notes)) mt.notes = mt.notes ? mt.notes + '\n' + om.notes : om.notes; // both phones' notes are kept
       const have = new Set(mt.batches.map((b) => b.id));
       for (const b of om.batches) if (!have.has(b.id)) mt.batches.push(copy(b));
     }

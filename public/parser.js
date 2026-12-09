@@ -46,7 +46,7 @@
   const NOT = ['nahi', 'nahin', 'nai', 'not', 'didn', 'didnt', 'don', 'dont', 'mat', 'नहीं', 'नही', 'नाही', 'मत', 'ಇಲ್ಲ', 'ಅಲ್ಲ'];
   // "sab haazir siway Sunita", "Sunita ke alawa sab": everyone except these members
   const EXCEPT = ['siway', 'siwaay', 'sivay', 'sivaay', 'siwa', 'alawa', 'alava', 'chhodkar', 'chodkar', 'except',
-    'सिवाय', 'सिवा', 'अलावा', 'छोड़कर', 'छोडकर', 'सोडून', 'ছাড়া', 'தவிர', 'తప్ప', 'ಬಿಟ್ಟು', 'ಹೊರತು'];
+    'सिवाय', 'सिवा', 'अलावा', 'छोड़कर', 'छोडकर', 'सोडून', 'ছাড়া', 'தவிர', 'తప్ప', 'ಬಿಟ್ಟು', 'ಹೊರತು', 'ಹೊರತುಪಡಿಸಿ', 'ಹೊರತಾಗಿ'];
   // "Sunita 100 bachat, Rekha bhi": the same entry for another member
   const TOO = ['bhi', 'too', 'also', 'भी'];
   const CAME = ['aayi', 'aai', 'ayi', 'aayin', 'aaye', 'aaya', 'aali', 'came', 'come', 'आई', 'आयी', 'आईं', 'आए', 'आया', 'आली', 'आले'];
@@ -200,7 +200,7 @@
     // Kannada
     ಒಂದು: 1, ಎರಡು: 2, ಮೂರು: 3, ನಾಲ್ಕು: 4, ಐದು: 5, ಆರು: 6, ಏಳು: 7, ಎಂಟು: 8, ಒಂಬತ್ತು: 9, ಹತ್ತು: 10, ಹನ್ನೊಂದು: 11, ಹನ್ನೆರಡು: 12,
     ಹದಿಮೂರು: 13, ಹದಿನಾಲ್ಕು: 14, ಹದಿನೈದು: 15, ಹದಿನಾರು: 16, ಹದಿನೇಳು: 17, ಹದಿನೆಂಟು: 18, ಹತ್ತೊಂಬತ್ತು: 19, ಇಪ್ಪತ್ತು: 20, ಇಪ್ಪತ್ತೈದು: 25,
-    ಮೂವತ್ತು: 30, ನಲವತ್ತು: 40, ಐವತ್ತು: 50, ಅರವತ್ತು: 60, ಎಪ್ಪತ್ತು: 70, ಎಂಬತ್ತು: 80, ತೊಂಬತ್ತು: 90, ಇನ್ನೂರು: 200, ಮುನ್ನೂರು: 300,
+    ಮೂವತ್ತು: 30, ನಲವತ್ತು: 40, ಐವತ್ತು: 50, ಅರವತ್ತು: 60, ಎಪ್ಪತ್ತು: 70, ಎಂಬತ್ತು: 80, ಎಂಭತ್ತು: 80, ತೊಂಬತ್ತು: 90, ಇನ್ನೂರು: 200, ಮುನ್ನೂರು: 300,
     ನಾನೂರು: 400, ಐನೂರು: 500, ಆರುನೂರು: 600, ಏಳುನೂರು: 700, ಎಂಟುನೂರು: 800, ಒಂಬೈನೂರು: 900, ಒಂಬತ್ತುನೂರು: 900,
     // joining forms, followed by the rest: "ನೂರ ಐವತ್ತು" (150), "ಐನೂರ ಐವತ್ತು" (550)
     ನೂರ: 100, ಇನ್ನೂರ: 200, ಮುನ್ನೂರ: 300, ನಾನೂರ: 400, ಐನೂರ: 500, ಆರುನೂರ: 600, ಏಳುನೂರ: 700, ಎಂಟುನೂರ: 800, ಒಂಬೈನೂರ: 900,
@@ -213,7 +213,7 @@
     crore: 10000000, karod: 10000000, करोड़: 10000000, करोड: 10000000, कोटी: 10000000, কোটি: 10000000, கோடி: 10000000, కోటి: 10000000,
   };
   const FRACTIONS = { dedh: 1.5, डेढ: 1.5, dhai: 2.5, dhaai: 2.5, ढाई: 2.5, दीड: 1.5, अडीच: 2.5, দেড়: 1.5, আড়াই: 2.5, ಒಂದೂವರೆ: 1.5, ಎರಡೂವರೆ: 2.5 };
-  const MODIFIERS = { saade: 0.5, sade: 0.5, साढे: 0.5, साडे: 0.5, সাড়ে: 0.5, sawa: 0.25, sava: 0.25, सवा: 0.25, सव्वा: 0.25,
+  const MODIFIERS = { saade: 0.5, sade: 0.5, साढे: 0.5, साडे: 0.5, সাড়ে: 0.5, sawa: 0.25, sava: 0.25, savaa: 0.25, sawaa: 0.25, सवा: 0.25, सव्वा: 0.25,
     সোয়া: 0.25, paune: -0.25, पौने: -0.25, पावणे: -0.25, পৌনে: -0.25 };
 
   const FILLERS = [
@@ -249,10 +249,10 @@
   }
 
   function normalizeText(text) {
-    let t = String(text || '').replace(/[​-‍﻿]/g, '');
+    let t = String(text || '').slice(0, 2000).replace(/[​-‍﻿]/g, ''); // a spoken sentence is never this long; a pasted page is cut
     t = t.replace(INDIC_DIGITS, (d) => String((d.charCodeAt(0) & 0x7f) - 0x66));
     t = t.replace(/(\d),(?=\d)/g, '$1'); // 1,200 -> 1200
-    t = t.replace(/\b(\d+)\s*-\s*\1\b/g, '$1'); // "100-100" (100 each) -> 100
+    if (t.includes('-')) t = t.replace(/\b(\d{1,12})\s*-\s*\1\b/g, '$1'); // "100-100" (100 each) -> 100
     t = t.replace(/(\d+(?:\.\d+)?)k\b/gi, (m, n) => String(Math.round(parseFloat(n) * 1000))); // "2k" = 2000, "1.5k" = 1500
     t = t.replace(/₹\s*/g, ' ').replace(/(\d)(rs|रु)\b/gi, '$1 ');
     t = t.replace(/(^|\s)[-−]\s*(?=\d)/g, '$1 minus '); // "-100" is a negative amount, not 100
@@ -540,7 +540,17 @@
     let consumed = false;
     let lastMult = 0;
     const usedMult = new Set(); // "paanch sau paanch sau" is one amount said twice, not 50,500
-    while (j < tokens.length && isNumberToken(tokens[j])) {
+    // "five hundred and twenty", "ek sau aur bees": an "and" after a hundred or thousand word, before a
+    // smaller number word, is inside one amount (520), not between two. "do sau aur teen sau" stays two.
+    const andJoins = (k) => {
+      if (!AND_SET.has(tokens[k]) || !lastMult || !(tokens[k - 1] in MULT_N)) return false;
+      let n = k + 1;
+      if (n >= tokens.length || /^\d/.test(tokens[n]) || !isNumberToken(tokens[n])) return false;
+      for (; n < tokens.length && isNumberToken(tokens[n]); n++) if (tokens[n] in MULT_N && MULT_N[tokens[n]] >= lastMult) return false;
+      return true;
+    };
+    while (j < tokens.length && (isNumberToken(tokens[j]) || (consumed && andJoins(j)))) {
+      if (!isNumberToken(tokens[j])) { j++; continue; }
       const tok = tokens[j];
       if (tok in MOD_N) {
         modifier = MOD_N[tok];
@@ -564,10 +574,11 @@
         const prevTok = tokens[j - 1];
         const tensThenOnes = consumed && !/^\d/.test(tok) && !/^\d/.test(prevTok) && !(prevTok in MULT_N) && !(prevTok in FRAC_N)
           && current % 10 === 0 && current % 100 >= 20 && v >= 1 && v <= 9 && Number.isInteger(v);
+        const afterAnd = AND_SET.has(prevTok); // "sau aur bees": joined by andJoins above
         // "500 20" or "bees bees" are two separate amounts: a digit string never joins
         // the previous number, and a word joins only after a round hundred ("paanch sau pachaas").
         // ...but "2 hazaar 5 sau" is one amount: a smaller number right after "hazaar" or "sau" joins it.
-        if (consumed && !tensThenOnes && !(lastMult && v < lastMult) && (/^\d/.test(tok) || current % 100 !== 0)) break;
+        if (consumed && !tensThenOnes && !afterAnd && !(lastMult && v < lastMult) && (/^\d/.test(tok) || current % 100 !== 0)) break;
         // "ek hazaar ek hazaar": the second "ek" starts the same amount again.
         const after = tokens[j + 1];
         if (consumed && after in MULT_N && MULT_N[after] >= 100 && usedMult.has(MULT_N[after])) break;
@@ -606,6 +617,9 @@
         // "50 paise": less than a rupee, and the books are kept in whole rupees. Left out and said so,
         // never read as 50 rupees.
         if (PAISE_SET.has(tokens[next])) { out.paise = true; i = next; continue; }
+        // Over ₹10 crore is no self-help group's entry (the server refuses the whole ledger past ₹100 crore):
+        // a misheard run of digits is asked about, never recorded.
+        if (value > 1e8) { out.push({ kind: 'unclear', raw: tokens.slice(i, next).join(' ') }); i = next - 1; continue; }
         out.push({ kind: 'num', value, paise: readNumber(tokens, i).paise, raw: tokens.slice(i, next).join(' ') });
         i = next - 1;
         continue;

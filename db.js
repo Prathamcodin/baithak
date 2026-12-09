@@ -68,8 +68,8 @@ function members(raw) {
       names: names(m.names),
       aliases: list(m.aliases).filter((a) => typeof a === 'string').map((a) => a.slice(0, 80)).slice(0, 20),
       phone: text(m.phone, 20),
-      savings: money(m.savings),
-      loan: money(m.loan),
+      savings: money(m.savings, true),
+      loan: money(m.loan, true),
     });
   }
   return out.slice(0, 1000);

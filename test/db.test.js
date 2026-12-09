@@ -250,3 +250,11 @@ test('http: a request with a NUL byte in the path is refused, and the server kee
     store.close();
   }
 });
+
+test('review 5: a member with savings or a loan below zero is refused', () => {
+  for (const field of ['savings', 'loan']) {
+    const s = sampleState();
+    s.group.members[0][field] = -5000;
+    assert.throws(() => normalize(s), /below zero/, field);
+  }
+});

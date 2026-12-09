@@ -215,15 +215,23 @@
   let sync = loadSync(Boolean(loaded));
   function load() {
     for (const key of [STORE_KEY, ...OLD_KEYS]) {
+      let raw = null;
       try {
-        const raw = localStorage.getItem(key);
+        raw = localStorage.getItem(key);
         if (!raw) continue;
         const st = JSON.parse(raw);
         if (st && Array.isArray(st.historyIds)) {
-          // Closed meetings are kept one per key. One that cannot be read comes back from the server.
-          st.history = st.historyIds.map((id) => { try { return JSON.parse(localStorage.getItem(MEETING_KEY + id)); } catch (e) { return null; } })
-            .filter((h) => h && typeof h === 'object' && !Array.isArray(h));
+          // Closed meetings are kept one per key. One that cannot be read comes back from the server; its
+          // key is left as it is (never deleted by the next save), so nothing is thrown away on this phone.
+          const unread = [];
+          st.history = st.historyIds.map((id) => {
+            let h = null;
+            try { h = JSON.parse(localStorage.getItem(MEETING_KEY + id)); } catch (e) { h = null; }
+            if (!h || typeof h !== 'object' || Array.isArray(h)) { unread.push(id); return null; }
+            return h;
+          }).filter(Boolean);
           storedSigs = st.historySigs && typeof st.historySigs === 'object' ? st.historySigs : {};
+          for (const id of unread) delete storedSigs[id];
           for (const h of st.history) {
             if (typeof h._sig === 'string') loadedSigs.set(h, { sig: h._sig, id: h.id, date: h.date });
             else delete storedSigs[h.id]; // saved by an older version: written again, with its fingerprint, at the next save
@@ -235,7 +243,9 @@
           delete st.sync;
         }
         return st;
-      } catch (e) { /* unreadable: try the next */ }
+      } catch (e) { // unreadable: a copy is kept aside before the next save writes over it, then the next key is tried
+        if (raw) { try { localStorage.setItem('baithak.unreadable', raw); } catch (e2) { /* no room */ } }
+      }
     }
     return null;
   }
@@ -290,6 +300,8 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date || '')) h.date = String(h.closedAt || '').slice(0, 10) || L.localDate();
     }
     if (!Array.isArray(st.feed)) st.feed = [];
+    // "Is this right?" waits only in memory: after a reload its question would show without buttons.
+    for (const f of st.feed) if (f && Array.isArray(f.notes)) f.notes = f.notes.filter((n) => !n || n.code !== 'confirm_q');
     if (!st.removed || typeof st.removed !== 'object') st.removed = {};
     for (const kind of ['batches', 'members']) if (!Array.isArray(st.removed[kind])) st.removed[kind] = [];
     if (typeof st.lang !== 'string') st.lang = 'hi';
@@ -456,7 +468,8 @@
     if (res.status === 401) { askPin(() => schedulePush(0)); return; }
     if (res.status === 429 && res.data && res.data.busy) { setSync('offline'); schedulePush(30000); return; } // server busy: kept here, tried again
     if (res.status === 429) { pinLockedOut(); return; }
-    if (res.status === 404 || res.status === 405 || !res.data) { hasServer = false; setSync('local'); return; }
+    if (res.status === 404 || res.status === 405) { hasServer = false; setSync('local'); return; }
+    if (!res.data || res.status >= 500) { setSync('offline'); schedulePush(15000); return; } // a proxy error page or a restart: kept here, tried again
     if (res.status === 400 && !refusedShown) { refusedShown = true; toast(tt('sync_refused')); } // the server refused this ledger
     setSync('offline'); // refused or failed: everything is still safe on this device
   }
@@ -634,7 +647,11 @@
     if (res && res.status === 429 && res.data && res.data.busy) { setSync('offline'); setTimeout(() => syncStart(hadLocal), 30000); return; }
     if (res && res.status === 429) { pinLockedOut(); return; }
     if (!res) { setSync('offline'); return; }
-    if (res.status !== 200 || !res.data || !Number.isInteger(res.data.rev)) { hasServer = false; setSync('local'); return; }
+    // No Baithak server here (a static copy answers 404/405, or {"server": false}): this phone keeps the
+    // ledger. Any other failure (a proxy's 502 page, a server restarting) is tried again shortly.
+    const noServer = res.status === 404 || res.status === 405 || (res.status === 200 && (!res.data || !Number.isInteger(res.data.rev)));
+    if (noServer) { hasServer = false; setSync('local'); return; }
+    if (res.status !== 200) { setSync('offline'); setTimeout(() => syncStart(hadLocal), 15000); return; }
     hasServer = true;
     const remote = res.data;
     if (pinJoin) { // unlocked: the group's ledger (or setup, if it has none yet)
@@ -895,7 +912,14 @@
       live.interim = '';
       if (text) handleText(text, alts);
     };
-    try { rec.start(); } catch (e) { return; }
+    try { rec.start(); } catch (e) {
+      clearTimeout(silence);
+      clearTimeout(maxTimer);
+      if (recognizer === rec) recognizer = null;
+      setOrb('idle');
+      micError('audio-capture', true);
+      return;
+    }
     setOrb('listening');
   }
   // ---------- Wispr Flow speech-to-text ----------
@@ -1015,13 +1039,22 @@
       micStarting = false;
     }
     if ('speechSynthesis' in window) speechSynthesis.cancel();
-    const recorder = new MediaRecorder(stream);
+    let recorder;
+    let ctx;
+    let analyser;
+    try {
+      recorder = new MediaRecorder(stream);
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+    } catch (e) { // this browser cannot record: the mic is let go, not left open
+      stream.getTracks().forEach((tr) => tr.stop());
+      if (ctx) ctx.close().catch(() => {});
+      return micError('audio-capture', true);
+    }
     const chunks = [];
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AC();
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 1024;
-    ctx.createMediaStreamSource(stream).connect(analyser);
     const buf = new Float32Array(analyser.fftSize);
     const begun = Date.now();
     let spoke = false;
@@ -1076,7 +1109,12 @@
       }
       toast(tt('wispr_retry'));
     };
-    recorder.start(250);
+    try { recorder.start(250); } catch (e) {
+      clearInterval(watch);
+      stream.getTracks().forEach((tr) => tr.stop());
+      ctx.close().catch(() => {});
+      return micError('audio-capture', true);
+    }
     wisprRec = { stop };
     live = { final: '', interim: '' };
     paintCaptions();
@@ -1252,7 +1290,11 @@
     pendingConfirm = null;
     if (!id) return;
     for (const f of state.feed) if (f.batchId === id) f.notes = (f.notes || []).filter((n) => n.code !== 'confirm_q');
-    if (!yes) { removeBatchById(id); speak(tt('sp_undo')); return; }
+    if (!yes) {
+      if (removeBatchById(id)) speak(tt('sp_undo'));
+      else { save(); render(); } // kept (removing it would break later entries): the question is gone, the entry stays
+      return;
+    }
     pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'confirmed', p: {} }] });
     speak(tt('n_confirmed'));
     save();
@@ -1317,9 +1359,9 @@
 
   // Removes one sentence, with everything it recorded, from the open meeting.
   function removeBatchById(batchId) {
-    if (L.removalBreaks(state.group, state.meeting, (mt) => L.removeBatch(mt, batchId))) { toast(tt('undo_blocked')); return; }
+    if (L.removalBreaks(state.group, state.meeting, (mt) => L.removeBatch(mt, batchId))) { toast(tt('undo_blocked')); return false; }
     const b = L.removeBatch(state.meeting, batchId);
-    if (!b) return;
+    if (!b) return false;
     if (pendingConfirm === batchId) pendingConfirm = null;
     remember('batches', batchId);
     markRemoved(batchId);
@@ -1328,6 +1370,7 @@
     save();
     render();
     toast(tt('entry_removed'));
+    return true;
   }
   // Removes a member's latest entry of one type, e.g. a saving tapped by mistake.
   function removeOne(memberId, type) {
@@ -1411,6 +1454,7 @@
     if (cmd === 'dues') return answerDues(fromVoice);
     if (cmd === 'undo') {
       if (!fromVoice) pushFeed({ role: 'user', text: tt('undo') });
+      if (state.meeting.batches.length && L.removalBreaks(state.group, state.meeting, (mt) => mt.batches.pop())) { toast(tt('undo_blocked')); save(); render(); return; }
       const removed = state.meeting.batches.pop();
       if (removed) { remember('batches', removed.id); markRemoved(removed.id); if (pendingConfirm === removed.id) pendingConfirm = null; }
       pushFeed({ role: 'app', notes: [removed ? { level: 'ok', code: 'undo_done', p: { text: removed.text } } : { level: 'ask', code: 'undo_none', p: {} }] });
@@ -1912,12 +1956,14 @@
   // Typing is saved after a short pause, when the box is left, and before the page changes or the app is
   // hidden (notesFlush), so a long note is not written to the phone and the server on every word.
   let notesFlush = null;
-  function bindNotes(target) {
+  function bindNotes(shown) {
     const box = $('notesInput');
     let timer;
     const keep = () => {
       clearTimeout(timer);
       if (notesFlush === keep) notesFlush = null;
+      // Found again by id: the other phone's changes may have replaced the ledger while this was typed.
+      const target = (state.meeting.id === shown.id ? state.meeting : state.history.find((h) => h.id === shown.id)) || shown;
       if (target.notes === box.value) return;
       target.notes = box.value;
       save();

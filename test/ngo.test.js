@@ -68,3 +68,23 @@ test('ngo: a group with no records yet asks for its first meeting', () => {
   assert.deepEqual(N.alerts(L, group, L.nextMeeting(), [], TODAY).map((a) => a.code), ['no_data']);
   assert.equal(N.grade(L, group, L.nextMeeting(), [], TODAY).state, 'new');
 });
+
+test('review 5: a group meeting on the same date every month has all its meetings on any day, and idle cash is marked on the exact share', () => {
+  const mk = (cash, loans, dates) => {
+    const g = { name: 'T', village: '', monthlySaving: 100, interestRatePct: 1, meetingFrequency: 'monthly', openingCash: cash, loanMultiple: 3,
+      members: [{ id: 'x', name: 'Asha', names: {}, aliases: [], savings: 0, loan: loans }] };
+    const h = [];
+    for (const d of dates) L.closeMeeting(g, L.newMeeting(d), h);
+    return { g, h };
+  };
+  const item = (st, key, day) => N.grade(L, st.g, L.nextMeeting(), st.h, day).items.find((x) => x.key === key);
+  const regular = mk(1000, 9000, ['2026-09-10', '2026-10-10', '2026-11-10']);
+  for (const day of ['2026-12-09', '2026-12-08', '2026-11-20']) {
+    const m = item(regular, 'meetings', day);
+    assert.deepEqual([m.p.n, m.p.t, m.value], [3, 3, 100], day);
+  }
+  const skipped = item(mk(1000, 9000, ['2026-09-10', '2026-11-10']), 'meetings', '2026-12-09');
+  assert.deepEqual([skipped.p.n, skipped.p.t], [2, 3], 'a skipped month still shows');
+  const idle = (cash, loans) => item(mk(cash, loans, ['2026-10-10', '2026-11-10']), 'idle', '2026-12-09').value;
+  assert.deepEqual([idle(1040, 8960), idle(1040, 18960), idle(400, 9600)], [0, 50, 100], '10.4% none, 5.2% half, 4% full');
+});

@@ -479,3 +479,22 @@ test('Kannada: entries, numbers, attendance, commands and answers', () => {
   const { yesNo, amountOf } = require('../public/parser.js');
   assert.deepEqual([yesNo('ಹೌದು'), yesNo('ಇಲ್ಲ'), amountOf('ನಾಲ್ಕು ಸಾವಿರದ ಮುನ್ನೂರು'), amountOf('ಸೊನ್ನೆ')], ['yes', 'no', 4300, 0]);
 });
+
+test('review 5: "and" inside an amount, savaa, Kannada "except", ₹80 in Kannada, giant and endless input', () => {
+  const { amountOf } = require('../public/parser.js');
+  assert.deepEqual(entries('Rekha paid five hundred and twenty savings'), [['m2', 'saving', 520]]);
+  assert.deepEqual(entries('Rekha two thousand and five hundred savings'), [['m2', 'saving', 2500]]);
+  assert.deepEqual(entries('Rekha ne ek sau aur bees bachat'), [['m2', 'saving', 120]]);
+  assert.deepEqual([amountOf('three hundred and fifty'), amountOf('two thousand and five hundred')], [350, 2500]);
+  assert.deepEqual(entries('Rekha ne do sau aur Sunita ne teen sau bachat'), [['m1', 'saving', 300], ['m2', 'saving', 200]], '"aur" between two members still splits');
+  assert.deepEqual(entries('Rekha ne savaa do sau bachat'), [['m2', 'saving', 225]]);
+  const ex = p('ರೇಖಾ ಹೊರತುಪಡಿಸಿ ಎಲ್ಲರೂ 100 ಉಳಿತಾಯ');
+  assert.deepEqual([ex.exclude, ex.unknown], [['m2'], []], 'everyone except Rekha');
+  assert.deepEqual(entries('ರೇಖಾ ಎಂಭತ್ತು ಉಳಿತಾಯ'), [['m2', 'saving', 80]]);
+  const huge = p('Rekha ne 99999999999999999999 bachat');
+  assert.deepEqual([huge.entries, huge.issues.map((i) => i.kind)], [[], ['unclear_amount']], 'asked about, never recorded');
+  assert.deepEqual(entries('Rekha ne 5 crore bachat'), [['m2', 'saving', 50000000]]);
+  const t = Date.now();
+  p('1'.repeat(200000) + '-1 k');
+  assert.ok(Date.now() - t < 1000, 'a pasted page of digits does not freeze the phone');
+});
