@@ -19,6 +19,8 @@ Built for **India Runs on Voice**, the Scaler × Wispr Flow hackathon, by **Team
 
 **Demo video (2:49):** https://youtu.be/lWaxgJlDTLc
 
+**Pitch deck (9 slides):** [`docs/pitch-deck.pdf`](docs/pitch-deck.pdf)
+
 **Live demo:** https://baithak-amber.vercel.app (open in Chrome; allow the microphone). The live link is static hosting, so records stay on your own device there; run it with Docker to get the shared SQLite database.
 
 ### For the judges: try it in 60 seconds
