@@ -37,6 +37,16 @@ How well the voice-to-ledger step works, measured: [Measured, not claimed](#meas
 
 हिन्दी · English · मराठी · বাংলা · தமிழ் · తెలుగు · ಕನ್ನಡ
 
+| Language | Script | Number words, name endings and money words | Accuracy set |
+|---|---|---|---|
+| Hindi (and Hinglish) | Devanagari, Latin | ✓ | 20 + 8 sentences |
+| Marathi | Devanagari | ✓ | 12 + 8 |
+| Bengali | Bengali | ✓ | 10 + 8 |
+| Tamil | Tamil | ✓ | 10 + 8 |
+| Telugu | Telugu | ✓ | 10 + 8 |
+| Kannada | Kannada | ✓ | unit and browser tests |
+| English | Latin | ✓ | 8 + 8 |
+
 Choosing a language changes the whole app: every label, the speech recognition language, the spoken replies and every check message. Hinglish typed in Latin letters works in every language.
 
 ## Run it
