@@ -35,6 +35,21 @@ test('a wrong amount is flagged, and Undo removes the whole sentence', async ({ 
   expect((await serverState(request)).meeting.batches).toEqual([]);
 });
 
+test('"Is this right?" answered with a correction: "nahi, byaaj 40 tha" fixes just that amount', async ({ page, request }) => {
+  await startMeeting(page);
+  await say(page, 'Rekha 500 kist, 60 byaaj');
+  await expect(page.locator('[data-confirm="no"]')).toBeVisible();
+  await say(page, 'nahi, byaaj 40 tha');
+  await expect(page.locator('#feed')).toContainText('Rekha · interest ₹40');
+  await expect(page.locator('[data-confirm="yes"]')).toBeVisible(); // the corrected line is asked about again
+  await page.locator('[data-confirm="yes"]').click();
+  await expectCash(page, 4200 + 500 + 40);
+  await saved(page);
+  const batches = (await serverState(request)).meeting.batches;
+  expect(batches).toHaveLength(1);
+  expect(batches[0].entries.map((e) => [e.type, e.amount])).toEqual([['repay', 500], ['interest', 40]]);
+});
+
 test('"Is this right?" is on from the start: yes keeps the entry, "nahi" removes it', async ({ page, request }) => {
   await expect(page.locator('#confirmSwitch')).toHaveAttribute('aria-checked', 'true'); // nobody had to turn it on
   await startMeeting(page);

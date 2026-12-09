@@ -103,11 +103,11 @@ for (const kind of ['sqlite', 'json']) {
     twice.history = stubsOf(first.sigs, ['mt2', 'mt2']);
     assert.throws(() => store.write(2, twice), /listed twice/);
 
-    // a meeting left out is deleted
+    // a meeting left out is not deleted: only Start over may remove closed meetings
     const fewer = sampleState();
     fewer.history = stubsOf(first.sigs, ['mt2']);
-    assert.equal(store.write(2, fewer).ok, true);
-    assert.deepEqual(store.read().state.history.map((h) => h.id), ['mt2']);
+    assert.throws(() => store.write(2, fewer), /Refusing to delete closed meetings/);
+    assert.equal(store.read().state.history.length, 2);
     store.close();
   });
 }

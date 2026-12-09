@@ -258,3 +258,26 @@ test('review 5: a member with savings or a loan below zero is refused', () => {
     assert.throws(() => normalize(s), /below zero/, field);
   }
 });
+
+for (const kind of ['sqlite', 'json']) {
+  test(`${kind}: a save can never drop closed meetings, except Start over, which keeps a copy first`, () => {
+    const fs = require('fs');
+    const dir = tempDir();
+    const store = openStore(dir, { kind });
+    const full = sampleState();
+    assert.ok(full.history.length > 0);
+    const first = store.write(0, full);
+    assert.equal(first.ok, true);
+    // An old or broken copy of the app sends the ledger without its past meetings.
+    assert.throws(() => store.write(first.rev, { ...full, history: [] }), /Refusing to delete closed meetings/);
+    assert.throws(() => store.write(first.rev, { ...full, history: full.history.slice(1) }, { allowDrop: true }), /Refusing/, 'only an empty history, as Start over sends');
+    assert.equal(store.read().state.history.length, full.history.length, 'nothing was lost');
+    // Start over: allowed, and the old ledger is kept aside.
+    const reset = store.write(first.rev, { ...full, onboarded: false, group: { ...full.group, members: [] }, meeting: { ...full.meeting, batches: [] }, history: [] }, { allowDrop: true });
+    assert.equal(reset.ok, true);
+    assert.equal(store.read().state.history.length, 0);
+    const kept = fs.readdirSync(path.join(dir, 'backups')).filter((f) => f.startsWith('before-reset-'));
+    assert.equal(kept.length, 1);
+    store.close();
+  });
+}

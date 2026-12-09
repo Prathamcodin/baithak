@@ -218,6 +218,11 @@
       const m = e.memberId;
       const r = run[m];
       if (e.amount > MAX_ENTRY) { note('warn', 'too_big', { m, v: e.amount }); continue; }
+      // "Meena 2 loan": speech often drops the "hazaar". A loan, repayment or withdrawal under ₹50 is kept
+      // (it is what was said) but read back with the amount it probably was, so it can be said again.
+      if ((e.type === 'loan' || e.type === 'repay' || e.type === 'withdraw') && e.amount > 0 && e.amount < 50) {
+        note('warn', 'tiny_amount', { m, type: e.type, v: e.amount, real: e.amount * 1000 });
+      }
       if (OUT.has(e.type) && guessed.has(m)) { blocked.add(m); note('ask', 'fuzzy_out', { m, heard: guessed.get(m), type: e.type, v: e.amount }); continue; }
       const due = Math.max(0, r.loanBefore - r.repay);
       if (absentIds.has(m) && !usedAll) note('warn', 'absent_entry', { m, type: e.type });

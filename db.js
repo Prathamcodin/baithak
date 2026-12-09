@@ -21,6 +21,16 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const text = S.text;
 const lenient = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
 const plain = (v) => JSON.parse(JSON.stringify(v)); // the exact form a JSON column gives back
+// Closed meetings may be removed only by Start over, which sends an empty history and says so.
+const allowsDrop = (opts, s) => Boolean(opts && opts.allowDrop) && s.history.length === 0;
+// Copies kept before a Start over, beside the ledger: the ten newest are kept.
+const backupDir = (file) => path.join(path.dirname(file), 'backups');
+function pruneBackups(dir) {
+  try {
+    const files = fs.readdirSync(dir).filter((f) => f.startsWith('before-reset-')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs }));
+    files.sort((a, b) => b.t - a.t).slice(10).forEach(({ f }) => fs.unlinkSync(path.join(dir, f)));
+  } catch (e) { /* nothing to prune */ }
+}
 
 // Reads a JSON column. A damaged one (edited by hand, a disk fault) is named in the server log:
 // - words (notes, names, the feed) fall back to empty, so the ledger still opens;
@@ -485,7 +495,7 @@ class SqliteStore {
 
   // Saves the ledger if nobody else saved since baseRev. Closed meetings that did not change are
   // left in place, so a save during a meeting writes only the group, its members and that meeting.
-  write(baseRev, input) {
+  write(baseRev, input, opts) {
     const s = normalize(keepStored(input, this.live()));
     const db = this.db;
     const q = this.q;
@@ -500,7 +510,16 @@ class SqliteStore {
         return { ok: false, ...this.read(haveOf(s)) };
       }
       const keep = new Set(s.history.map((h) => h.id));
-      for (const id of stored.keys()) if (!keep.has(id)) q.dropMeeting.run(id);
+      const dropped = [...stored.keys()].filter((id) => !keep.has(id));
+      if (dropped.length) {
+        // Closed meetings are removed only by Start over, which says so; a copy is kept aside first.
+        if (!allowsDrop(opts, s)) { db.exec('ROLLBACK'); throw new BadState('Refusing to delete closed meetings.'); }
+        db.exec('COMMIT');
+        this.backup(rev);
+        db.exec('BEGIN IMMEDIATE');
+        if (this.rev() !== rev) { db.exec('ROLLBACK'); return { ok: false, ...this.read(haveOf(s)) }; }
+      }
+      for (const id of dropped) q.dropMeeting.run(id);
       db.exec("DELETE FROM meetings WHERE status = 'open'; DELETE FROM members; DELETE FROM shg;");
       const g = s.group;
       q.group.run(g.name, g.village, g.monthlySaving, g.interestRatePct, g.meetingFrequency, g.loanMultiple, g.loanTerm, g.openingCash, JSON.stringify(g.funds));
@@ -545,6 +564,15 @@ class SqliteStore {
       try { db.exec('ROLLBACK'); } catch (ignored) { /* already rolled back */ }
       throw e;
     }
+  }
+
+  // A whole, consistent copy of the database, kept aside before Start over removes the meetings.
+  backup(rev) {
+    const dir = backupDir(this.file);
+    fs.mkdirSync(dir, { recursive: true });
+    const to = path.join(dir, `before-reset-${rev}-${Date.now()}.db`);
+    this.db.exec(`VACUUM INTO '${to.replace(/'/g, "''")}'`);
+    pruneBackups(dir);
   }
 
   close() {
@@ -601,11 +629,16 @@ class JsonStore {
     return st ? plain({ group: st.group, meeting: st.meeting }) : null;
   }
 
-  write(baseRev, input) {
+  write(baseRev, input, opts) {
     const s = normalize(keepStored(input, this.live()));
     const before = new Map(((this.data.state && this.data.state.history) || []).map((h) => [h.id, h]));
     const stale = s.history.some((h) => h.stub && (!before.has(h.id) || this.sigOf(before.get(h.id)) !== h.sig));
     if (baseRev !== this.data.rev || stale) return { ok: false, ...this.read(haveOf(s)) };
+    const keep = new Set(s.history.map((h) => h.id));
+    if ([...before.keys()].some((id) => !keep.has(id))) {
+      if (!allowsDrop(opts, s)) throw new BadState('Refusing to delete closed meetings.');
+      if (fs.existsSync(this.file)) { fs.mkdirSync(backupDir(this.file), { recursive: true }); fs.copyFileSync(this.file, path.join(backupDir(this.file), `before-reset-${this.data.rev}-${Date.now()}.json`)); pruneBackups(backupDir(this.file)); }
+    }
     const sigs = {};
     s.history = s.history.map((h) => {
       if (h.stub) return before.get(h.id);

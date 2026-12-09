@@ -252,6 +252,10 @@
     let t = String(text || '').slice(0, 2000).replace(/[​-‍﻿]/g, ''); // a spoken sentence is never this long; a pasted page is cut
     t = t.replace(INDIC_DIGITS, (d) => String((d.charCodeAt(0) & 0x7f) - 0x66));
     t = t.replace(/(\d),(?=\d)/g, '$1'); // 1,200 -> 1200
+    // "5.000", "12.500", "1.50.000": some speech engines group thousands with dots. A dot followed by exactly
+    // three digits, or used as an Indian group separator, is a separator here (no SHG amount has paise
+    // written to three places), so it reads ₹5,000 and not ₹5.
+    t = t.replace(/(^|[^\d.])(\d{1,3}(?:\.\d{2})*\.\d{3})(?![\d.])/g, (all, pre, num) => pre + num.replace(/\./g, ''));
     if (t.includes('-')) t = t.replace(/\b(\d{1,12})\s*-\s*\1\b/g, '$1'); // "100-100" (100 each) -> 100
     t = t.replace(/(\d+(?:\.\d+)?)k\b/gi, (m, n) => String(Math.round(parseFloat(n) * 1000))); // "2k" = 2000, "1.5k" = 1500
     t = t.replace(/₹\s*/g, ' ').replace(/(\d)(rs|रु)\b/gi, '$1 ');
@@ -1097,7 +1101,26 @@
     return tokens.some((w) => yes.has(w)) ? 'yes' : null;
   }
 
-  const api = { parse, findMember, amountOf, yesNo, normalizeText, normalizeWord, readNumber, levenshtein, romanize, phoneticKey, cleanName, KEYWORDS };
+  // "nahi, byaaj 40 tha", "galat, 400": a no-word at the start, then what it should have been. Answers
+  // "Is this right?" with a correction. Returns the rest of the sentence, or null.
+  // "Sunita nahi aayi" (absent) does not start with the no-word, so it is not a correction.
+  const SAHI = new Set(['sahi', 'सही', 'theek', 'ठीक']);
+  function correction(text) {
+    if (!yesNoSets) yesNoSets = { yes: wordSet(YES_WORDS), no: wordSet(NO_WORDS), filler: wordSet(FILLER_WORDS) };
+    const tokens = normalizeText(text).split(' ').filter(Boolean);
+    let k = 0;
+    let sawNo = false;
+    // "nahi", "galat hai", "sahi nahi", "nahi ji": no-words, with "sahi" or fillers around them
+    while (k < tokens.length && k < 4 && (yesNoSets.no.has(tokens[k]) || yesNoSets.filler.has(tokens[k]) || SAHI.has(tokens[k]))) {
+      if (yesNoSets.no.has(tokens[k])) sawNo = true;
+      k++;
+    }
+    if (!sawNo || k >= tokens.length) return null;
+    const rest = tokens.slice(k).join(' ');
+    return /\d|\S/.test(rest) ? rest : null;
+  }
+
+  const api = { parse, findMember, amountOf, yesNo, correction, normalizeText, normalizeWord, readNumber, levenshtein, romanize, phoneticKey, cleanName, KEYWORDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

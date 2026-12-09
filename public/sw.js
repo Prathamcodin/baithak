@@ -7,8 +7,8 @@
 //   open app is then told, and it opens the new version when nothing is being said or typed.
 // - Fonts are the app's own (fonts/). A font file never changes at the same address, so it is saved
 //   the first time it is used, in a cache of its own that app updates keep.
-const CACHE = 'baithak-v7';
-const APP_FILES = ['./', 'index.html', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'ngo.js', 'passbook.js', 'crowd.js', 'effects.js', 'app.js', 'passbook.html',
+const CACHE = 'baithak-v8';
+const APP_FILES = ['./', 'index.html', 'boot.js', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'ngo.js', 'passbook.js', 'crowd.js', 'effects.js', 'app.js', 'passbook.html',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'fonts/base.css', 'fonts/deva.css', 'fonts/bn.css', 'fonts/ta.css', 'fonts/te.css'];
 const FONTS = 'baithak-fonts';
@@ -43,7 +43,10 @@ function refresh() {
   refreshing = (async () => {
     const cache = await caches.open(CACHE);
     const fresh = await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'no-cache' })));
-    if (!fresh.every((r) => r.ok)) return;
+    // Saved only if every file arrived and is what it should be: a Wi-Fi login page answering with "200"
+    // in place of the app's code is never kept as the app.
+    const fits = (r, f) => !/\.js$/.test(f) || /javascript/i.test(r.headers.get('content-type') || '');
+    if (!fresh.every((r, i) => r.ok && fits(r, APP_FILES[i]))) return;
     const bodies = await Promise.all(fresh.map((r) => r.clone().arrayBuffer()));
     let changed = false;
     for (let i = 0; i < APP_FILES.length && !changed; i++) {

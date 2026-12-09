@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const net = require('net');
+const zlib = require('zlib');
 const { openStore, BadState } = require('./db');
 const L = require('./public/ledger.js');
 const I = require('./public/i18n.js');
@@ -76,6 +77,9 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Strict-Transport-Security': 'max-age=15552000', // browsers ignore it over plain http
   'Permissions-Policy': 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)',
+  // Another site's window or page cannot reach into Baithak's, or load its files and data.
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
 function send(res, status, headers, body) {
@@ -300,7 +304,7 @@ async function handleSave(store, req, res) {
   }
   if (!body || !Number.isInteger(body.baseRev)) return sendJson(res, 400, { error: 'baseRev is required.' });
   try {
-    const result = store.write(body.baseRev, body.state);
+    const result = store.write(body.baseRev, body.state, { allowDrop: body.reset === true });
     if (!result.ok) return sendJson(res, 409, { rev: result.rev, updatedAt: result.updatedAt, state: result.state, sigs: result.sigs });
     return sendJson(res, 200, { rev: result.rev, updatedAt: result.updatedAt, sigs: result.sigs });
   } catch (e) {
@@ -323,6 +327,17 @@ async function handlePull(store, req, res, signing) {
   return sendJson(res, 200, { ...store.read(have), storage: store.kind, ...signing }); // the app signs passbook links with it
 }
 
+const COMPRESSIBLE = /^(text\/|application\/(json|manifest\+json)|image\/svg)/;
+// Each file is compressed once per version (its ETag) and kept, so a busy server does not redo the work.
+const gzipCache = new Map();
+function gzipped(file, etag, data) {
+  const hit = gzipCache.get(file);
+  if (hit && hit.etag === etag) return hit.body;
+  const body = zlib.gzipSync(data, { level: 9 });
+  gzipCache.set(file, { etag, body });
+  return body;
+}
+
 function serveStatic(req, res, pathname) {
   let urlPath;
   try { urlPath = decodeURIComponent(pathname); } catch (e) { return send(res, 400, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Bad path'); }
@@ -336,12 +351,22 @@ function serveStatic(req, res, pathname) {
   fs.stat(filePath, (statErr, st) => {
     if (statErr || !st.isFile()) return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not found');
     const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
-    const cacheHeaders = { 'Cache-Control': 'no-cache', ETag: etag };
+    const type = TYPES[path.extname(filePath)] || 'application/octet-stream';
+    // Text files go compressed to phones that accept it: the app's code is about a quarter of the size,
+    // so the first visit on a slow mobile network opens several times sooner.
+    const gzip = COMPRESSIBLE.test(type) && /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
+    const cacheHeaders = { 'Cache-Control': 'no-cache', ETag: etag, ...(COMPRESSIBLE.test(type) ? { Vary: 'Accept-Encoding' } : {}) };
     if (String(req.headers['if-none-match'] || '').split(/\s*,\s*/).includes(etag)) return send(res, 304, cacheHeaders);
     fs.readFile(filePath, (err, data) => {
       if (err) return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not found');
-      return send(res, 200, { 'Content-Type': TYPES[path.extname(filePath)] || 'application/octet-stream', ...cacheHeaders },
-        req.method === 'HEAD' ? undefined : data);
+      let body = data;
+      const headers = { 'Content-Type': type, ...cacheHeaders };
+      if (gzip) {
+        body = gzipped(filePath, etag, data);
+        headers['Content-Encoding'] = 'gzip';
+      }
+      headers['Content-Length'] = body.length;
+      return send(res, 200, headers, req.method === 'HEAD' ? undefined : body);
     });
   });
 }
@@ -376,11 +401,11 @@ const passbookSig = (key, payload) => crypto.createHmac('sha256', Buffer.from(ke
 // (they have no PIN); answers only yes or no, and is limited per phone.
 async function handlePassbookCheck(ctx, req, res) {
   const who = ctx.client(req);
-  if (recent(ctx.limits.checks, who, 60000).length >= 120 || recent(ctx.limits.checks, '*', 60000).length >= 1200) {
+  // Per phone only: a shared limit would let one busy sender stop every member's passbook from checking.
+  if (recent(ctx.limits.checks, who, 60000).length >= 120) {
     return sendJson(res, 429, { error: 'Too many checks. Try again in a minute.' });
   }
   note(ctx.limits.checks, who, 60000);
-  note(ctx.limits.checks, '*', 60000);
   let body;
   try {
     body = await readJson(req, 16 * 1024);
@@ -420,6 +445,9 @@ function createServer(opts) {
     passbookKey: o.passbookKey || envKey(PASSBOOK_KEY) || passbookKey(o.store ? o.keyDir : (o.keyDir || DATA_DIR)),
     client: (req) => clientKey(req, trustProxy),
   };
+  // Phones sign links with a key made from the stored key and the group PIN: everyone who has the PIN
+  // can sign (they can change the ledger anyway), and a new PIN retires the key on every old phone.
+  if (pin) ctx.passbookKey = crypto.createHmac('sha256', Buffer.from(ctx.passbookKey, 'hex')).update('pin:' + pin, 'utf8').digest('hex');
   const { limits } = ctx;
   // Without a PIN anyone on the network could read the key and make "checked" passbooks, so links are
   // signed (and shown as checked) only when the ledger has a PIN.
@@ -443,12 +471,14 @@ function createServer(opts) {
     try { pathname = new URL(req.url, 'http://localhost').pathname; } catch (e) { return sendJson(res, 400, { error: 'Bad request.' }); }
     const m = req.method;
     if (pathname === '/api/health') return sendJson(res, 200, { ok: true, storage: store.kind });
-    if (pathname === '/api/config') {
-      return sendJson(res, 200, { smsConfigured: Boolean(ctx.sms.key && ctx.sms.url), storage: store.kind, pinRequired: Boolean(pin), wispr: Boolean(ctx.wispr.key) });
-    }
     if (pathname.startsWith('/api/')) {
       if (!pin && !hostAllowed(hostName(req.headers.host), allowedHosts)) {
         return sendJson(res, 403, { error: `The ledger does not answer at "${hostName(req.headers.host)}": set ACCESS_PIN, or add the name to ALLOWED_HOSTS.` });
+      }
+      // Asked before the PIN (the app must know whether to ask for one), but after the host check, so a
+      // page on another site cannot learn which keys this server has.
+      if (pathname === '/api/config') {
+        return sendJson(res, 200, { smsConfigured: Boolean(ctx.sms.key && ctx.sms.url), storage: store.kind, pinRequired: Boolean(pin), wispr: Boolean(ctx.wispr.key) });
       }
       if (m !== 'GET' && m !== 'HEAD') {
         if (!isJson(req)) return sendJson(res, 415, { error: 'Send JSON.' });

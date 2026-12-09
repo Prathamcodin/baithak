@@ -4,16 +4,22 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Baithak · बैठक</title>
-  <meta name="description" content="Voice-first ledger for women's self-help group meetings, in six Indian languages" />
+  <meta name="description" content="Voice-first ledger for women's self-help group meetings, in seven Indian languages" />
   <meta name="theme-color" content="#ffb72b" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <script src="boot.js"></script>
   <link rel="stylesheet" href="styles.css" />
+  <!-- Latin and Devanagari faces start loading with the page, not after the app's code has run.
+       Each face downloads only when its letters are on screen. -->
+  <link rel="stylesheet" href="fonts/base.css" />
+  <link rel="stylesheet" href="fonts/deva.css" />
 </head>
 <body>
+  <div class="boot" id="boot" aria-hidden="true"><span class="logo">बै</span></div>
   <div class="shell" id="shell">
     <aside class="sidebar" aria-label="Navigation">
       <a class="brand" href="#/home">

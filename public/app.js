@@ -434,16 +434,39 @@
   let pendingRemote = null;
   let lastSaved = null;
   // The PIN is kept on this phone, or only until the app is closed if "remember" was not ticked.
+  // A remembered PIN is forgotten after 30 days, so a lost or passed-on phone does not open the ledger for ever.
   let memoryPin = '';
-  function getPin() {
-    try { return localStorage.getItem('baithak.pin') || sessionStorage.getItem('baithak.pin') || memoryPin; } catch (e) { return memoryPin; }
+  const PIN_DAYS = 30;
+  function rememberedPin() {
+    let raw = null;
+    try { raw = localStorage.getItem('baithak.pin'); } catch (e) { return ''; }
+    if (!raw) return '';
+    let kept = null;
+    try { kept = JSON.parse(raw); } catch (e) { /* an older version kept the PIN as plain text */ }
+    if (!kept || typeof kept !== 'object' || typeof kept.p !== 'string') {
+      kept = { p: raw, t: Date.now() }; // start its 30 days now
+      try { localStorage.setItem('baithak.pin', JSON.stringify(kept)); } catch (e) { /* ignore */ }
+    }
+    if (!(Date.now() - Number(kept.t) < PIN_DAYS * 86400000)) {
+      try { localStorage.removeItem('baithak.pin'); localStorage.removeItem('baithak-pbkey'); } catch (e) { /* ignore */ }
+      return '';
+    }
+    return kept.p;
   }
+  function getPin() {
+    const kept = rememberedPin();
+    if (kept) return kept;
+    try { return sessionStorage.getItem('baithak.pin') || memoryPin; } catch (e) { return memoryPin; }
+  }
+  const pinRemembered = () => Boolean(rememberedPin());
   function setPin(pin, keep) {
     memoryPin = pin;
     try {
       localStorage.removeItem('baithak.pin');
       sessionStorage.removeItem('baithak.pin');
-      if (pin) (keep ? localStorage : sessionStorage).setItem('baithak.pin', pin);
+      if (pin && keep) localStorage.setItem('baithak.pin', JSON.stringify({ p: pin, t: Date.now() }));
+      else if (pin) sessionStorage.setItem('baithak.pin', pin);
+      if (!pin || !keep) localStorage.removeItem('baithak-pbkey'); // the signing key is kept only as long as the PIN is
     } catch (e) { /* storage blocked: kept in memory */ }
   }
   async function api(method, url, body, ms) {
@@ -501,12 +524,14 @@
       const sig = sigOf(h);
       return known[h.id] === sig ? { id: h.id, stub: true, sig } : h;
     });
-    const res = await api('PUT', '/api/state', { baseRev: sync.rev, state: body }, 30000);
+    const reset = resetPending && !body.history.length;
+    const res = await api('PUT', '/api/state', { baseRev: sync.rev, state: body, ...(reset ? { reset: true } : {}) }, 30000);
     pushing = false;
     if (!res) { setSync('offline'); return; }
     if (res.status === 200 && res.data && Number.isInteger(res.data.rev)) {
       hasServer = true;
       sync.rev = res.data.rev;
+      if (reset) resetPending = false;
       // The server now holds exactly what was sent: remember the fingerprint of each closed meeting there.
       const got = res.data.sigs || {};
       const sigs = {};
@@ -524,10 +549,19 @@
     if (res.status === 429) { pinLockedOut(); return; }
     if (res.status === 404 || res.status === 405) { hasServer = false; setSync('local'); return; }
     if (!res.data || res.status >= 500) { setSync('offline'); schedulePush(15000); return; } // a proxy error page or a restart: kept here, tried again
+    // This phone's copy would have removed closed meetings another phone saved (two meetings closed on
+    // two phones while offline). The server's ledger is taken; what only this phone had is kept aside.
+    if (res.status === 400 && res.data && /closed meetings/.test(String(res.data.error))) {
+      const full = await fetchLedger(30000);
+      if (full && full.status === 200 && full.data && full.data.state) { adopt(full.data, true); return; }
+    }
     if (res.status === 400 && !refusedShown) { refusedShown = true; toast(tt('sync_refused')); } // the server refused this ledger
     setSync('offline'); // refused or failed: everything is still safe on this device
   }
   let refusedShown = false;
+  // Set by Start over: the next save may remove the closed meetings. The server refuses any other save
+  // that would, so an old or broken copy of the app can never wipe the group's records.
+  let resetPending = false;
   // Closed meetings this device already has come back from the server as {id, stub, sig}: they are
   // filled in from here. Null if one of them changed here meanwhile (then the whole ledger is asked for).
   function filled(remote) {
@@ -546,19 +580,22 @@
   // The server's ledger, without the closed meetings this device already has. Falls back to the whole
   // ledger on an older server.
   // The server's key for signing passbook links: kept on this phone so links made offline are signed too.
+  // It is kept exactly as long as the PIN is (on the phone if the PIN is remembered, otherwise until the
+  // app is closed), and the server makes it from the PIN, so a new group PIN also means a new key.
   const PB_KEY = 'baithak-pbkey';
-  let pbKey = (() => { try { return localStorage.getItem(PB_KEY) || ''; } catch (e) { return ''; } })();
+  const pbStore = () => (pinRemembered() ? localStorage : sessionStorage);
+  let pbKey = (() => { try { return pbStore().getItem(PB_KEY) || ''; } catch (e) { return ''; } })();
   const keepKey = (r) => {
     // A ledger that answers without a key has no PIN: its links are no proof, so this phone stops signing.
     if (r && r.status === 200 && r.data && Number.isInteger(r.data.rev) && !('passbookKey' in r.data) && pbKey) {
       pbKey = '';
-      try { localStorage.removeItem(PB_KEY); } catch (e) { /* nothing kept */ }
+      try { localStorage.removeItem(PB_KEY); sessionStorage.removeItem(PB_KEY); } catch (e) { /* nothing kept */ }
       return;
     }
     const k = r && r.data && r.data.passbookKey;
     if (typeof k !== 'string' || !/^[0-9a-f]{64}$/.test(k) || k === pbKey) return;
     pbKey = k;
-    try { localStorage.setItem(PB_KEY, k); } catch (e) { /* not kept: links made offline later are not signed */ }
+    try { localStorage.removeItem(PB_KEY); pbStore().setItem(PB_KEY, k); } catch (e) { /* not kept: links made offline later are not signed */ }
   };
   async function fetchLedger(ms) {
     const have = {};
@@ -840,7 +877,9 @@
     root.querySelectorAll('[data-count]').forEach((el) => {
       const key = el.dataset.key;
       const to = Number(el.dataset.count);
-      const from = countPrev[key] !== undefined ? countPrev[key] : entering ? 0 : to;
+      // A number rolls only when it really changed: a page opens with its amounts already in place,
+      // never a row of ₹0 that fills in afterwards.
+      const from = countPrev[key] !== undefined ? countPrev[key] : to;
       countPrev[key] = to;
       const { fmt, total } = el.dataset;
       if (from === to || reduceMotion) { el.textContent = fmtCount(to, fmt, total); return; }
@@ -1294,8 +1333,15 @@
     pendingPick = pickFor(text, parsed);
     pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, ...(batch.funds ? { funds: batch.funds } : {}), notes, ...(pendingPick ? { pick: pendingPick.id } : {}) });
     speak(I.readBack(state.lang, state.group, batch) + (asking ? ' ' + tt('n_confirm_q') : ''));
+    buzz(notes.some((n) => n.level === 'warn' || n.level === 'ask' && n.code !== 'confirm_q') ? 'check' : stored ? 'ok' : 'check');
     save();
     render();
+  }
+  // A phone in the bookkeeper's hand says what happened without her looking: one short tick when an entry
+  // is written, two when something needs checking. Phones and browsers without vibration just skip it.
+  function buzz(kind) {
+    if (reduceMotion || typeof navigator.vibrate !== 'function') return;
+    try { navigator.vibrate(kind === 'ok' ? 25 : [30, 70, 30]); } catch (e) { /* not allowed here */ }
   }
   // Baithak asked whose entry it was ("Swami" matched no one; "Saumya" sounds like two members): the
   // members it could be are shown as buttons under the question, and the entry waits for a tap.
@@ -1360,6 +1406,59 @@
     render();
   }
 
+  // "Is this right?" answered with a correction: "nahi, byaaj 40 tha", "galat, 400", "nahi, Rekha 600 kist".
+  // The sentence being asked about is taken out and recorded again with the corrected amount or type,
+  // read back, and asked about once more. Anything it cannot match to one entry is left alone (false).
+  function correctedEntries(batch, rest) {
+    const r = P.parse(rest, state.group.members);
+    const entries = batch.entries.map((e) => ({ memberId: e.memberId, type: e.type, amount: e.amount }));
+    if (!entries.length) return null;
+    let changed = false;
+    const fix = (pick, change) => {
+      const hits = entries.filter(pick);
+      if (hits.length !== 1) return false;
+      Object.assign(hits[0], change);
+      changed = true;
+      return true;
+    };
+    const only = () => entries.length === 1;
+    for (const e of r.entries) {
+      if (fix((x) => x.memberId === e.memberId && x.type === e.type, { amount: e.amount })) continue;
+      if (fix((x) => x.memberId === e.memberId, { type: e.type, amount: e.amount })) continue;
+      if (only() && fix(() => true, { memberId: e.memberId, type: e.type, amount: e.amount })) continue;
+      return null;
+    }
+    for (const i of r.issues) {
+      if (!(i.amount > 0)) continue;
+      if (i.kind === 'no_name' && i.type && i.type !== 'attendance') {
+        if (fix((x) => x.type === i.type, { amount: i.amount }) || (only() && fix(() => true, { type: i.type, amount: i.amount }))) continue;
+        return null;
+      }
+      if (i.kind === 'no_type') {
+        if (i.memberId ? fix((x) => x.memberId === i.memberId, { amount: i.amount }) : only() && fix(() => true, { amount: i.amount })) continue;
+        return null;
+      }
+    }
+    return changed ? entries : null;
+  }
+  function correctConfirm(input, alts) {
+    const id = pendingConfirm;
+    const batch = state.meeting.batches.find((b) => b.id === id);
+    if (!batch || (batch.funds || []).length) return false; // group-fund sentences are corrected by removing them
+    for (const t of [input, ...(alts || [])]) {
+      const rest = P.correction(t);
+      const entries = rest && correctedEntries(batch, rest);
+      if (!entries) continue;
+      pushFeed({ role: 'user', text: String(input).trim() });
+      for (const f of state.feed) if (f.batchId === id) f.notes = (f.notes || []).filter((n) => n.code !== 'confirm_q');
+      pendingConfirm = null;
+      if (!removeBatchById(id)) return true; // it could not be taken out (later entries depend on it): nothing changes
+      record(`${batch.text} → ${String(input).trim()}`, { command: null, entries, attendance: batch.attendance || [], issues: [], fuzzy: [], unknown: [], exclude: [], paise: false }, true);
+      return true;
+    }
+    return false;
+  }
+
   // Speech recognition offers a few readings of what was said. The first one the ledger fully
   // understands wins; if none is clear, the first reading is used and the app asks again.
   function bestReading(text, alts) {
@@ -1384,6 +1483,7 @@
     if (pendingConfirm) {
       const answer = fromNote ? null : [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
       if (answer) { pushFeed({ role: 'user', text: String(input).trim() }); answerConfirm(answer === 'yes'); return; }
+      if (!fromNote && correctConfirm(input, alts)) return;
       pendingConfirm = null; // the next entry was said instead: the last one stands
       for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q');
     }
@@ -1997,7 +2097,7 @@
         const mark = st === 'saved' ? icon('check') : st === 'absent' ? icon('x') : esc(nm(m)[0]);
         const away = st === 'saved' && r.attendance === false; // the saving came with someone else
         const sub = st === 'saved' ? R(r.saving) + (away ? ' · ' + tt('absent') : '') : st === 'absent' ? tt('absent') : st === 'came' ? tt('present') : '';
-        return `<button class="tick ${st}${away ? ' away' : ''}${lastTouched.has(m.id) ? ' pop' : ''}" data-tick="${m.id}" title="${esc(nm(m))}${away ? ' · ' + esc(tt('saved_absent')) : ''}">
+        return `<button class="tick ${st}${away ? ' away' : ''}${lastTouched.has(m.id) ? ' pop' : ''}" data-tick="${esc(m.id)}" title="${esc(nm(m))}${away ? ' · ' + esc(tt('saved_absent')) : ''}">
           <span class="tk"${st === 'open' || st === 'came' ? ` style="background:${avatarColor(m.id)}"` : ''}>${mark}</span>
           <span class="tn">${esc(nm(m))}</span><small>${esc(sub)}</small></button>`;
       }).join('')}</div>
@@ -2495,7 +2595,7 @@
         }
         return `<td class="${c.state}${c.absent ? ' away' : ''}${cols[i].live ? ' live' : ''}"${c.absent ? ` title="${esc(tt('saved_absent'))}"` : ''}>${mark(c)}</td>`;
       }).join('');
-      return `<tr><th scope="row" class="who"><a href="#/members/${r.id}"><span class="avatar xs" style="background:${avatarColor(r.id)}">${esc(nm(m)[0])}</span><span class="nm">${esc(nm(m))}</span></a></th>${cells}<td class="reg-sum"><b>${r.saved}</b>/${r.of}</td></tr>`;
+      return `<tr><th scope="row" class="who"><a href="#/members/${esc(r.id)}"><span class="avatar xs" style="background:${avatarColor(r.id)}">${esc(nm(m)[0])}</span><span class="nm">${esc(nm(m))}</span></a></th>${cells}<td class="reg-sum"><b>${r.saved}</b>/${r.of}</td></tr>`;
     }).join('');
     const foot = `<tr><th scope="row" class="who">${esc(tt('legend_saved'))}</th>${reg.footer.map((f, i) => `<td class="${cols[i].live ? 'live' : ''}"><b>${f.saved}</b><small>${esc(k(f.amount))}</small></td>`).join('')}<td class="reg-sum"></td></tr>`;
     return {
@@ -3011,6 +3111,7 @@
           b.querySelector('[data-a=no]').onclick = closeModal;
           b.querySelector('[data-a=yes]').onclick = () => {
             state = fresh(state.lang);
+            resetPending = true;
             location.hash = '#/home';
             lastTouched = new Set();
             feedSeen = 0;
@@ -3071,11 +3172,12 @@
     toast(tt('sample_ready'));
   }
 
+  let obDrawn = '';
   function renderOnboarding() {
     const ob = $('onboard');
-    if (state.onboarded || route().page === 'ngo') { ob.hidden = true; ob.innerHTML = ''; return; } // the NGO view needs no group of its own
+    if (state.onboarded || route().page === 'ngo') { ob.hidden = true; ob.innerHTML = ''; obDrawn = ''; return; } // the NGO view needs no group of its own
     ob.hidden = false;
-    if (pinJoin) { renderJoin(ob); return; }
+    if (pinJoin) { obDrawn = ''; renderJoin(ob); return; }
     const step = state.setupStep || 0;
     const g = state.group;
     const dots = `<div class="ob-steps">${[0, 1, 2].map((i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}<span>${esc(tt('step_n', { n: step + 1, t: 3 }))}</span></div>`;
@@ -3118,12 +3220,17 @@
           </form>
           <div id="obHeard" aria-live="polite"></div>
           <p class="ob-tip">${esc(tt('add_many_hint'))}</p>
-          <div class="ob-names">${g.members.length ? g.members.map((m) => `<span class="ob-name"><i style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</i>${esc(nm(m))}<button data-del="${m.id}" aria-label="${esc(tt('remove_member'))}">×</button></span>`).join('') : `<span class="ob-tip">${esc(tt('no_members_yet'))}</span>`}</div>
+          <div class="ob-names">${g.members.length ? g.members.map((m) => `<span class="ob-name"><i style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</i>${esc(nm(m))}<button data-del="${esc(m.id)}" aria-label="${esc(tt('remove_member'))}">×</button></span>`).join('') : `<span class="ob-tip">${esc(tt('no_members_yet'))}</span>`}</div>
         </div>
         ${dots}
         <div class="ob-actions"><button class="btn glass lg" id="obBack">${icon('left')}${esc(tt('back'))}</button><button class="btn primary lg" id="obNext" ${g.members.length ? '' : 'disabled'}>${esc(tt('finish'))} ${icon('arrow')}</button></div>`;
     }
-    ob.innerHTML = `<div class="ob-card">${body}</div>`;
+    // Drawn again only if something on it changed: a second draw right after opening would replace the
+    // button a finger is already on, and would empty a box being typed in.
+    const html = `<div class="ob-card">${body}</div>`;
+    if (html === obDrawn && ob.firstElementChild) return;
+    obDrawn = html;
+    ob.innerHTML = html;
     const go = (n) => { state.setupStep = n; save(); renderOnboarding(); if (window.BaithakCrowd) window.BaithakCrowd.scan(); };
     ob.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { state.lang = b.dataset.lang; loadFonts(state.lang); save(); renderOnboarding(); render(); }; });
     const keepGroup = (form) => {
@@ -3589,11 +3696,16 @@
     view.classList.remove('enter');
     view.innerHTML = pageData.html;
     if (entering) {
-      void view.offsetWidth;
-      view.classList.add('enter');
+      // The first page after the app opens is shown at once; moving between pages gets a short rise.
+      if (lastRouteKey) {
+        void view.offsetWidth;
+        view.classList.add('enter');
+      }
       window.scrollTo(0, 0);
       lastRouteKey = key;
     }
+    const boot = $('boot');
+    if (boot) boot.remove();
     $('pageTitle').textContent = pageData.title;
     $('pageSub').textContent = pageData.sub || '';
     document.title = `${pageData.title} · Baithak`;
@@ -3611,7 +3723,8 @@
   // The fonts are served by Baithak itself (public/fonts), so no visitor's address goes to Google.
   // Anek and Hind (Latin, Devanagari), plus each script's own Anek and Hind for the other languages.
   const FONT_FAMILIES = { base: ['base'], hi: ['deva'], mr: ['deva'], bn: ['bn'], ta: ['ta'], te: ['te'] };
-  const fontsAsked = new Set();
+  // index.html already links some of them, so they are not asked for twice.
+  const fontsAsked = new Set([...document.querySelectorAll('link[href^="fonts/"]')].map((l) => l.getAttribute('href').slice(6, -4)));
   function loadFonts(lang) {
     const families = [...FONT_FAMILIES.base, ...(FONT_FAMILIES[lang] || [])].filter((f) => !fontsAsked.has(f));
     if (!families.length) return;

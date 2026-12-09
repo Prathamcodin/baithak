@@ -212,6 +212,33 @@ test('app files: an ETag lets the browser and the service worker skip unchanged 
   } finally { s.close(); }
 });
 
+test('app files: text goes compressed to phones that accept it, pictures and fonts as they are', async () => {
+  const zlib = require('zlib');
+  const fs = require('fs');
+  const path = require('path');
+  const s = await start({});
+  try {
+    const raw = await new Promise((resolve, reject) => {
+      require('http').get({ host: '127.0.0.1', port: s.port, path: '/app.js', headers: { 'Accept-Encoding': 'gzip, deflate, br' } }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ headers: res.headers, body: Buffer.concat(chunks) }));
+      }).on('error', reject);
+    });
+    assert.equal(raw.headers['content-encoding'], 'gzip');
+    assert.equal(raw.headers.vary, 'Accept-Encoding');
+    const original = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'));
+    assert.ok(raw.body.length < original.length / 2, 'compressed to under half');
+    assert.ok(zlib.gunzipSync(raw.body).equals(original), 'unzips to the same file');
+    const plain = await call(s.port, 'GET', '/app.js');
+    assert.equal(plain.headers['content-encoding'], undefined, 'not compressed when not asked for');
+    const png = await call(s.port, 'GET', '/icon-192.png', { headers: { 'Accept-Encoding': 'gzip' } });
+    assert.equal(png.headers['content-encoding'], undefined);
+    assert.equal(png.headers['cross-origin-resource-policy'], 'same-origin');
+    assert.equal(png.headers['cross-origin-opener-policy'], 'same-origin');
+  } finally { s.close(); }
+});
+
 test('saves and pulls are limited per phone, and the answer says the server is busy, not a PIN lockout', async () => {
   const s = await start({ pin: '246810', trustProxy: true });
   const pull = (ip) => call(s.port, 'POST', '/api/pull', { headers: { ...JSON_TYPE, 'X-Forwarded-For': ip, 'X-Baithak-Pin': '246810' }, body: { have: {} } });

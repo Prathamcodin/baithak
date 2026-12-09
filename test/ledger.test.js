@@ -585,3 +585,21 @@ test('review 5: a member added on the phone that lost the merge comes along with
   assert.ok(n.includes('Next meeting at the school') && n.includes('Bank visit on Monday'), n);
   assert.equal(L.mergeLedgers(L.mergeLedgers(c, d), d).meeting.notes, n, 'merging again adds nothing twice');
 });
+
+test('a tiny loan or repayment is kept but asked about: the "hazaar" was probably lost', () => {
+  const b = say(fresh(), L.newMeeting(), 'Geeta ko 2 loan');
+  const n = b.notes.find((x) => x.code === 'tiny_amount');
+  assert.ok(n, 'warned');
+  assert.equal(n.p.real, 2000);
+  assert.equal(b.entries[0].amount, 2, 'what was said is still what is written');
+  assert.ok(!codes(say(fresh(), L.newMeeting(), 'Geeta ko 2000 loan')).includes('tiny_amount'));
+  assert.ok(!codes(say(fresh(), L.newMeeting(), 'Geeta 20 bachat')).includes('tiny_amount'), 'savings have their own check');
+});
+
+test('dotted thousands from a speech engine ("5.000") are read as thousands, not rupees', () => {
+  const g = fresh();
+  const name = g.members[0].name;
+  for (const [said, amount] of [['5.000', 5000], ['12.500', 12500], ['1.50.000', 150000], ['2.5 hazaar', 2500]]) {
+    assert.equal(parse(`${name} ${said} bachat`, g.members).entries[0].amount, amount, said);
+  }
+});

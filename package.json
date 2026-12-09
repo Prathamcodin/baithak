@@ -1,7 +1,7 @@
 {
   "name": "baithak",
   "version": "1.0.0",
-  "description": "Voice-first ledger for women's self-help group (SHG) meetings in six Indian languages",
+  "description": "Voice-first ledger for women's self-help group (SHG) meetings in seven Indian languages",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
