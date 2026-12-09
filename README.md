@@ -282,6 +282,23 @@ For Docker or `npm start` (all settings go in `.env`; see `.env.example`):
 
 ## How it works
 
+```mermaid
+flowchart LR
+  Voice["Speech: Wispr Flow<br/>or the browser"] --> Parser["parser.js<br/>names, numbers, types"]
+  Typed["Typed sentence"] --> Parser
+  Parser --> Ledger["ledger.js<br/>money maths and checks"]
+  Ledger --> Confirm{"Large amount or<br/>'Is this right?'"}
+  Confirm -- "haan" --> Record["Meeting record"]
+  Confirm -- "nahi" --> Undo["Taken out"]
+  Record --> Speak["Read back aloud<br/>in her language"]
+  Record --> Phone[("Phone copy<br/>works offline")]
+  Phone <-- "sync with revision check" --> Server["server.js"]
+  Server --> DB[("SQLite or JSON")]
+  Record --> Seal["Seal: SHA-256 chain<br/>sent on WhatsApp"]
+```
+
+More detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 - `public/parser.js` turns a sentence into entries: member names in every script (with endings like मीनाला, মীনাকে, மீனாவுக்கு, మీనాకు), number words, keywords for saving, repayment, interest, loan, fine and attendance, and commands, in seven languages. It never guesses: an amount without a name or type becomes a question back to the user.
 - `public/ledger.js` keeps the meeting state, does the money maths, runs the checks, builds the savings register and closes meetings into records. It returns check codes, not text.
 - `public/i18n.js` turns those codes, labels and spoken replies into each language.
