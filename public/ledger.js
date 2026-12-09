@@ -379,6 +379,8 @@
       m.savings = s.rows[m.id].savingsAfter;
       m.loan = s.rows[m.id].loanAfter;
     }
+    // UPI payments went through the group's bank account: the box carries forward only the cash.
+    const boxCash = s.cash - s.upiNet;
     const record = {
       id: meeting.id || uid('mt'),
       date: meeting.date || localDate(),
@@ -386,7 +388,7 @@
       closedAt: new Date().toISOString(),
       totals: s.totals,
       openingCash: group.openingCash,
-      closingCash: s.cash,
+      closingCash: boxCash,
       savingsTotal: s.savingsTotal,
       loansTotal: s.loansTotal,
       batches: JSON.parse(JSON.stringify(meeting.batches)),
@@ -401,7 +403,7 @@
     }
     if (Object.keys(funds).length) record.funds = funds;
     group.funds = Object.fromEntries(FUND_SOURCES.map((src) => [src, s.funds[src].after]));
-    group.openingCash = s.cash;
+    group.openingCash = boxCash;
     history.unshift(record);
     return record;
   }
@@ -456,15 +458,21 @@
     const rf = isObj(record.funds) ? record.funds : {};
     const funds = FUND_SOURCES.filter((src) => isObj(rf[src])).map((src) => ({ source: src, before: num(rf[src].before), in: num(rf[src].in),
       repay: num(rf[src].repay), interest: num(rf[src].interest), after: num(rf[src].after) }));
-    const receipts = num(t.saving) + num(t.repay) + num(t.interest) + num(t.fine) + funds.reduce((a, f) => a + f.in, 0);
-    const payments = num(t.loan) + num(t.withdraw) + funds.reduce((a, f) => a + f.repay + f.interest, 0);
+    // Money paid by UPI went in and out of the group's bank account, not the cash box: a bank line, not cash.
+    const bank = { in: 0, out: 0 };
+    for (const b of Array.isArray(record.batches) ? record.batches : []) {
+      if (b.mode !== 'upi') continue;
+      for (const e of b.entries || []) if (TYPES.includes(e.type)) bank[OUT.has(e.type) ? 'out' : 'in'] += num(e.amount);
+    }
+    const receipts = num(t.saving) + num(t.repay) + num(t.interest) + num(t.fine) + funds.reduce((a, f) => a + f.in, 0) - bank.in;
+    const payments = num(t.loan) + num(t.withdraw) + funds.reduce((a, f) => a + f.repay + f.interest, 0) - bank.out;
     const opening = num(record.openingCash);
     const closing = num(record.closingCash);
     const gap = closing - (opening + receipts - payments);
     const oldest = (history || [record]).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.closedAt || '').localeCompare(String(b.closedAt || '')));
     const at = oldest.findIndex((h) => h.id === record.id);
     return { date: record.date, number: at < 0 ? null : at + 1, rows: out, totals, funds,
-      cash: { opening, receipts, payments, closing, balanced: gap === 0, gap } };
+      cash: { opening, receipts, payments, closing, balanced: gap === 0, gap }, bank };
   }
 
   // One cell of the register: saved (a tick), came without saving, absent, not marked,

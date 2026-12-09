@@ -80,3 +80,43 @@ test('lokos sheet: every label exists in all six languages', () => {
     assert.ok(I.STRINGS[k], `${k} missing`);
   }
 });
+
+test('UPI money is in the bank after closing: the next count expects only the box, the cash book lists UPI apart', () => {
+  const DEMO = require('./fixtures.js');
+  const g = JSON.parse(JSON.stringify(DEMO.group));
+  const history = [];
+  const mt = L.newMeeting('2026-12-10');
+  for (const said of ['Rekha 500 kist UPI se', 'Sunita 100 bachat']) L.applyParsed(g, mt, said, P.parse(said, g.members));
+  assert.equal(L.cashCheck(g, mt, 4300).diff, 0);
+  const rec = L.closeMeeting(g, mt, history);
+  assert.equal(rec.closingCash, 4300, 'the box: 4,200 + 100 saving');
+  assert.equal(g.members.find((m) => m.id === 'm2').loan, 2500, 'the UPI repayment still lowers her loan');
+  const sheet = L.lokosSheet(g, rec, history);
+  assert.deepEqual(sheet.cash, { opening: 4200, receipts: 100, payments: 0, closing: 4300, balanced: true, gap: 0 });
+  assert.deepEqual(sheet.bank, { in: 500, out: 0 });
+  assert.equal(L.cashCheck(g, L.newMeeting('2026-12-17'), 4300).diff, 0, 'not ₹500 short at the next meeting');
+  for (const lang of I.LANGS.map((l) => l.code)) assert.ok(!/[{}]/.test(I.t(lang, 'lk_upi_bank', { i: '₹500', o: '₹0' })), lang);
+});
+
+test('UPI after closing survives the database: read back, the cash book still balances', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { openStore } = require('../db.js');
+  const DEMO = require('./fixtures.js');
+  const g = JSON.parse(JSON.stringify(DEMO.group));
+  const history = [];
+  const mt = L.newMeeting('2026-12-10');
+  for (const said of ['Rekha 500 kist UPI se', 'Meena 1000 loan UPI se', 'Sunita 100 bachat']) L.applyParsed(g, mt, said, P.parse(said, g.members));
+  L.closeMeeting(g, mt, history);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'baithak-upi-'));
+  const store = openStore(dir, { kind: 'sqlite' });
+  try {
+    assert.equal(store.write(0, { group: g, meeting: L.nextMeeting(), history }).ok, true);
+    const back = store.read().state;
+    const sheet = L.lokosSheet(back.group, back.history[0], back.history);
+    assert.equal(sheet.cash.closing, 4300);
+    assert.equal(sheet.cash.balanced, true);
+    assert.deepEqual(sheet.bank, { in: 500, out: 1000 });
+  } finally { store.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -3004,6 +3004,7 @@
             ${kv(tf('lk_payments'), '− ' + R(sh.cash.payments))}
             ${kv(tf('lk_closing'), R(sh.cash.closing))}
           </div>
+          ${sh.bank.in || sh.bank.out ? `<p class="hint">${esc(tf('lk_upi_bank', { i: R(sh.bank.in), o: R(sh.bank.out) }))}</p>` : ''}
           ${sh.funds.length ? `<h3>${esc(tf('fund_title'))}</h3><div class="lk-scroll" tabindex="0" role="region" aria-label="${esc(tf('fund_title'))}"><table class="bf-table lk-funds"><thead><tr><th></th><th class="n">${esc(tf('fund_before'))}</th><th class="n">${esc(tf('fund_kind_in'))}</th><th class="n">${esc(tf('fund_kind_repay'))}</th><th class="n">${esc(tf('fund_kind_interest'))}</th><th class="n">${esc(tf('fund_after'))}</th></tr></thead><tbody>${sh.funds.map((f) => `<tr><th scope="row">${esc(I.fundName(lang, f.source))}</th><td class="n">${R(f.before)}</td><td class="n">${R(f.in)}</td><td class="n">${R(f.repay)}</td><td class="n">${R(f.interest)}</td><td class="n"><b>${R(f.after)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
           <p class="lk-check ${sh.cash.balanced ? 'ok' : 'bad'}">${icon(sh.cash.balanced ? 'check' : 'alert')}<span>${esc(sh.cash.balanced ? tf('lk_balanced') : tf('lk_gap', { v: R(Math.abs(sh.cash.gap)) }))}</span></p>
         </section>
