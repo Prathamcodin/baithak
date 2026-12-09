@@ -4009,6 +4009,8 @@
         e.preventDefault();
         const pw = b.querySelector('#bkPw').value;
         const { feed: _f, ...book } = clone(state);
+        // Groups added to the NGO list and visit notes live only on this phone: the backup carries them too.
+        if (ngoStore.added.length || Object.keys(ngoStore.notes).length) book.ngo = clone(ngoStore);
         const file = await T.sealBackup(book, pw || '');
         saveFile(`baithak-backup-${L.localDate()}.json`, file, 'application/json');
         logAct('backup', pw ? 'with password' : 'no password');
@@ -4044,7 +4046,9 @@
     reader.readAsText(file);
   }
   function confirmRestore(got) {
-    const fixed = repair(clone(got.data));
+    const { ngo, ...book } = clone(got.data) || {};
+    const ngoOk = ngo && Array.isArray(ngo.added) && ngo.notes && typeof ngo.notes === 'object' && !Array.isArray(ngo.notes);
+    const fixed = repair(book);
     if (!fixed) { closeModal(); toast(tt('restore_bad')); return; }
     openModal(`<div><h3>${esc(tt('restore_q', { date: fmtDate(String(got.made || '').slice(0, 10) || L.localDate()) }))}</h3></div>
       <div class="modal-actions"><button class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn primary" data-a="yes">${esc(tt('backup_restore'))}</button></div>`, (b) => {
@@ -4053,6 +4057,7 @@
         // The phone's copy before the restore is kept aside, like any copy that is replaced.
         try { localStorage.setItem('baithak.before-restore', JSON.stringify(state)); } catch (e) { /* no room */ }
         state = { ...fixed, feed: [], lang: state.lang };
+        if (ngoOk) { ngoStore = ngo; ngoSave(); ngoDemo = null; }
         lastTouched = new Set();
         feedSeen = 0;
         logAct('restore', got.sealed ? 'sealed' : 'plain');
