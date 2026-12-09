@@ -484,7 +484,11 @@ test('review 5: "and" inside an amount, savaa, Kannada "except", ₹80 in Kannad
   const { amountOf } = require('../public/parser.js');
   assert.deepEqual(entries('Rekha paid five hundred and twenty savings'), [['m2', 'saving', 520]]);
   assert.deepEqual(entries('Rekha two thousand and five hundred savings'), [['m2', 'saving', 2500]]);
-  assert.deepEqual(entries('Rekha ne ek sau aur bees bachat'), [['m2', 'saving', 120]]);
+  // Hindi "aur" between amounts is ambiguous in a meeting, so it is asked about, never joined
+  assert.ok(!entries('Rekha ne ek sau aur bees bachat').some((e) => e[2] === 120), '"ek sau aur bees" is not joined into 120');
+  const kistByaaj = p('Rekha paanch sau aur bees byaaj');
+  assert.deepEqual(kistByaaj.entries.map((e) => [e.memberId, e.type, e.amount]), [['m2', 'interest', 20]], 'not 520 interest');
+  assert.ok(kistByaaj.issues.some((i) => i.kind === 'no_type' && i.amount === 500), 'the 500 is asked about');
   assert.deepEqual([amountOf('three hundred and fifty'), amountOf('two thousand and five hundred')], [350, 2500]);
   assert.deepEqual(entries('Rekha ne do sau aur Sunita ne teen sau bachat'), [['m1', 'saving', 300], ['m2', 'saving', 200]], '"aur" between two members still splits');
   assert.deepEqual(entries('Rekha ne savaa do sau bachat'), [['m2', 'saving', 225]]);

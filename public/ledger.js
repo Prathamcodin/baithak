@@ -98,7 +98,13 @@
     let fundNet = 0;
     for (const f of Object.values(funds)) fundNet += f.in - f.repay - f.interest;
     const cash = group.openingCash + totals.saving + totals.repay + totals.interest + totals.fine - totals.loan - totals.withdraw + fundNet;
-    return { rows, totals, cash, savingsTotal, loansTotal, funds };
+    // Money that moved by UPI at this meeting went through the group's bank account, so the cash box will not have it.
+    let upiNet = 0;
+    for (const b of meeting.batches) {
+      if (b.mode !== 'upi') continue;
+      for (const e of b.entries) if (rows[e.memberId] && TYPES.includes(e.type)) upiNet += OUT.has(e.type) ? -e.amount : e.amount;
+    }
+    return { rows, totals, cash, savingsTotal, loansTotal, funds, upiNet };
   }
 
   // The cash box is counted at the end of a meeting. Returns how far the count is from the books and
@@ -108,17 +114,17 @@
   const CASH_IN = ['saving', 'repay', 'interest', 'fine'];
   function cashCheck(group, meeting, counted) {
     const s = computeState(group, meeting);
-    const expected = Math.round(s.cash);
+    const expected = Math.round(s.cash - s.upiNet); // UPI payments are in the bank, not the box
     const diff = Math.round(counted) - expected; // above 0: more cash than the books say
     const causes = [];
-    if (!diff) return { expected, counted: Math.round(counted), diff, causes };
+    if (!diff) return { expected, counted: Math.round(counted), diff, causes, upi: Math.round(s.upiNet) };
     const seen = new Set();
     const add = (code, p) => {
       const key = code + JSON.stringify(p);
       if (causes.length < 3 && !seen.has(key)) { seen.add(key); causes.push({ level: 'ask', code, p }); }
     };
     const entries = [];
-    for (const b of meeting.batches) for (const e of b.entries) entries.push(e);
+    for (const b of meeting.batches) if (b.mode !== 'upi') for (const e of b.entries) entries.push(e);
     const times = new Map();
     for (const e of entries) { const k = `${e.memberId}|${e.type}|${e.amount}`; times.set(k, (times.get(k) || 0) + 1); }
     for (const e of entries) {
@@ -142,7 +148,7 @@
         if (r.attendance !== false && r.saving === 0) add('cash_unsaid', { m: m.id, v: diff });
       }
     }
-    return { expected, counted: Math.round(counted), diff, causes };
+    return { expected, counted: Math.round(counted), diff, causes, upi: Math.round(s.upiNet) };
   }
 
   // Applies one parsed sentence. Expands "everyone", checks every entry against
@@ -316,6 +322,7 @@
 
     const batch = { id: uid('b'), text, entries: kept, attendance, notes, at: new Date().toISOString() };
     if (keptFunds.length) batch.funds = keptFunds; // only when there is some, so batches without it keep their old shape
+    if (parsed.mode === 'upi' && kept.length) batch.mode = 'upi'; // paid by UPI: in the group's bank account, not the box
     if (kept.length || attendance.length || keptFunds.length) meeting.batches.push(batch);
     return batch;
   }
@@ -706,6 +713,7 @@
     attendance: shapeAttendance(b.attendance),
     notes: shapeNotes(b.notes),
     ...withFunds(shapeFundMoves(b.funds, num)),
+    ...(b.mode === 'upi' ? { mode: 'upi' } : {}), // paid by UPI into the group's bank account, not into the cash box
   }));
   const withFunds = (list) => (list.length ? { funds: list } : {}); // left out when empty: old shapes and seals stay the same
   function shapeFundMoves(raw, num) {

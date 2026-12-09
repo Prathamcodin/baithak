@@ -1408,6 +1408,9 @@
     meeting_cancelled: "ಸಭೆ ರದ್ದಾಯಿತು.",
   };
   for (const [k, v] of Object.entries(KN)) if (S[k]) S[k].kn = v;
+  // Nicknames, large amounts, UPI, statements, the phone lock, backups, field-test numbers, the voice check.
+  const more = typeof module !== 'undefined' && module.exports ? require('./i18n-more.js') : root.BaithakI18nMore;
+  if (more) more.addStrings(S);
 
   const TYPE_WORDS = {
     en: { saving: 'saving', repay: 'repayment', interest: 'interest', loan: 'loan', fine: 'fine', withdraw: 'withdrawal' },

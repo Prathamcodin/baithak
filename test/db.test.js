@@ -281,3 +281,32 @@ for (const kind of ['sqlite', 'json']) {
     store.close();
   });
 }
+
+for (const kind of ['sqlite', 'json']) {
+  test(`${kind}: the group UPI ID, the large-amount limit and UPI sentences are kept; a bad UPI ID is not`, () => {
+    const store = openStore(tempDir(), { kind });
+    const st = sampleState();
+    st.group.upi = 'jaimaa.shg@sbi';
+    st.group.bigAmount = 8000;
+    st.meeting.batches[0].mode = 'upi';
+    assert.equal(store.write(0, st).ok, true);
+    const back = store.read().state;
+    assert.equal(back.group.upi, 'jaimaa.shg@sbi');
+    assert.equal(back.group.bigAmount, 8000);
+    assert.equal(back.meeting.batches[0].mode, 'upi');
+    const bad = sampleState();
+    bad.group.upi = 'javascript:alert(1)';
+    bad.group.bigAmount = -5;
+    const n = normalize(bad);
+    assert.equal(n.group.upi, '');
+    assert.ok(n.group.bigAmount === undefined || n.group.bigAmount >= 0);
+    // An older app that does not know these fields does not wipe them.
+    const old = sampleState();
+    delete old.group.upi;
+    delete old.group.bigAmount;
+    assert.equal(store.write(1, old).ok, true);
+    assert.equal(store.read().state.group.upi, 'jaimaa.shg@sbi');
+    assert.equal(store.read().state.group.bigAmount, 8000);
+    store.close();
+  });
+}

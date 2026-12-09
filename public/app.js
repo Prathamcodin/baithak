@@ -20,6 +20,19 @@
     return `"${t.replace(/"/g, '""')}"`;
   };
   const R = I.rupees;
+  const T = window.BaithakTools;
+  // Kept on this phone only, never synced or in backups of the ledger: the activity log, the field-test
+  // numbers, the voice-check results and the phone lock.
+  const LOG_KEY = 'baithak.activity';
+  const PILOT_KEY = 'baithak.pilot';
+  const VC_KEY = 'baithak.voicecheck';
+  const LOCK_KEY = 'baithak.lock';
+  const readJson = (key, dflt) => { try { const v = JSON.parse(localStorage.getItem(key)); return v === null || v === undefined ? dflt : v; } catch (e) { return dflt; } };
+  const writeJson = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* storage full: kept for this visit only */ } };
+  const logAct = (kind, detail) => writeJson(LOG_KEY, T.logAdd(readJson(LOG_KEY, []), kind, detail));
+  const pilot = (kind, ms) => writeJson(PILOT_KEY, T.pilotAdd(readJson(PILOT_KEY, []), { kind, ms, lang: state.lang }));
+  // Entries of this many rupees or more need a clear yes, even with "Is this right?" off. Not set: ₹5,000; 0: off.
+  const bigLimit = (g) => (g.bigAmount === undefined || g.bigAmount === null ? 5000 : Math.max(0, Number(g.bigAmount) || 0));
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- icons ----------
@@ -63,6 +76,7 @@
     wave: '<path d="M3 12h1.5M7 8v8M11 4.5v15M15 8v8M19 10.5v3M21.5 12H20"/>',
     note: '<path d="M5 3h10l4 4v14H5Z"/><path d="M15 3v4h4M8.5 12h7M8.5 16h5"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+    down: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     register: '<rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M9 9v11.5"/><path d="m12.5 15 1.8 1.8 3.4-3.6"/>',
   };
@@ -358,7 +372,7 @@
     }
     if (!Array.isArray(st.feed)) st.feed = [];
     // "Is this right?" waits only in memory: after a reload its question would show without buttons.
-    for (const f of st.feed) if (f && Array.isArray(f.notes)) f.notes = f.notes.filter((n) => !n || n.code !== 'confirm_q');
+    for (const f of st.feed) if (f && Array.isArray(f.notes)) f.notes = f.notes.filter((n) => !n || !['confirm_q', 'big_q', 'nick_q'].includes(n.code));
     if (!st.removed || typeof st.removed !== 'object') st.removed = {};
     for (const kind of ['batches', 'members']) if (!Array.isArray(st.removed[kind])) st.removed[kind] = [];
     if (typeof st.lang !== 'string') st.lang = 'hi';
@@ -1282,7 +1296,30 @@
     paintCaptions();
     setOrb('listening');
   }
-  const startMic = () => (wisprBusy ? undefined : useWispr() ? startWispr() : startListening());
+  let micAt = 0; // when the mic opened for the sentence being said: the field-test numbers time each spoken entry
+  const startMic = () => { if (wisprBusy) return undefined; micAt = Date.now(); return useWispr() ? startWispr() : startListening(); };
+
+  // Tap to talk (it stops after a pause), or hold and let go when finished. A key press works as a tap.
+  function bindHold(btn) {
+    if (!btn) return;
+    let downAt = 0;
+    let startedHere = false;
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      downAt = Date.now();
+      startedHere = orbMode !== 'listening';
+      toggleMic();
+    });
+    const up = () => {
+      if (!downAt) return;
+      const held = Date.now() - downAt;
+      downAt = 0;
+      if (startedHere && held > 700 && orbMode === 'listening') toggleMic();
+    };
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+    btn.onclick = (e) => { if (e.detail === 0) toggleMic(); }; // keyboard: Enter or Space
+  }
 
   // The big mic: starts today's meeting if it has not started, then listens.
   function toggleMic() {
@@ -1387,19 +1424,31 @@
   // With "Is this right?" on, a spoken or typed sentence is read back and waits for the member's
   // yes (it stays) or no (it is removed). Saying the next entry instead counts as a yes.
   let pendingConfirm = null; // id of the sentence waiting for a yes or no
+  let pendingBig = null; // the same, when it holds a large amount: going on without a yes takes it out
+  let pendingNick = null; // { id, nick }: a nickname said aloud, waiting for a yes
+  let entryMs = null; // how long the sentence took from the mic opening, for the field-test numbers
   function record(text, parsed, ask) {
     ensureStarted();
     const batch = L.applyParsed(state.group, state.meeting, text, parsed);
     const stored = batch.entries.length > 0 || batch.attendance.length > 0 || (batch.funds || []).length > 0;
     lastTouched = new Set([...batch.entries.map((e) => e.memberId), ...batch.attendance.map((a) => a.memberId)]);
     const notes = batch.notes.slice();
-    const asking = Boolean(ask && state.confirm && stored);
+    const limit = bigLimit(state.group);
+    const bigOne = limit > 0 ? batch.entries.filter((e) => e.amount >= limit).sort((a, b) => b.amount - a.amount)[0] : null;
+    const asking = Boolean(ask && stored && (state.confirm || bigOne));
     pendingConfirm = asking ? batch.id : null;
+    pendingBig = asking && bigOne ? batch.id : null;
+    if (batch.mode === 'upi') notes.push({ level: 'info', code: 'upi_paid', p: {} });
     if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
-    if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
+    if (asking && bigOne) notes.push({ level: 'ask', code: 'big_q', p: { v: bigOne.amount } });
+    else if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
+    const ms = entryMs;
+    entryMs = null;
+    if (stored) pilot('entry', ms);
+    if (notes.some((n) => n.level === 'ask' && n.code !== 'confirm_q' && n.code !== 'big_q')) pilot('asked');
     pendingPick = pickFor(text, parsed);
     pushFeed({ role: 'app', batchId: stored ? batch.id : null, entries: batch.entries, attendance: batch.attendance, ...(batch.funds ? { funds: batch.funds } : {}), notes, ...(pendingPick ? { pick: pendingPick.id } : {}) });
-    speak(I.readBack(state.lang, state.group, batch) + (asking ? ' ' + tt('n_confirm_q') : ''));
+    speak(I.readBack(state.lang, state.group, batch) + (asking && bigOne ? ' ' + tt('n_big_q', { v: bigOne.amount + ' ' + I.rupeeWord(state.lang) }) : asking ? ' ' + tt('n_confirm_q') : ''));
     buzz(notes.some((n) => n.level === 'warn' || n.level === 'ask' && n.code !== 'confirm_q') ? 'check' : stored ? 'ok' : 'check');
     save();
     render();
@@ -1460,9 +1509,11 @@
   function answerConfirm(yes) {
     const id = pendingConfirm;
     pendingConfirm = null;
+    pendingBig = null;
     if (!id) return;
-    for (const f of state.feed) if (f.batchId === id) f.notes = (f.notes || []).filter((n) => n.code !== 'confirm_q');
+    for (const f of state.feed) if (f.batchId === id) f.notes = (f.notes || []).filter((n) => n.code !== 'confirm_q' && n.code !== 'big_q');
     if (!yes) {
+      pilot('corrected');
       if (removeBatchById(id)) speak(tt('sp_undo'));
       else { save(); render(); } // kept (removing it would break later entries): the question is gone, the entry stays
       return;
@@ -1517,8 +1568,10 @@
       const entries = rest && correctedEntries(batch, rest);
       if (!entries) continue;
       pushFeed({ role: 'user', text: String(input).trim() });
-      for (const f of state.feed) if (f.batchId === id) f.notes = (f.notes || []).filter((n) => n.code !== 'confirm_q');
+      for (const f of state.feed) if (f.batchId === id) f.notes = (f.notes || []).filter((n) => n.code !== 'confirm_q' && n.code !== 'big_q');
       pendingConfirm = null;
+      pendingBig = null;
+      pilot('corrected');
       if (!removeBatchById(id)) return true; // it could not be taken out (later entries depend on it): nothing changes
       record(`${batch.text} → ${String(input).trim()}`, { command: null, entries, attendance: batch.attendance || [], issues: [], fuzzy: [], unknown: [], exclude: [], paise: false }, true);
       return true;
@@ -1535,9 +1588,58 @@
     return read.find((x) => understood(x) && !x.r.issues.length) || read.find(understood) || read[0];
   }
 
+  // "Sunita ko Sunu bhi kehte hain": a nickname said aloud. Baithak asks before keeping it, and a nickname
+  // that already means another member is refused. Returns true if the sentence was a nickname.
+  function askNickname(input) {
+    const nk = T.nicknameSentence(input);
+    if (!nk || P.parse(input, state.group.members).entries.length) return false;
+    pushFeed({ role: 'user', text: String(input).trim() });
+    const who = P.findMember(nk.name, state.group.members);
+    const m = who && memberOf(who.id);
+    let note;
+    if (!m) note = { level: 'ask', code: 'nick_unknown', p: { name: nk.name } };
+    else {
+      const other = P.findMember(nk.nickname, state.group.members);
+      if (other && !other.fuzzy && other.id !== m.id) note = { level: 'warn', code: 'nick_taken', p: { nick: nk.nickname, other: nm(memberOf(other.id)) } };
+      else {
+        pendingNick = { id: m.id, nick: P.cleanName(nk.nickname) || nk.nickname };
+        note = { level: 'ask', code: 'nick_q', p: { nick: pendingNick.nick, m: m.id } };
+      }
+    }
+    pushFeed({ role: 'app', notes: [note] });
+    speak(I.noteText(state.lang, note, state.group, true));
+    save();
+    render();
+    return true;
+  }
+
   // fromNote: a piece of a voice note. "Is this right?" is for people answering live: in a recording, a
   // lone "nahi" is part of the conversation, never an answer, so pieces are not asked about.
   function handleText(input, alts, fromNote) {
+    entryMs = micAt && !fromNote ? Date.now() - micAt : null;
+    micAt = 0;
+    if (pendingNick) {
+      const nk = pendingNick;
+      pendingNick = null;
+      const answer = [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
+      if (answer) {
+        pushFeed({ role: 'user', text: String(input).trim() });
+        const m = memberOf(nk.id);
+        if (answer === 'yes' && m) {
+          m.aliases = [...(m.aliases || []).filter((a) => a !== nk.nick), nk.nick].slice(-20);
+          pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'nick_saved', p: { nick: nk.nick, m: m.id } }] });
+          speak(I.noteText(state.lang, { code: 'nick_saved', p: { nick: nk.nick, m: m.id } }, state.group, true));
+          logAct('nickname', `${nm(m)}: +${nk.nick}`);
+        } else {
+          pushFeed({ role: 'app', notes: [{ level: 'info', code: 'nick_cancel', p: {} }] });
+          speak(tt('n_nick_cancel'));
+        }
+        save();
+        render();
+        return;
+      }
+    }
+    if (!fromNote && askNickname(input)) return;
     if (pendingPick) {
       // "Soumy" said on its own answers "whose was it?"; anything else is a new entry
       for (const t of [input, ...(alts || [])]) {
@@ -1551,8 +1653,14 @@
       const answer = fromNote ? null : [input, ...(alts || [])].map((t) => P.yesNo(t)).find(Boolean);
       if (answer) { pushFeed({ role: 'user', text: String(input).trim() }); answerConfirm(answer === 'yes'); return; }
       if (!fromNote && correctConfirm(input, alts)) return;
-      pendingConfirm = null; // the next entry was said instead: the last one stands
-      for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q');
+      const big = pendingBig === pendingConfirm ? pendingConfirm : null;
+      pendingConfirm = null; // the next entry was said instead: the last one stands, unless it held a large amount
+      pendingBig = null;
+      for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q' && n.code !== 'big_q');
+      if (big && removeBatchById(big, true)) {
+        pushFeed({ role: 'app', notes: [{ level: 'warn', code: 'big_dropped', p: {} }] });
+        pilot('corrected');
+      }
     }
     const best = bestReading(input, alts);
     const text = best.t;
@@ -1682,7 +1790,7 @@
       if (!fromVoice) pushFeed({ role: 'user', text: tt('undo') });
       if (state.meeting.batches.length && L.removalBreaks(state.group, state.meeting, (mt) => mt.batches.pop())) { toast(tt('undo_blocked')); save(); render(); return; }
       const removed = state.meeting.batches.pop();
-      if (removed) { remember('batches', removed.id); markRemoved(removed.id); if (pendingConfirm === removed.id) pendingConfirm = null; }
+      if (removed) { remember('batches', removed.id); markRemoved(removed.id); if (pendingConfirm === removed.id) pendingConfirm = null; pilot('undone'); }
       pushFeed({ role: 'app', notes: [removed ? { level: 'ok', code: 'undo_done', p: { text: removed.text } } : { level: 'ask', code: 'undo_none', p: {} }] });
       speak(removed ? tt('sp_undo') : tt('n_undo_none'));
       lastTouched = new Set();
@@ -1764,7 +1872,8 @@
     if (L.FUND_SOURCES.some((src) => s.funds[src].over)) { toast(tt('fund_over_close')); return; } // the books would show a repayment of nothing
     const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
     openModal(`
-      <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('count_sub', { v: R(s.cash) }))}</p></div>
+      <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('count_sub', { v: R(s.cash - s.upiNet) }))}</p>
+        ${s.upiNet ? `<p class="hint" style="margin-top:6px">${esc(tt('cash_upi', { v: R(Math.abs(s.upiNet)) }))}</p>` : ''}</div>
       <form id="countForm" class="pin-form">
         <div class="count-in">
           <label class="field">${esc(tt('count_label'))}<input id="countIn" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></label>
@@ -1891,9 +2000,11 @@
       const rm = f.batchId && alive.has(f.batchId) ? `<button class="rm" data-rm-batch="${esc(f.batchId)}" title="${esc(tt('remove_entry'))}" aria-label="${esc(tt('remove_entry'))}">${icon('x')}</button>` : '';
       const ask = f.batchId && f.batchId === pendingConfirm && alive.has(f.batchId)
         ? `<div class="confirm-row"><button class="btn primary sm" data-confirm="yes">${icon('check')}${esc(tt('confirm_yes'))}</button><button class="btn ghost sm" data-confirm="no">${icon('x')}${esc(tt('confirm_no'))}</button></div>` : '';
+      const nickAsk = pendingNick && (f.notes || []).some((n) => n.code === 'nick_q' && n.p && n.p.m === pendingNick.id) && f === state.feed[state.feed.length - 1]
+        ? `<div class="confirm-row"><button class="btn primary sm" data-nick="yes">${icon('check')}${esc(tt('confirm_yes'))}</button><button class="btn ghost sm" data-nick="no">${icon('x')}${esc(tt('confirm_no'))}</button></div>` : '';
       const pick = pendingPick && f.pick === pendingPick.id
         ? `<div class="pick-row"><small>${esc(tt('pick_who'))}</small><div class="pick-btns">${pendingPick.options.map(memberOf).filter(Boolean).map((m) => `<button class="btn ghost sm" data-pick="${esc(m.id)}">${esc(nm(m))}</button>`).join('')}</div></div>` : '';
-      return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}${ask}${pick}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
+      return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}${ask}${nickAsk}${pick}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
     }).join('');
   }
   function statHtml(tone, ico, label, valueHtml, sub, dark) {
@@ -2294,7 +2405,7 @@
             <span class="mic-core"><span class="ic-mic">${icon('mic')}</span><span class="mic-bars"><i></i><i></i><i></i><i></i><i></i></span></span>
           </button>
           <div class="orb-status" id="orbStatus">${esc(tt('tap_speak'))}</div>
-          <div class="orb-hint">${SR || useWispr() ? esc(tt('speak_prompt')) + (matchMedia('(pointer: fine)').matches ? ' · Ctrl + Space' : '') : esc(tt('mic_unsupported'))}</div>
+          <div class="orb-hint" title="${esc(tt('hold_hint'))}">${SR || useWispr() ? esc(tt('speak_prompt')) + (matchMedia('(pointer: fine)').matches ? ' · Ctrl + Space' : '') : esc(tt('mic_unsupported'))}</div>
           ${useWispr() ? `<div class="engine-badge" title="${esc(tt('wispr_on'))}">${icon('spark')}Wispr Flow</div>` : ''}
           ${handsFree && (SR || useWispr()) ? `<div class="engine-badge">${icon('mic')}${esc(tt('hands_free_badge'))}</div>` : ''}
           <div class="captions" id="captions"></div>
@@ -2322,7 +2433,7 @@
         </div>
       </section>`,
       bind(v) {
-        $('orb').onclick = toggleMic;
+        bindHold($('orb'));
         $('studioLang').onclick = openLangPicker;
         $('composer').onsubmit = (e) => {
           e.preventDefault();
@@ -2335,6 +2446,7 @@
         v.querySelectorAll('[data-tick]').forEach((b) => { b.onclick = () => tapTick(b.dataset.tick); });
         v.querySelectorAll('[data-rm-batch]').forEach((b) => { b.onclick = () => removeBatchById(b.dataset.rmBatch); });
         v.querySelectorAll('[data-confirm]').forEach((b) => { b.onclick = () => answerConfirm(b.dataset.confirm === 'yes'); });
+        v.querySelectorAll('[data-nick]').forEach((b) => { b.onclick = () => handleText(b.dataset.nick === 'yes' ? 'haan' : 'nahi'); });
         v.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => pickMember(b.dataset.pick); });
         $('dateBtn').onclick = openDatePicker;
         if ($('noteFile')) $('noteFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importVoiceNote(f); };
@@ -2398,6 +2510,7 @@
       <div class="toolbar">
         <label class="search">${icon('search')}<input id="memberSearch" value="${esc(memberQuery)}" placeholder="${esc(tt('search_member'))}" autocomplete="off"></label>
         <div class="seg" id="memberTabs">${tabs.map(([key, label]) => `<button data-f="${key}" class="${memberFilter === key ? 'on' : ''}">${esc(tt(label))}<span class="count">${counts[key]}</span></button>`).join('')}</div>
+        ${counts.loans ? `<a class="btn ghost" href="#/collect">${icon('coin')}${esc(tt('collect_title'))}</a>` : ''}
         <button class="btn primary" id="addMemberBtn">${icon('users')}${esc(tt('add_member'))}</button>
       </div>
       <div class="mgrid" id="mgrid">${state.group.members.length ? memberGridHtml() : `<div class="empty"><div class="big">${icon('users')}</div>${esc(tt('no_members_yet'))}</div>`}</div>`,
@@ -2451,6 +2564,7 @@
         <div class="profile">
           <span class="avatar lg" style="background:${avatarColor(id)}">${esc(nm(m)[0])}</span>
           <div><h2>${esc(nm(m))}</h2><div class="names">${esc(otherNames)}</div><div style="margin-top:8px">${statusPill(r.attendance)}</div>
+            <form class="nick-add" id="nickForm"><input id="nickIn" maxlength="40" autocomplete="off" placeholder="${esc(tt('nick_placeholder'))}" aria-label="${esc(tt('nick_add'))}"><button class="btn ghost sm">${icon('check')}${esc(tt('nick_add'))}</button></form>
             ${(m.aliases || []).length ? `<div class="aka"><small>${esc(tt('also_heard'))}</small>${m.aliases.map((a) => `<span class="tag">${esc(a)}<button type="button" class="aka-x" data-rm-alias="${esc(a)}" title="${esc(tt('forget_alias'))}" aria-label="${esc(tt('forget_alias'))}: ${esc(a)}">${icon('x')}</button></span>`).join('')}</div>` : ''}</div>
           <div class="acts"><button class="btn dark" id="listenBtn">${icon('sound')}${esc(tt('listen_balance'))}</button></div>
         </div>
@@ -2485,6 +2599,14 @@
           </div>
           <p class="hint mt" id="smsStatus">${esc(tt(config.smsConfigured ? 'sms_ready' : 'sms_not_set'))}</p>
         </div>
+      </section>
+      <section class="card mt statement-card" id="statement">
+        <div class="card-head"><div><h3>${esc(tt('statement'))} · ${esc(nm(m))}</h3><p class="hint">${esc(tt('statement_sub'))}</p></div>
+          <button class="btn ghost sm no-print" id="upiBtn">${icon('coin')}${esc(tt('upi_ask'))}</button></div>
+        <div class="st-dates no-print"><label class="field">${esc(tt('from_date'))}<input type="date" id="stFrom" value="${esc(state.history.length ? state.history[state.history.length - 1].date : '')}"></label>
+          <label class="field">${esc(tt('to_date'))}<input type="date" id="stTo" value="${esc(L.localDate())}"></label></div>
+        <div id="stBody" class="mt">${statementHtml(id, state.history.length ? state.history[state.history.length - 1].date : '', L.localDate())}</div>
+        <div class="btn-row mt no-print"><button class="btn ghost sm" id="stPrint">${icon('list')}${esc(tt('statement_print'))}</button><button class="btn ghost sm" id="stCsv">${icon('down')}${esc(tt('statement_csv'))}</button></div>
       </section>
       <section class="g2 mt">
         <div class="card">
@@ -2556,7 +2678,27 @@
           b.querySelector('[data-a=yes]').onclick = () => { closeModal(); removeMember(id); location.hash = '#/members'; };
         });
         $('listenBtn').onclick = () => speak(I.slipSpeech(state.lang, m, r));
-        v.querySelectorAll('[data-rm-alias]').forEach((b) => { b.onclick = () => { m.aliases = (m.aliases || []).filter((a) => a !== b.dataset.rmAlias); save(); render(); }; });
+        v.querySelectorAll('[data-rm-alias]').forEach((b) => { b.onclick = () => { m.aliases = (m.aliases || []).filter((a) => a !== b.dataset.rmAlias); logAct('nickname', `${nm(m)}: -${b.dataset.rmAlias}`); save(); render(); }; });
+        $('nickForm').onsubmit = (e) => {
+          e.preventDefault();
+          const nick = P.cleanName($('nickIn').value);
+          if (!nick) return;
+          const other = P.findMember(nick, state.group.members);
+          if (other && !other.fuzzy && other.id !== id) { toast(I.noteText(state.lang, { code: 'nick_taken', p: { nick, other: nm(memberOf(other.id)) } }, state.group)); return; }
+          m.aliases = [...(m.aliases || []).filter((a) => a !== nick), nick].slice(-20);
+          logAct('nickname', `${nm(m)}: +${nick}`);
+          save();
+          render();
+          toast(I.noteText(state.lang, { code: 'nick_saved', p: { nick, m: id } }, state.group));
+        };
+        $('upiBtn').onclick = () => {
+          const sched = L.repaySchedule(state.group, state.meeting, state.history).rows[id];
+          upiDialog(m, sched ? Math.max(0, (sched.left || 0) + Math.max(0, (sched.interest || 0) - (sched.interestPaid || 0))) : 0);
+        };
+        const stDates = () => [$('stFrom').value, $('stTo').value];
+        $('stFrom').onchange = $('stTo').onchange = () => { $('stBody').innerHTML = statementHtml(id, ...stDates()); };
+        $('stPrint').onclick = () => needLock(() => { logAct('export', `${nm(m)} statement (print)`); document.body.classList.add('print-statement'); window.print(); setTimeout(() => document.body.classList.remove('print-statement'), 500); });
+        $('stCsv').onclick = () => needLock(() => { statementCsv(m, ...stDates()); logAct('export', `${nm(m)} statement (CSV)`); });
         v.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => quick(id, b.dataset.q, Number(b.dataset.v || 0)); });
         v.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => removeOne(id, b.dataset.rm); });
         // Her number is kept only with her agreement (ticked), and is forgotten when the box is cleared
@@ -2572,6 +2714,7 @@
         $('waBtn').onclick = () => {
           const digits = phoneNow();
           const to = /^[6-9]\d{9}$/.test(digits) ? '91' + digits : '';
+          logAct('share', `${nm(m)} slip`);
           window.open(`https://wa.me/${to}?text=${encodeURIComponent(slip)}`, '_blank', 'noopener');
         };
         $('smsBtn').onclick = async () => {
@@ -2991,7 +3134,8 @@
   }
 
   // Records for the bank or LokOS: this meeting per member, the savings register, then every meeting.
-  function downloadCsv() {
+  function downloadCsv() { needLock(() => { downloadCsvNow(); logAct('export', 'meeting and register (CSV)'); }); }
+  function downloadCsvNow() {
     const g = state.group;
     const s = L.computeState(g, state.meeting);
     const q = csvCell;
@@ -3089,6 +3233,8 @@
           <label class="field full">${esc(tt('loan_limit'))}<input name="loanMultiple" type="number" min="0" max="20" step="0.5" value="${Number(g.loanMultiple) || 0}"><small class="hint">${esc(tt('loan_limit_hint'))}</small></label>
           <label class="field full">${esc(tt('loan_term'))}<input name="loanTerm" type="number" min="1" max="60" step="1" inputmode="numeric" value="${L.loanTerm(g)}"><small class="hint">${esc(tt('loan_term_hint'))}</small></label>
           <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" value="${Math.round(L.computeState(g, state.meeting).cash)}"></label>
+          <label class="field">${esc(tt('upi_id'))}<input name="upi" value="${esc(g.upi || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@bank"><small class="hint">${esc(tt('upi_id_hint'))}</small></label>
+          <label class="field">${esc(tt('big_amount'))}<input name="bigAmount" type="number" min="0" step="100" inputmode="numeric" value="${bigLimit(g)}"><small class="hint">${esc(tt('big_amount_hint'))}</small></label>
           <fieldset class="full fund-fields"><legend>${esc(tt('fund_settings'))}</legend><small class="hint">${esc(tt('fund_settings_sub'))}</small>
             ${L.FUND_SOURCES.map((src) => `<label class="field">${esc(tt(src === 'rf' ? 'fund_rf_total' : 'fund_' + src + '_owed'))}<input name="fund_${src}" type="number" min="0" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).funds[src].after)}" data-orig="${Math.round(L.computeState(g, state.meeting).funds[src].after)}"></label>`).join('')}
           </fieldset>
@@ -3114,6 +3260,7 @@
         <div class="card-head"><h3>${esc(tt('how_to_speak'))} · ${esc(info.native)}</h3>${icon('mic')}</div>
         <div class="rows">${state.group.members.length ? '' : `<div class="empty">${esc(tt('members_needed'))}</div>`}${I.samples(state.lang, state.group, L.computeState(state.group, state.meeting)).filter(Boolean).map((p) => `<div class="row"><span class="avatar" style="background:var(--accent-soft);color:var(--accent)">${icon('mic')}</span><div class="grow title">${esc(p)}</div><button class="btn ghost sm" data-try="${esc(p)}">${icon('play')}${esc(tt('try_it'))}</button></div>`).join('')}</div>
       </section>
+      ${toolsHtml()}
       <section class="card mt">
         <div class="card-head"><div><h3>${esc(tt('start_over'))}</h3><p class="hint">${esc(tt('start_over_sub'))}</p></div><button class="btn danger" id="resetBtn">${icon('trash')}${esc(tt('start_over'))}</button></div>
       </section>`,
@@ -3133,7 +3280,7 @@
         $('confirmSwitch').onclick = () => {
           state.confirm = !state.confirm;
           try { localStorage.setItem(CONFIRM_KEY, state.confirm ? 'on' : 'off'); } catch (e) { /* storage blocked: kept for this visit */ }
-          if (!state.confirm) pendingConfirm = null;
+          if (!state.confirm && pendingConfirm !== pendingBig) pendingConfirm = null; // a large amount still waits for its yes
           save();
           render();
         };
@@ -3167,6 +3314,14 @@
             return Math.round(Number(raw)) - today[src].in + today[src].repay < 0;
           });
           if (tooLow) { toast(tt('fund_below_today', { src: I.fundName(state.lang, tooLow) })); return; }
+          const upi = String(f.get('upi') || '').trim();
+          if (upi && !T.validVpa(upi)) { toast(tt('upi_bad')); return; }
+          const big = f.get('bigAmount') === '' ? bigLimit(g) : Math.min(10000000, Math.max(0, Math.round(Number(f.get('bigAmount')) || 0)));
+          const sensitive = upi !== (g.upi || '') || big !== bigLimit(g);
+          if (sensitive && lockRec() && lockRec().hash && Date.now() >= unlockedUntil) { needLock(() => e.target.requestSubmit()); return; }
+          if (sensitive) logAct('settings', `UPI ID ${upi ? 'set' : 'cleared'}, large amount ${big}`);
+          g.upi = upi;
+          g.bigAmount = big;
           g.name = String(f.get('name')).trim() || g.name;
           g.village = String(f.get('village')).trim();
           g.monthlySaving = Math.max(1, Number(f.get('monthlySaving')) || g.monthlySaving);
@@ -3191,7 +3346,8 @@
           toast(tt('saved_toast'));
         };
         v.querySelectorAll('[data-try]').forEach((b) => { b.onclick = () => { pendingPrefill = b.dataset.try; location.hash = '#/meeting'; }; });
-        $('resetBtn').onclick = () => openModal(`
+        bindTools();
+        $('resetBtn').onclick = () => needLock(() => openModal(`
           <div><h3>${esc(tt('start_over_q'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('start_over_sub'))}</p></div>
           <div class="modal-actions"><button class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn primary" data-a="yes">${icon('trash')}${esc(tt('start_over'))}</button></div>`, (b) => {
           b.querySelector('[data-a=no]').onclick = closeModal;
@@ -3202,11 +3358,12 @@
             lastTouched = new Set();
             feedSeen = 0;
             closeModal();
+            logAct('reset');
             save();
             render();
             toast(tt('start_over_done'));
           };
-        });
+        }));
       },
     };
   }
@@ -3716,6 +3873,432 @@
     });
   }
 
+  // ---------- safety and records: phone lock, backups, activity log, field-test numbers, voice check ----------
+  const saveFile = (name, text, type) => {
+    const blob = new Blob([text], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  const lockRec = () => readJson(LOCK_KEY, null);
+  let lockTries = (() => { const r = lockRec(); return r && Number.isInteger(r.tries) ? r.tries : 0; })();
+  let lockLastWrong = (() => { const r = lockRec(); return r && Number(r.lastWrong) || 0; })();
+  let unlockedUntil = 0; // after a right PIN, sensitive actions need no PIN again for 2 minutes
+  const fpSupported = () => Boolean(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+  async function fingerprintCheck() {
+    const rec = lockRec();
+    if (!rec || !rec.fp) return false;
+    try {
+      const got = await navigator.credentials.get({ publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)), timeout: 60000, userVerification: 'required',
+        allowCredentials: [{ type: 'public-key', id: Uint8Array.from(atob(rec.fp), (c) => c.charCodeAt(0)) }],
+      } });
+      return Boolean(got);
+    } catch (e) { return false; }
+  }
+  async function fingerprintAdd() {
+    try {
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Baithak' },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'baithak-phone', displayName: 'Baithak' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000,
+      } });
+      if (!cred) return false;
+      let s = '';
+      for (const b of new Uint8Array(cred.rawId)) s += String.fromCharCode(b);
+      writeJson(LOCK_KEY, { ...lockRec(), fp: btoa(s) });
+      return true;
+    } catch (e) { return false; }
+  }
+  // Runs then() once this phone's PIN is given (or at once when no PIN is set, or it was given a moment ago).
+  function needLock(then, title) {
+    const rec = lockRec();
+    if (!rec || !rec.hash || Date.now() < unlockedUntil) { then(); return; }
+    pinDialog(title || tt('lock_enter'), then, false);
+  }
+  function pinDialog(title, then, gate) {
+    const rec = lockRec();
+    const html = `<form id="lockForm" class="form lock-form"><div class="full"><h3>${esc(title)}</h3></div>
+      <label class="field full">${esc(tt('lock_enter'))}<input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required></label>
+      <p class="hint full" id="lockMsg" aria-live="polite"></p>
+      <div class="modal-actions full">${gate ? '' : `<button type="button" class="btn ghost" data-a="no">${esc(tt('cancel'))}</button>`}
+        ${rec && rec.fp && fpSupported() ? `<button type="button" class="btn ghost" data-a="fp">${icon('lock')}${esc(tt('lock_fp'))}</button>` : ''}
+        <button class="btn primary">${icon('check')}${esc(tt('unlock'))}</button></div></form>`;
+    const done = () => {
+      lockTries = 0;
+      writeJson(LOCK_KEY, { ...lockRec(), tries: 0 });
+      unlockedUntil = Date.now() + 120000;
+      closeModal();
+      then();
+    };
+    openModal(html, (b) => {
+      const msg = b.querySelector('#lockMsg');
+      if (b.querySelector('[data-a=no]')) b.querySelector('[data-a=no]').onclick = closeModal;
+      if (b.querySelector('[data-a=fp]')) b.querySelector('[data-a=fp]').onclick = async () => { if (await fingerprintCheck()) { logAct('unlock', 'fingerprint'); done(); } };
+      b.querySelector('#lockForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const wait = T.lockWait(lockTries, lockLastWrong, Date.now());
+        if (wait) { msg.textContent = tt('lock_wait', { s: Math.ceil(wait / 1000) }); return; }
+        if (await T.checkPin(b.querySelector('#lockPin').value, lockRec())) { if (gate) logAct('unlock'); done(); return; }
+        lockTries += 1;
+        lockLastWrong = Date.now();
+        writeJson(LOCK_KEY, { ...lockRec(), tries: lockTries, lastWrong: lockLastWrong });
+        logAct('pin_wrong');
+        const w = T.lockWait(lockTries, lockLastWrong, Date.now());
+        msg.textContent = w ? tt('lock_wait', { s: Math.ceil(w / 1000) }) : tt('lock_wrong');
+        b.querySelector('#lockPin').value = '';
+      };
+      setTimeout(() => b.querySelector('#lockPin').focus(), 50);
+    });
+    if (gate) $('modal').addEventListener('cancel', (e) => e.preventDefault(), { once: true });
+  }
+  // "Ask for the PIN when the app opens": nothing of the ledger shows until it is given, and the app locks
+  // again after five minutes in the background.
+  let lockedNow = false;
+  let hiddenAt = 0;
+  function gateOpen() {
+    const rec = lockRec();
+    if (!rec || !rec.hash || !rec.onOpen || lockedNow) return;
+    lockedNow = true;
+    document.body.classList.add('app-locked');
+    pinDialog(tt('locked_title'), () => { lockedNow = false; document.body.classList.remove('app-locked'); }, true);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 300000) { hiddenAt = 0; unlockedUntil = 0; gateOpen(); }
+  });
+  function setLockPin() {
+    openModal(`<form id="newPin" class="form"><div class="full"><h3>${esc(tt(lockRec() && lockRec().hash ? 'lock_change' : 'lock_set'))}</h3></div>
+      <label class="field full">${esc(tt('lock_new'))}<input id="pin1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></label>
+      <label class="field full">${esc(tt('lock_again'))}<input id="pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" required></label>
+      <p class="hint full" id="pinMsg" aria-live="polite"></p>
+      <div class="modal-actions full"><button type="button" class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn primary">${icon('check')}${esc(tt('save'))}</button></div></form>`, (b) => {
+      b.querySelector('[data-a=no]').onclick = closeModal;
+      b.querySelector('#newPin').onsubmit = async (e) => {
+        e.preventDefault();
+        const p1 = b.querySelector('#pin1').value;
+        if (!T.validLockPin(p1)) { b.querySelector('#pinMsg').textContent = tt('lock_new'); return; }
+        if (p1 !== b.querySelector('#pin2').value) { b.querySelector('#pinMsg').textContent = tt('lock_mismatch'); return; }
+        const h = await T.hashPin(p1);
+        const old = lockRec() || {};
+        writeJson(LOCK_KEY, { ...h, onOpen: Boolean(old.onOpen), fp: old.fp, tries: 0 });
+        logAct('pin_set');
+        unlockedUntil = Date.now() + 120000;
+        closeModal();
+        render();
+        toast(tt('saved_toast'));
+      };
+    });
+  }
+
+  // Backups: the whole ledger, sealed with a password if one is given.
+  function makeBackup() {
+    openModal(`<form id="bkForm" class="form"><div class="full"><h3>${esc(tt('backup_make'))}</h3><p class="hint">${esc(tt('backup_sub'))}</p></div>
+      <label class="field full">${esc(tt('backup_pw'))}<input id="bkPw" type="password" autocomplete="new-password"><small class="hint">${esc(tt('backup_pw_hint'))}</small></label>
+      <div class="modal-actions full"><button type="button" class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn primary">${icon('down')}${esc(tt('backup_make'))}</button></div></form>`, (b) => {
+      b.querySelector('[data-a=no]').onclick = closeModal;
+      b.querySelector('#bkForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const pw = b.querySelector('#bkPw').value;
+        const { feed: _f, ...book } = clone(state);
+        const file = await T.sealBackup(book, pw || '');
+        saveFile(`baithak-backup-${L.localDate()}.json`, file, 'application/json');
+        logAct('backup', pw ? 'with password' : 'no password');
+        closeModal();
+        toast(tt('backup_done'));
+      };
+    });
+  }
+  function restoreBackup(file) {
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const text = String(reader.result || '');
+      const tryOpen = async (pw) => {
+        try { return await T.openBackup(text, pw); } catch (e) { return e.message; }
+      };
+      let got = await tryOpen('');
+      const ask = (msgKey) => openModal(`<form id="rpw" class="form"><div class="full"><h3>${esc(tt('restore_pw'))}</h3></div>
+        <label class="field full">${esc(tt('backup_pw'))}<input id="rpwIn" type="password" autocomplete="off" required></label>
+        <p class="hint full">${msgKey ? esc(tt(msgKey)) : ''}</p>
+        <div class="modal-actions full"><button type="button" class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn primary">${esc(tt('unlock'))}</button></div></form>`, (b) => {
+        b.querySelector('[data-a=no]').onclick = closeModal;
+        b.querySelector('#rpw').onsubmit = async (e) => {
+          e.preventDefault();
+          const r = await tryOpen(b.querySelector('#rpwIn').value);
+          if (typeof r === 'string') { ask(r === 'wrong_password' ? 'restore_wrong' : 'restore_bad'); return; }
+          confirmRestore(r);
+        };
+      });
+      if (got === 'needs_password') { ask(''); return; }
+      if (typeof got === 'string') { toast(tt('restore_bad')); return; }
+      confirmRestore(got);
+    };
+    reader.readAsText(file);
+  }
+  function confirmRestore(got) {
+    const fixed = repair(clone(got.data));
+    if (!fixed) { closeModal(); toast(tt('restore_bad')); return; }
+    openModal(`<div><h3>${esc(tt('restore_q', { date: fmtDate(String(got.made || '').slice(0, 10) || L.localDate()) }))}</h3></div>
+      <div class="modal-actions"><button class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn primary" data-a="yes">${esc(tt('backup_restore'))}</button></div>`, (b) => {
+      b.querySelector('[data-a=no]').onclick = closeModal;
+      b.querySelector('[data-a=yes]').onclick = () => {
+        // The phone's copy before the restore is kept aside, like any copy that is replaced.
+        try { localStorage.setItem('baithak.before-restore', JSON.stringify(state)); } catch (e) { /* no room */ }
+        state = { ...fixed, feed: [], lang: state.lang };
+        lastTouched = new Set();
+        feedSeen = 0;
+        logAct('restore', got.sealed ? 'sealed' : 'plain');
+        closeModal();
+        save();
+        render();
+        toast(tt('restore_done'));
+      };
+    });
+  }
+
+  // A QR code as an SVG drawing (qrcode-generator, MIT licence). Dark modules on white, with a quiet zone.
+  function qrSvg(text) {
+    if (!window.qrcode) return '';
+    const q = window.qrcode(0, 'M');
+    q.addData(text);
+    q.make();
+    const n = q.getModuleCount();
+    let d = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + 4} ${r + 4}h1v1h-1z`;
+    return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" role="img" aria-label="QR"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+  }
+  function upiDialog(m, amount) {
+    const g = state.group;
+    if (!T.validVpa(g.upi)) { toast(tt('upi_none')); location.hash = '#/settings'; return; }
+    const draw = (v) => {
+      const link = T.upiLink({ vpa: g.upi, name: g.name, amount: v, note: `${nm(m)} · ${g.name}` });
+      return { link, html: `${qrSvg(link)}<p class="hint upi-id">${esc(g.upi)}${v > 0 ? ' · ' + esc(R(v)) : ''}</p>` };
+    };
+    let cur = draw(amount);
+    openModal(`<div><h3>${esc(tt('upi_title', { m: nm(m) }))}</h3><p class="hint" style="margin-top:6px">${esc(tt('upi_sub'))}</p></div>
+      <label class="field">${esc(tt('upi_amount'))}<input id="upiAmt" type="number" min="0" step="1" inputmode="numeric" value="${amount > 0 ? Math.round(amount) : ''}"></label>
+      <div class="upi-box" id="upiBox">${cur.html}</div>
+      <div class="modal-actions"><a class="btn ghost" id="upiOpen" href="${esc(cur.link)}">${icon('coin')}${esc(tt('upi_open'))}</a>
+        <button class="btn whatsapp" id="upiWa">${icon('sms')}${esc(tt('upi_share'))}</button><button class="btn primary" data-a="ok">${esc(tt('done'))}</button></div>`, (b) => {
+      b.querySelector('[data-a=ok]').onclick = closeModal;
+      b.querySelector('#upiAmt').oninput = () => {
+        cur = draw(Math.max(0, Number(b.querySelector('#upiAmt').value) || 0));
+        b.querySelector('#upiBox').innerHTML = cur.html;
+        b.querySelector('#upiOpen').href = cur.link;
+      };
+      b.querySelector('#upiWa').onclick = () => {
+        const v = Math.max(0, Number(b.querySelector('#upiAmt').value) || 0);
+        const msg = tt('upi_msg', { m: nm(m), v: v ? R(v) : '', g: g.name, link: cur.link });
+        logAct('upi', `${nm(m)} ${v ? R(v) : ''}`);
+        window.open(`https://wa.me/${T.waNumber(m.phone)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+      };
+    });
+  }
+
+  // Her statement between two dates: every closed meeting in the range, and today's if it falls in it.
+  function statementOf(id, from, to) {
+    const s = L.computeState(state.group, state.meeting);
+    return T.statement(state.history, id, from, to, L.recordRows, state.meeting.started ? { date: state.meeting.date, row: s.rows[id] } : null);
+  }
+  function statementHtml(id, from, to) {
+    const st = statementOf(id, from, to);
+    if (!st.lines.length) return `<div class="empty" style="padding:14px">${esc(tt('statement_empty'))}</div>`;
+    const cols = ['saving', 'repay', 'interest', 'loan', 'fine', 'withdraw'].filter((t) => st.totals[t] > 0 || t === 'saving');
+    return `<div class="table-wrap"><table class="st-table"><thead><tr><th>${esc(tt('meeting_date'))}</th>${cols.map((t) => `<th>${esc(I.typeWord(state.lang, t))}</th>`).join('')}</tr></thead>
+      <tbody>${st.lines.map((l) => `<tr><td>${esc(fmtDate(l.date))}${l.present ? '' : ' ✕'}</td>${cols.map((t) => `<td>${l[t] ? esc(R(l[t])) : '—'}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><th>${esc(tt('st_total'))}</th>${cols.map((t) => `<th>${esc(R(st.totals[t]))}</th>`).join('')}</tr></tfoot></table></div>`;
+  }
+  function statementCsv(m, from, to) {
+    const st = statementOf(m.id, from, to);
+    const row = (cells) => cells.map(csvCell).join(',');
+    const lines = [row([state.group.name, m.name, from || '', to || '']), row(['Date', 'Present', 'Saving', 'Repayment', 'Interest', 'New loan', 'Fine', 'Savings withdrawn'])];
+    for (const l of st.lines) lines.push(row([l.date, l.present ? 'yes' : 'no', l.saving, l.repay, l.interest, l.loan, l.fine, l.withdraw]));
+    lines.push(row(['Total', '', st.totals.saving, st.totals.repay, st.totals.interest, st.totals.loan, st.totals.fine, st.totals.withdraw]));
+    saveFile(`baithak-${m.name.replace(/[^\w-]+/g, '_')}-${from || 'start'}-${to || L.localDate()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+  }
+
+  // Who owes: everyone with a loan, the most overdue first, with a WhatsApp reminder shown before it is sent.
+  function collectPage() {
+    const sched = L.repaySchedule(state.group, state.meeting, state.history);
+    const list = T.collectionList(state.group, sched);
+    return {
+      title: tt('collect_title'),
+      sub: tt('collect_sub'),
+      html: `<section class="card">${list.length ? `<div class="rows">${list.map((x) => {
+        const m = memberOf(x.id);
+        return `<div class="row collect-row"><span class="avatar" style="background:${avatarColor(x.id)}">${esc(nm(m)[0])}</span>
+          <div class="grow"><a href="#/members/${esc(x.id)}"><b>${esc(nm(m))}</b></a><small class="hint" style="display:block">${esc(tt('collect_owed', { v: R(x.owed) }))}${x.dueNow ? ' · ' + esc(tt('collect_due', { v: R(x.dueNow + x.interestLeft) })) : ''}${x.missed ? ' · ' + esc(tt('collect_missed', { n: x.missed })) : ''}</small></div>
+          <div class="btn-row">${T.validVpa(state.group.upi) ? `<button class="btn ghost sm" data-upi="${esc(x.id)}" data-v="${Math.round(x.dueNow + x.interestLeft)}" aria-label="${esc(tt('upi_ask'))}">${icon('coin')}UPI</button>` : ''}
+            <button class="btn whatsapp sm" data-remind="${esc(x.id)}">${icon('sms')}${esc(tt('collect_remind'))}</button></div></div>`;
+      }).join('')}</div>` : `<div class="empty">${esc(tt('collect_none'))}</div>`}</section>`,
+      bind(v) {
+        v.querySelectorAll('[data-upi]').forEach((b) => { b.onclick = () => upiDialog(memberOf(b.dataset.upi), Number(b.dataset.v) || 0); });
+        v.querySelectorAll('[data-remind]').forEach((b) => {
+          b.onclick = () => {
+            const x = list.find((y) => y.id === b.dataset.remind);
+            const m = memberOf(x.id);
+            const msg = tt('collect_msg', { m: nm(m), g: state.group.name, v: R(x.dueNow + x.interestLeft || x.owed), left: R(x.owed) });
+            const to = T.waNumber(m.phone);
+            openModal(`<div><h3>${esc(tt('collect_preview'))}</h3><p class="hint" style="margin-top:6px">${to ? esc('+' + to) : esc(tt('collect_nophone'))}</p></div>
+              <div class="receipt"><div class="line"><span>${esc(msg)}</span></div></div>
+              <div class="modal-actions"><button class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn whatsapp" data-a="yes">${icon('sms')}${esc(tt('send'))}</button></div>`, (bb) => {
+              bb.querySelector('[data-a=no]').onclick = closeModal;
+              bb.querySelector('[data-a=yes]').onclick = () => {
+                logAct('reminder', nm(m));
+                closeModal();
+                window.open(`https://wa.me/${to}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+              };
+            });
+          };
+        });
+      },
+    };
+  }
+
+  // Voice check: sentences from this group's own members are read aloud one by one. Each is scored on what the
+  // phone heard (words heard wrong) and on what the ledger would have done. Nothing is recorded.
+  let vc = null; // { cards, i, results, label }
+  function voiceCards() {
+    const live = L.computeState(state.group, state.meeting);
+    const cards = I.samples(state.lang, state.group, live).filter(Boolean).filter((t) => P.parse(t, state.group.members).entries.length || P.parse(t, state.group.members).attendance.length);
+    const ms = state.group.members.slice(0, 6);
+    const more = ms.map((m, k) => `${nm(m)} ${[100, 250, 500, 1500, 2000, 60][k]} ${I.typeWord(state.lang, ['saving', 'repay', 'saving', 'loan', 'repay', 'interest'][k])}`);
+    return [...new Set([...cards, ...more])].slice(0, 10);
+  }
+  function voiceCheckPage() {
+    const parse = (t) => P.parse(t, state.group.members);
+    const norm = T.soundWords(P);
+    const past = readJson(VC_KEY, []);
+    let body;
+    if (!state.group.members.length) body = `<div class="empty">${esc(tt('members_needed'))}</div>`;
+    else if (!vc) {
+      body = `<p class="hint">${esc(tt('vc_sub'))}</p>
+        <label class="field mt">${esc(tt('vc_label'))}<input id="vcLabel" maxlength="60" autocomplete="off"></label>
+        <div class="btn-row mt"><button class="btn primary" id="vcStart" ${SR ? '' : 'disabled'}>${icon('mic')}${esc(tt('vc_start'))}</button></div>
+        ${SR ? '' : `<p class="hint mt">${esc(tt('mic_unsupported'))}</p>`}`;
+    } else if (vc.i < vc.cards.length) {
+      const last = vc.results[vc.results.length - 1];
+      body = `<p class="hint">${esc(tt('vc_card', { n: vc.i + 1, total: vc.cards.length }))}</p>
+        <p class="vc-read">${esc(tt('vc_read'))}</p><div class="vc-card" lang="${esc(state.lang)}">${esc(vc.cards[vc.i])}</div>
+        <div class="btn-row mt"><button class="btn primary" id="vcMic">${icon('mic')}${esc(tt('tap_speak'))}</button><button class="btn ghost" id="vcSkip">${esc(tt('vc_next'))}</button></div>
+        <div id="vcOut" class="test-out mt" aria-live="polite">${last && last.i === vc.i - 1 ? '' : ''}</div>`;
+    } else {
+      const sum = T.voiceSummary(vc.results);
+      body = `<h3>${esc(tt('vc_done'))}</h3><p class="vc-sum">${esc(tt('vc_result', { right: sum.right, cards: sum.cards, wer: sum.wer === null ? '—' : sum.wer }))}</p>
+        <div class="rows mt">${vc.results.map((r) => `<div class="row"><div class="grow"><b>${esc(r.card)}</b><small class="hint" style="display:block">${esc(r.silent ? tt('vc_silent') : tt('heard', { text: r.heard }))}</small></div><span class="pill ${r.right ? 'yes' : 'no'}">${esc(tt(r.right ? 'vc_right' : 'vc_wrong'))}</span></div>`).join('')}</div>
+        <div class="btn-row mt"><button class="btn primary" id="vcAgain">${icon('mic')}${esc(tt('vc_again'))}</button></div>`;
+    }
+    const hist = past.slice(-20).reverse();
+    return {
+      title: tt('vc_title'),
+      sub: I.langInfo(state.lang).native,
+      html: `<section class="card">${body}</section>
+        ${hist.length ? `<section class="card mt"><div class="card-head"><h3>${esc(tt('vc_history'))}</h3><button class="btn ghost sm" id="vcCsv">${icon('down')}${esc(tt('statement_csv'))}</button></div>
+          <div class="rows">${hist.map((h) => `<div class="row"><div class="grow"><b>${esc(fmtDate(h.date))} · ${esc(h.lang)}${h.label ? ' · ' + esc(h.label) : ''}</b><small class="hint" style="display:block">${esc(tt('vc_result', { right: h.right, cards: h.cards, wer: h.wer === null ? '—' : h.wer }))}</small></div></div>`).join('')}</div></section>` : ''}`,
+      bind() {
+        if ($('vcStart')) $('vcStart').onclick = () => { vc = { cards: voiceCards(), i: 0, results: [], label: $('vcLabel').value.trim().slice(0, 60) }; render(); };
+        if ($('vcAgain')) $('vcAgain').onclick = () => { vc = null; render(); };
+        const next = (heard) => {
+          const r = T.scoreCard(vc.cards[vc.i], heard, parse, norm);
+          vc.results.push(r);
+          vc.i += 1;
+          if (vc.i >= vc.cards.length) {
+            const sum = T.voiceSummary(vc.results);
+            writeJson(VC_KEY, [...past, { date: L.localDate(), lang: state.lang, label: vc.label, ...sum,
+              cardsDetail: vc.results.map((x) => ({ card: x.card, heard: x.heard, errors: x.errors, words: x.words, right: x.right })) }].slice(-200));
+          }
+          render();
+        };
+        if ($('vcSkip')) $('vcSkip').onclick = () => next('');
+        if ($('vcMic')) {
+          const btn = $('vcMic');
+          btn.onclick = () => listenOnce((text) => next(text), (on) => btn.classList.toggle('on', on));
+        }
+        if ($('vcCsv')) {
+          $('vcCsv').onclick = () => {
+            const rows = [['date', 'language', 'speaker', 'card', 'heard', 'word_errors', 'words', 'ledger_right']];
+            for (const h of past) for (const c of h.cardsDetail || []) rows.push([h.date, h.lang, h.label || '', c.card, c.heard, c.errors, c.words, c.right ? 'yes' : 'no']);
+            saveFile(`baithak-voice-check-${L.localDate()}.csv`, '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
+            logAct('export', 'voice check');
+          };
+        }
+      },
+    };
+  }
+
+  // Settings: the phone lock, backups, the activity log, field-test numbers and what is kept on this phone.
+  function toolsHtml() {
+    const rec = lockRec();
+    const has = Boolean(rec && rec.hash);
+    const log = readJson(LOG_KEY, []);
+    const pil = T.pilotSummary(readJson(PILOT_KEY, []));
+    const checks = readJson(VC_KEY, []).reduce((n, h) => n + (h.cards || 0), 0);
+    const pct = (v) => (v === null ? '—' : v + '%');
+    return `
+      <section class="g2 mt">
+        <div class="card">
+          <div class="card-head"><div><h3>${esc(tt('lock_title'))}</h3><p class="hint">${esc(tt('lock_sub'))}</p></div></div>
+          <div class="btn-row"><button class="btn ghost sm" id="lockSet">${esc(tt(has ? 'lock_change' : 'lock_set'))}</button>
+            ${has ? `<button class="btn ghost sm" id="lockOff">${esc(tt('lock_remove'))}</button>` : ''}
+            ${has && fpSupported() ? `<button class="btn ghost sm" id="lockFp">${esc(tt('lock_fp_add'))}</button>` : ''}</div>
+          ${has ? `<div class="switch-row mt"><span><span style="font-weight:600">${esc(tt('lock_on_open'))}</span><small class="hint" style="display:block">${esc(tt('lock_on_open_sub'))}</small></span><button class="switch" id="lockOpenSwitch" role="switch" aria-checked="${Boolean(rec.onOpen)}" aria-label="${esc(tt('lock_on_open'))}"></button></div>` : ''}
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h3>${esc(tt('backup_title'))}</h3><p class="hint">${esc(tt('backup_sub'))}</p></div></div>
+          <div class="btn-row"><button class="btn ghost sm" id="bkMake">${icon('down')}${esc(tt('backup_make'))}</button>
+            <label class="btn ghost sm file-btn">${esc(tt('backup_restore'))}<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
+        </div>
+      </section>
+      <section class="g2 mt">
+        <div class="card">
+          <div class="card-head"><div><h3>${esc(tt('pilot_title'))}</h3><p class="hint">${esc(tt('pilot_sub'))}</p></div></div>
+          <div class="kv"><span>${esc(tt('pilot_entries'))}</span><b>${pil.entries}</b></div>
+          <div class="kv"><span>${esc(tt('pilot_time'))}</span><b>${pil.medianMs === null ? '—' : esc(tt('seconds', { n: (pil.medianMs / 1000).toFixed(1) }))}</b></div>
+          <div class="kv"><span>${esc(tt('pilot_asked'))}</span><b>${pct(pil.askedPct)}</b></div>
+          <div class="kv"><span>${esc(tt('pilot_corrected'))}</span><b>${pct(pil.correctedPct)}</b></div>
+          <div class="btn-row mt"><a class="btn primary sm" href="#/voicecheck">${icon('mic')}${esc(tt('vc_title'))}</a><button class="btn ghost sm" id="pilotCsv">${icon('down')}${esc(tt('statement_csv'))}</button><button class="btn ghost sm" id="pilotClear">${esc(tt('pilot_clear'))}</button></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h3>${esc(tt('activity_title'))}</h3><p class="hint">${esc(tt('activity_sub'))}</p></div></div>
+          ${log.length ? `<div class="rows act-list">${log.slice(-12).reverse().map((a) => `<div class="kv"><span>${esc(tt('act_' + a.kind) === 'act_' + a.kind ? a.kind : tt('act_' + a.kind))}${a.detail ? ' · ' + esc(a.detail) : ''}</span><small>${esc(new Date(a.at).toLocaleString(I.locale(state.lang), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></div>`).join('')}</div>
+            <div class="btn-row mt"><button class="btn ghost sm" id="actCsv">${icon('down')}${esc(tt('statement_csv'))}</button></div>` : `<div class="empty" style="padding:14px">${esc(tt('activity_none'))}</div>`}
+        </div>
+      </section>
+      <p class="hint mt data-counts">${esc(tt('data_counts', { members: state.group.members.length, meetings: state.history.length, log: log.length, pilot: readJson(PILOT_KEY, []).length, checks }))}</p>`;
+  }
+  function bindTools() {
+    $('lockSet').onclick = () => needLock(setLockPin);
+    if ($('lockOff')) $('lockOff').onclick = () => needLock(() => { writeJson(LOCK_KEY, null); try { localStorage.removeItem(LOCK_KEY); } catch (e) { /* ignore */ } logAct('pin_removed'); render(); });
+    if ($('lockFp')) $('lockFp').onclick = () => needLock(async () => { const ok = await fingerprintAdd(); toast(tt(ok ? 'lock_fp_added' : 'lock_fp_failed')); if (ok) logAct('settings', 'fingerprint'); });
+    if ($('lockOpenSwitch')) {
+      $('lockOpenSwitch').onclick = () => needLock(() => {
+        const r = lockRec();
+        writeJson(LOCK_KEY, { ...r, onOpen: !r.onOpen });
+        logAct('settings', `lock on open: ${!r.onOpen ? 'on' : 'off'}`);
+        render();
+      });
+    }
+    $('bkMake').onclick = () => needLock(makeBackup);
+    $('bkFile').onchange = (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) needLock(() => restoreBackup(f));
+    };
+    $('pilotCsv').onclick = () => { saveFile(`baithak-field-numbers-${L.localDate()}.csv`, T.pilotCsv(readJson(PILOT_KEY, [])), 'text/csv;charset=utf-8'); logAct('export', 'field numbers'); };
+    $('pilotClear').onclick = () => { writeJson(PILOT_KEY, []); render(); };
+    if ($('actCsv')) {
+      $('actCsv').onclick = () => {
+        const rows = [['time', 'what', 'detail'], ...readJson(LOG_KEY, []).map((a) => [a.at, a.kind, a.detail || ''])];
+        saveFile(`baithak-activity-${L.localDate()}.csv`, '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
+      };
+    }
+  }
+
   // ---------- shell and router ----------
   const NAV = [['home', 'home', 'nav_home'], ['meeting', 'mic', 'nav_meeting'], ['register', 'register', 'nav_register'],
     ['members', 'users', 'nav_members'], ['reports', 'chart', 'nav_reports'], ['ngo', 'org', 'nav_ngo'], ['settings', 'settings', 'nav_settings']];
@@ -3727,7 +4310,7 @@
   let lastRouteKey = '';
   let lastNav = '';
   function renderShell(page) {
-    const nav = page === 'meetings' || page === 'bankfile' || page === 'lokos' ? 'reports' : page;
+    const nav = page === 'meetings' || page === 'bankfile' || page === 'lokos' ? 'reports' : page === 'collect' ? 'members' : page === 'voicecheck' ? 'settings' : page;
     document.documentElement.lang = state.lang;
     $('brandTag').textContent = tt('tagline');
     const liveCount = state.meeting.batches.length;
@@ -3773,7 +4356,7 @@
     const dec = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
     const builder = { home: homePage, meeting: meetingPage, register: registerPage, members: id ? () => memberPage(id) : membersPage,
       meetings: id ? () => meetingRecordPage(dec(id)) : reportsPage, reports: reportsPage, settings: settingsPage, bankfile: bankFilePage, lokos: () => lokosPage(dec(id || '')),
-      ngo: id === 'report' ? ngoReportPage : id ? () => ngoGroupPage(dec(id)) : ngoPage }[page] || homePage;
+      ngo: id === 'report' ? ngoReportPage : id ? () => ngoGroupPage(dec(id)) : ngoPage, collect: collectPage, voicecheck: voiceCheckPage }[page] || homePage;
     chartId = 0;
     chartSlots.length = 0;
     const pageData = builder();
@@ -3865,6 +4448,7 @@
   });
 
   if (!location.hash) location.replace('#/home');
+  gateOpen(); // a phone set to ask for its PIN shows nothing of the ledger until it is given
   if (loaded) {
     render();
     syncStart(true);

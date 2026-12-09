@@ -210,3 +210,12 @@ test('every new label and check is in all six languages', () => {
     }
   }
 });
+
+test('a "nahi" in a bank sentence cancels it and asks, never saves the first amount', () => {
+  const r = P.parse('bank kist 5000 nahi 4000', DEMO.group.members);
+  assert.deepEqual(r.funds || [], []);
+  assert.ok(r.issues.some((i) => i.kind === 'negated'));
+  // the correction said before the word for what happened replaces the amount
+  assert.deepEqual(fundsOf('bank se 5000 nahi 4000 kist'), [{ source: 'bank', kind: 'repay', amount: 4000 }]);
+  assert.deepEqual(fundsOf('bank kist 4000'), [{ source: 'bank', kind: 'repay', amount: 4000 }]);
+});

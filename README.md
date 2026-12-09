@@ -124,6 +124,21 @@ Bookkeepers often get the meeting's numbers as a WhatsApp voice note. With Wispr
 
 **Privacy.** For each sentence, Wispr Flow receives the audio, the language and, as dictionary words, every member's name (in each script and spelling saved) plus a few SHG words such as *bachat* and *kist*. No balances, phone numbers, notes or other records are sent. A group that does not want its members' names to leave its own server can leave `WISPR_API_KEY` unset.
 
+## Safety and records
+
+Built for a bookkeeper handling other women's money on a shared phone:
+
+- **Large amounts wait for a yes.** Any amount at or above the group's limit (₹5,000 unless changed in Settings) is read back and kept only on a clear *haan*, even when "Is this right?" is off. Going on without one takes it out, and Baithak says so.
+- **Nicknames by voice.** *"Sunita ko Sunu bhi kehte hain"* asks, then "Sunu" means Sunita from then on. A nickname that already means someone else is refused. Names heard wrong and corrected are learned the same way.
+- **UPI.** *"Rekha 500 kist UPI se"* (or gpay, phonepe, paytm, bhim) records the payment but leaves it out of the cash box count, since it is in the bank. With the group's UPI ID set, each member's page and **Members → Who owes** make a UPI QR code and link with the amount due filled in.
+- **Who owes.** Everyone with a loan, most overdue first, with a WhatsApp reminder shown in full before it is sent.
+- **Member statement.** Her meetings between any two dates, printable and as CSV.
+- **Phone lock.** A PIN for this phone (separate from the group PIN), optional fingerprint, optional lock when the app opens and after five minutes away. Downloads, backups, restore, the UPI ID and Start over ask for it. Wrong PINs back off and are logged.
+- **Sealed backups.** The whole ledger as one file, sealed with a password (AES-GCM, PBKDF2 key) if one is given. Restore asks before replacing anything.
+- **Activity log, field-test numbers and voice check.** See [Measured, not claimed](#measured-not-claimed).
+
+[`docs/PRIVACY.md`](docs/PRIVACY.md) lists everything kept, where, and how to remove it.
+
 ## Measured, not claimed
 
 `npm run eval` puts sentences written the way a bookkeeper says them through the same parser and ledger the app uses, on a fresh meeting of a test group, and counts a sentence as right only if every member, type and amount is right with nothing extra. Where the right answer is to ask (no type said, a loan bigger than the cash box), it counts as right only if Baithak records nothing and asks.
@@ -134,15 +149,16 @@ Bookkeepers often get the meeting's numbers as a WhatsApp voice note. With Wispr
 | [`eval/holdout.json`](eval/holdout.json): written after those fixes, never tuned on | 48 (8 per language) | 39 right as written | 48 (100%) |
 
 - **What the first runs found, and what changed.** The 70-sentence set found three parser bugs: a name said last ("ढाई हज़ार का लोन गीता को"), "लौटा दिए" (gave back) read as a loan, and the Tamil "இரண்டாயிரத்து ஐநூறு" read as ₹500 instead of ₹2,500. The unseen set found two more: "didn't come" not read as absent, and "byaaj saath rupaye", where *saath* is sixty, read as "with", which split a repayment. Each is fixed and has a test. Seven of the unseen set's nine misses were mistakes in the set itself: loans of ₹5,000 when the group had ₹4,200 in cash, and a repayment from a member with no loan. Baithak rightly asks about both, so those sentences now expect a question; [`eval/holdout.json`](eval/holdout.json) says so at the top.
-- **What this does not measure.** These are sentences as text, as Wispr Flow or the browser hands them over. How often speech comes back as the right text depends on the speech engine, the phone and the room, and is not measured here yet. Wrong amounts are the costly mistake, so Baithak reads every entry back, can ask "Is this right?" after each sentence, and checks the cash box at closing.
+- **Simulated meetings.** [`test/fuzz.test.js`](test/fuzz.test.js) runs 500 random meetings of 25 sentences (12,500 in all): names in any script, number words, swapped word order, filler, UPI words, undos and nonsense. Nothing crashes and the books always add up.
+- **Real voices, on the real phone.** Automated tests cannot measure speech honestly: Chrome's recogniser listens to the real microphone and ignores Chrome's fake-audio test switch. So **Settings → Voice check** does it in the group's own room: ten cards built from the group's own member names, read aloud, each scored for **word error rate** and for whether the **ledger** came out right. **Settings → Field-test numbers** counts, during real meetings, the median time from mic to entry and how often an entry was asked about or corrected. No names, amounts or sound are kept; both export as CSV for a pilot ([`docs/FIELD_TEST.md`](docs/FIELD_TEST.md), [`docs/EVALUATION.md`](docs/EVALUATION.md)).
 
 ## How it is tested
 
 | Layer | What | Run |
 |---|---|---|
-| Unit tests | 200 tests: parser, ledger, LokOS sheet, group loans, repayment schedule, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
+| Unit tests | 230 tests: parser, ledger, simulated meetings, UPI, backups, phone PIN, statements, voice check scoring, LokOS sheet, group loans, repayment schedule, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
 | Accuracy sets | 118 sentences in six languages, scored entry by entry (above) | `npm run eval` |
-| Browser tests | 21 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
+| Browser tests | 45 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
 | CI | GitHub Actions runs all three on every push, and checks that `docker compose up` starts and answers on a fresh clone | [`.github/workflows/test.yml`](.github/workflows/test.yml) |
 
 The browser tests cover: a new group set up by typing, then this README's walkthrough for judges step by step; entries in Hinglish reaching the ledger, the register, the cash and the server; a wrong amount flagged and Undo; "Is this right?" with yes and *nahi*; a balance question; the whole app in Tamil; the cash count finding a missing ₹500 and keeping the difference in the notes; the seal in the WhatsApp summary and the warning when a closed meeting is changed later; two phones on one ledger, and two phones lending the same cash at once (both loans kept, the later one flagged); entries made with no internet reaching the server later; a new phone joining with the group PIN; a WhatsApp voice note cut at its pauses and written down (by a stand-in for Wispr Flow), with a lone *nahi* in it removing nothing; the sample group; loan advice following the group's rule and recording nothing; a voice passbook link shown and read aloud in Hindi; and the bank loan file with its English copy and print.
@@ -212,7 +228,7 @@ Each phone also remembers the hash of every closed meeting the first time it see
 
 ## Honest limits
 
-- **Speech accuracy is not measured on real recordings yet** (see [Measured, not claimed](#measured-not-claimed)). The sets above test the step after speech.
+- **Speech accuracy on real voices is measured on the phone, not in CI** (see [Measured, not claimed](#measured-not-claimed)); there are no field-test results from real groups yet.
 - **Seven languages.** Kannada was added for the Bengaluru finale; its translations were written for this build and still need a native speaker's review. The accuracy sets cover the first six languages; Kannada is covered by unit and browser tests. Malayalam, Odia and others are not there yet.
 - **One group per server.** A federation or block office with many groups would run one Baithak per group for now.
 - **Seals** show a change only on phones that saw the meeting before it changed; a phone that joins later trusts what it is given, which is why the seal also goes out on WhatsApp.
@@ -268,8 +284,10 @@ For Docker or `npm start` (all settings go in `.env`; see `.env.example`):
   - `POST /api/stt` (`{audio, lang}`) sends a sentence's audio to Wispr Flow when `WISPR_API_KEY` is set.
   - `POST /api/sms` (`{memberId, lang}`) sends that member's balance slip by SMS if `SMS_API_KEY` and `SMS_API_URL` are set; otherwise the app shows "SMS key not set" and offers WhatsApp.
 
+- `public/tools.js` holds the pure helpers behind UPI links, sealed backups, the phone PIN, statements, the collection list and the voice check; [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has the diagram.
+
 `test/fixtures.js` holds a sample group used only by the automated tests.
 
 ## Credits
 
-The walking crowd on the Meeting and Welcome screens (`public/crowd.js`) is adapted from [Skiper UI](https://skiper-ui.com) "Skiper 39", inspired by [Zadvorsky's CodePen](https://codepen.io/zadvorsky/pen/xxwbBQV) and [Open Peeps](https://www.openpeeps.com/). The figures are drawn in code.
+The walking crowd on the Meeting and Welcome screens (`public/crowd.js`) is adapted from [Skiper UI](https://skiper-ui.com) "Skiper 39", inspired by [Zadvorsky's CodePen](https://codepen.io/zadvorsky/pen/xxwbBQV) and [Open Peeps](https://www.openpeeps.com/). The figures are drawn in code. QR codes use [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT licence, in `public/vendor/qrcode.js`).

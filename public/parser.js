@@ -306,6 +306,8 @@
   // are addressed (akka, bhabhi, amma), and time words. Kept out of the "unknown name" list, so tapping a
   // member after "Akka 500 bachat" or "Maine 500 jama kiye" does not teach Baithak that "akka" is her name.
   // A member who really is called by one of them is still found: these are only used when no name matched.
+  const UPI_SET = toSet(['upi', 'online', 'gpay', 'googlepay', 'phonepe', 'paytm', 'bhim', 'यूपीआई', 'यूपीआय', 'ऑनलाइन', 'ऑनलाईन',
+    'ইউপিআই', 'অনলাইন', 'யுபிஐ', 'ஆன்லைன்', 'యూపీఐ', 'ఆన్‌లైన్', 'ಯುಪಿಐ', 'ಆನ್‌ಲೈನ್']);
   const NOT_NAMES_SET = toSet([
     'maine', 'mainne', 'meine', 'humne', 'hamne', 'usne', 'unhone', 'unhonne', 'inhone', 'isne', 'aapne', 'apne', 'tumne',
     'main', 'mai', 'hum', 'ham', 'woh', 'wo', 'vo', 'voh', 'yeh', 'ye', 'yah', 'uska', 'uski', 'unka', 'unki', 'iska', 'iski',
@@ -558,10 +560,12 @@
     let consumed = false;
     let lastMult = 0;
     const usedMult = new Set(); // "paanch sau paanch sau" is one amount said twice, not 50,500
-    // "five hundred and twenty", "ek sau aur bees": an "and" after a hundred or thousand word, before a
-    // smaller number word, is inside one amount (520), not between two. "do sau aur teen sau" stays two.
+    // "five hundred and twenty": an English "and" after a hundred or thousand word, before a smaller
+    // number word, is inside one amount (520), not between two. "do sau aur teen sau" stays two.
+    // Only English "and": in a meeting "paanch sau aur bees byaaj" is a 500 kist and 20 interest far more
+    // often than ₹520 interest, so "aur" and the other Indian "and" words never join; the 500 is asked about.
     const andJoins = (k) => {
-      if (!AND_SET.has(tokens[k]) || !lastMult || !(tokens[k - 1] in MULT_N)) return false;
+      if (tokens[k] !== 'and' || !lastMult || !(tokens[k - 1] in MULT_N)) return false;
       let n = k + 1;
       if (n >= tokens.length || /^\d/.test(tokens[n]) || !isNumberToken(tokens[n])) return false;
       for (; n < tokens.length && isNumberToken(tokens[n]); n++) if (tokens[n] in MULT_N && MULT_N[tokens[n]] >= lastMult) return false;
@@ -1041,10 +1045,19 @@
     }
     if (asked && (result.entries.length || result.attendance.length)) result.issues.push({ kind: 'ask_alone', memberId: asked });
     // "Sunita 100 bachat nahi": a "not" the parser cannot place cancels the sentence instead of guessing
-    if (result.negated && (result.entries.length || result.attendance.length)) {
+    // "bank kist 5000 nahi 4000" too: a bank or fund entry is cancelled and asked about, never saved at 5000
+    if (result.negated && (result.entries.length || result.attendance.length || (result.funds && result.funds.length))) {
       result.entries = [];
       result.attendance = [];
+      if (result.funds) result.funds = [];
+      result.issues = result.issues.filter((i) => !String(i.kind).startsWith('fund_'));
       result.issues.push({ kind: 'negated' });
+    }
+    // "Rekha 500 kist UPI se", "online diye", "GPay kiya": paid into the group's bank account, not the cash box
+    const paidUpi = result.unknown.filter((w) => UPI_SET.has(normalizeWord(w)));
+    if (paidUpi.length && result.entries.length) {
+      result.mode = 'upi';
+      result.unknown = result.unknown.filter((w) => !paidUpi.includes(w));
     }
     return result;
   }
