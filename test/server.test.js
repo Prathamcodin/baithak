@@ -282,7 +282,8 @@ test('passbook key is made once and kept beside the ledger', () => {
   const a = createServer({ keyDir: dir, store: { close() {} } });
   const k = fs.readFileSync(require('path').join(dir, 'passbook.key'), 'utf8');
   assert.match(k, /^[0-9a-f]{64}$/);
-  assert.equal((fs.statSync(require('path').join(dir, 'passbook.key')).mode & 0o077), 0, 'readable by the server only');
+  // Windows has no Unix permission bits: there every file reports as readable by all, whatever the code does.
+  if (process.platform !== 'win32') assert.equal((fs.statSync(require('path').join(dir, 'passbook.key')).mode & 0o077), 0, 'readable by the server only');
   createServer({ keyDir: dir, store: { close() {} } });
   assert.equal(fs.readFileSync(require('path').join(dir, 'passbook.key'), 'utf8'), k);
   a.close();
