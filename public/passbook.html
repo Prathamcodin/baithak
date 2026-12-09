@@ -20,6 +20,9 @@
     .pb-small { color: var(--muted); font-size: 14px; }
     #pbListen { width: 100%; margin-top: 16px; min-height: 64px; font-size: 22px; font-weight: 700; color: var(--ink); background: var(--marigold); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 4px 4px 0 var(--ink); cursor: pointer; }
     #pbListen:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+    #pbWrong { display: block; margin-top: 12px; padding: 12px 14px; min-height: 48px; box-sizing: border-box; text-align: center; font-size: 17px; font-weight: 700; color: #8f1d14; background: #fff; border: 2px solid currentColor; border-radius: 14px; text-decoration: none; }
+    #pbWrong[hidden] { display: none; }
+    #pbWrong:focus-visible, #pbListen:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
     #pbVoice { color: var(--muted); font-size: 14px; min-height: 1em; }
     .pb-check { margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 2px solid currentColor; }
     .pb-check.wait, .pb-check.none { color: var(--muted); border-style: dashed; }
@@ -41,6 +44,7 @@
       <div id="pbBody"></div>
       <button type="button" id="pbListen"></button>
       <p id="pbVoice"></p>
+      <a id="pbWrong" target="_blank" rel="noopener"></a>
     </section>
     <div id="pbLangs" aria-label="Language"></div>
   </main>

@@ -70,7 +70,7 @@
     const I = root.BaithakI18n;
     const $ = (id) => document.getElementById(id);
     const d = decode(location.hash);
-    if (!d) { $('pbBody').textContent = I.t('hi', 'pb_bad') + ' · ' + I.t('en', 'pb_bad'); $('pbListen').hidden = true; return; }
+    if (!d) { $('pbBody').textContent = I.t('hi', 'pb_bad') + ' · ' + I.t('en', 'pb_bad'); $('pbListen').hidden = true; $('pbWrong').hidden = true; return; }
     let lang = d.l;
     // Checked with the group's book on the server: 'ok', 'bad' (made up or changed), or 'none' (no signature,
     // or the server cannot be reached). Never shown as genuine unless the server said so.
@@ -106,6 +106,12 @@
       showCheck();
       $('pbListen').textContent = '🔊 ' + I.t(lang, 'pb_listen');
       $('pbVoice').textContent = '';
+      // "This is wrong": WhatsApp opens with a message in her language and this passbook's link, for the
+      // chat it came from. No number is in the link, so it never goes anywhere she did not pick.
+      const who = d.m.names && d.m.names[lang] ? d.m.names[lang] : d.m.name;
+      const msg = I.t(lang, 'pb_wrong_msg', { name: who, date: d.d }) + '\n' + location.href;
+      $('pbWrong').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+      $('pbWrong').textContent = '✗ ' + I.t(lang, 'pb_wrong');
       for (const b of document.querySelectorAll('[data-pb-lang]')) b.classList.toggle('on', b.dataset.pbLang === lang);
     };
     const langs = $('pbLangs');

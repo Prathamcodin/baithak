@@ -7,10 +7,10 @@
 //   open app is then told, and it opens the new version when nothing is being said or typed.
 // - Fonts are the app's own (fonts/). A font file never changes at the same address, so it is saved
 //   the first time it is used, in a cache of its own that app updates keep.
-const CACHE = 'baithak-v8';
+const CACHE = 'baithak-v9';
 const APP_FILES = ['./', 'index.html', 'boot.js', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'ngo.js', 'passbook.js', 'crowd.js', 'effects.js', 'app.js', 'passbook.html',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
-  'fonts/base.css', 'fonts/deva.css', 'fonts/bn.css', 'fonts/ta.css', 'fonts/te.css'];
+  'fonts/base.css', 'fonts/deva.css', 'fonts/bn.css', 'fonts/ta.css', 'fonts/te.css', 'fonts/kn.css'];
 const FONTS = 'baithak-fonts';
 const KEEP = new Set([CACHE, FONTS, 'baithak-shared']); // a shared voice note waiting to be written down survives an update
 

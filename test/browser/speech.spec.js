@@ -10,6 +10,7 @@ async function fakeSpeech(page, ...utterances) {
     class FakeRec {
       start() {
         const finals = queue.shift() || [];
+        if (!finals.length) { setTimeout(() => this.onend && this.onend(), 300); return; }
         setTimeout(() => {
           const results = [];
           finals.forEach((f, n) => setTimeout(() => {
@@ -97,4 +98,33 @@ test('a name said during setup is checked before it is added, and the mishearing
   // the phone writes "Swami" again in the meeting: it is Soumy
   await say(page, 'Swami 100 bachat');
   await expect(page.locator('#feed')).toContainText('Soumy · saving ₹100');
+});
+
+test('hands-free: one tap, then the mic opens again after each reply, until two silences end it', async ({ page }) => {
+  await fakeSpeech(page, ['Sunita 100 bachat'], ['haan'], ['Meena 100 bachat'], [], []);
+  await page.addInitScript(() => {
+    localStorage.setItem('baithak.handsfree', 'on');
+    window.__starts = 0;
+    const Rec = window.SpeechRecognition;
+    const start = Rec.prototype.start;
+    Rec.prototype.start = function () {
+      window.__starts++;
+      start.call(this);
+    };
+    // the read-back "speaks" at once, so the next turn follows straight away
+    speechSynthesis.speak = (u) => setTimeout(() => { u.onstart && u.onstart(); u.onend && u.onend(); }, 30);
+  });
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await expect(page.locator('.engine-badge')).toContainText('Hands-free on');
+  await page.locator('#orb').click();
+  await expect(page.locator('#feed')).toContainText('Sunita · saving ₹100');
+  await expect(page.locator('#feed')).toContainText('Confirmed by the member.');
+  await expect(page.locator('#feed')).toContainText('Meena · saving ₹100');
+  await expectCash(page, 4400);
+  // two silent turns end the loop: the mic is idle, and stays idle
+  await expect(page.locator('#orb')).toHaveAttribute('aria-pressed', 'false', { timeout: 5000 });
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => window.__starts)).toBe(5);
+  await expect(page.locator('#orb')).toHaveAttribute('aria-pressed', 'false');
 });

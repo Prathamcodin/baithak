@@ -84,6 +84,9 @@
   // "Is this right?" (each entry read back, the member says haan or nahi) is on unless it was turned off on
   // this phone. The choice has its own key, so phones that kept the old default (off) have it on.
   const CONFIRM_KEY = 'baithak.confirm';
+  // Hands-free: after each reply is read out, the mic opens again by itself. A choice of this phone only.
+  const HANDS_KEY = 'baithak.handsfree';
+  let handsFree = (() => { try { return localStorage.getItem(HANDS_KEY) === 'on'; } catch (e) { return false; } })();
   const confirmPref = () => { try { return localStorage.getItem(CONFIRM_KEY) !== 'off'; } catch (e) { return true; } };
   const fresh = (lang) => ({ v: 5, group: emptyGroup(), meeting: L.nextMeeting(), history: [], feed: [],
     removed: { batches: [], members: [] }, lang: lang || 'hi', speak: true, confirm: confirmPref(), onboarded: false, setupStep: 0, updatedAt: 0 });
@@ -936,9 +939,34 @@
     u.rate = I.voiceTone.rate;
     u.pitch = I.voiceTone.pitch;
     u.onstart = () => setOrb('speaking');
-    u.onend = u.onerror = () => { if (orbMode === 'speaking') setOrb('idle'); };
+    u.onend = u.onerror = () => { if (orbMode === 'speaking') setOrb('idle'); if (wantRelisten) { wantRelisten = false; relisten(); } };
     speechSynthesis.speak(u);
   }
+
+  // ---------- hands-free ----------
+  // The loop runs from the tap that opened the mic until she taps it again, nothing is heard twice in a
+  // row, the meeting is left or closed, or the app goes to the background.
+  let handsLoop = false;
+  let handsMisses = 0;
+  let wantRelisten = false;
+  function stopHands() { handsLoop = false; wantRelisten = false; handsMisses = 0; }
+  function relisten() {
+    if (!handsLoop) return;
+    const ok = () => handsLoop && orbMode === 'idle' && !askingPin && !document.querySelector('.modal-back.open, dialog[open]')
+      && document.visibilityState === 'visible' && location.hash.startsWith('#/meeting') && state.meeting.started;
+    if (!ok()) { stopHands(); return; }
+    setTimeout(() => { if (ok()) startMic(); else stopHands(); }, 450);
+  }
+  // Called once a sentence has been dealt with: listens again when the reply has been read out.
+  function afterTurn(heard) {
+    if (!handsLoop) return;
+    if (heard) handsMisses = 0;
+    else if (++handsMisses >= 2) { stopHands(); return; }
+    if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) wantRelisten = true;
+    else relisten();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') stopHands(); });
+  window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/meeting')) stopHands(); });
 
   // ---------- listening ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -960,6 +988,24 @@
       $('orbStatus').textContent = tt(mode === 'listening' ? 'listening' : mode === 'speaking' ? 'speaking' : mode === 'busy' ? 'transcribing' : 'tap_speak');
     }
   }
+  // The bars in the mic follow what it hears: low and still in silence, up while someone speaks, so the
+  // bookkeeper can see at a glance that her voice is reaching the phone. 0 = nothing heard, 1 = loud.
+  let level = 0;
+  let levelBase = 0;
+  let levelTick = null;
+  function setLevel(v) {
+    level = Math.max(0, Math.min(1, v));
+    const orb = $('orb');
+    if (orb) orb.style.setProperty('--lvl', level.toFixed(2));
+  }
+  // For the phone's own recogniser, which gives no loudness: its "sound" and "speech" events and each new
+  // word lift the bars, which then settle back.
+  function levelFromEvents(on) {
+    clearInterval(levelTick);
+    levelBase = 0;
+    setLevel(0);
+    if (on) levelTick = setInterval(() => setLevel(levelBase + (level - levelBase) * 0.7), 120);
+  }
   // The words of a piece of speech, for telling a repeat from new words: no case, punctuation, "₹" or extra spaces.
   const sameWords = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
   function startListening() {
@@ -977,7 +1023,12 @@
     const waitForSilence = (ms) => { clearTimeout(silence); silence = setTimeout(stop, ms); };
     const maxTimer = setTimeout(stop, 25000);
     waitForSilence(9000); // nothing said at all
+    levelFromEvents(true);
+    rec.onsoundstart = () => { levelBase = Math.max(levelBase, 0.2); setLevel(0.4); };
+    rec.onspeechstart = () => { levelBase = 0.35; setLevel(0.7); };
+    rec.onspeechend = () => { levelBase = 0.05; };
     rec.onresult = (ev) => {
+      setLevel(0.75 + Math.random() * 0.25);
       const finals = [];
       const kept = [];
       let interim = '';
@@ -999,8 +1050,9 @@
       paintCaptions();
       waitForSilence(interim ? 2600 : 1700);
     };
-    rec.onerror = (ev) => micError(ev.error, true);
+    rec.onerror = (ev) => { if (ev.error !== 'no-speech') stopHands(); micError(ev.error, true); };
     rec.onend = () => {
+      levelFromEvents(false);
       clearTimeout(silence);
       clearTimeout(maxTimer);
       if (recognizer === rec) recognizer = null;
@@ -1009,8 +1061,10 @@
       const alts = live.alts || [];
       live.interim = '';
       if (text) handleText(text, alts);
+      afterTurn(Boolean(text));
     };
     try { rec.start(); } catch (e) {
+      levelFromEvents(false);
       clearTimeout(silence);
       clearTimeout(maxTimer);
       if (recognizer === rec) recognizer = null;
@@ -1157,6 +1211,9 @@
     const begun = Date.now();
     let spoke = false;
     let quietSince = begun;
+    // The room's own noise (fans, a crowd, traffic) is measured, and speech must be clearly louder than it,
+    // so a noisy hall does not keep the mic open forever and a quiet voice in a quiet room still counts.
+    let floor = null;
     const stop = () => { if (recorder.state !== 'inactive') recorder.stop(); };
     // Stops by itself after a pause, like the browser's recogniser: 1.8 s of quiet after speech, 9 s of nothing, 25 s at most.
     const watch = setInterval(() => {
@@ -1164,16 +1221,22 @@
       let sum = 0;
       for (const v of buf) sum += v * v;
       const t = Date.now();
-      if (Math.sqrt(sum / buf.length) > 0.02) { spoke = true; quietSince = t; }
+      const rms = Math.sqrt(sum / buf.length);
+      if (floor === null) floor = Math.min(rms, 0.03);
+      const loud = Math.min(0.08, Math.max(0.015, floor * 3));
+      if (rms > loud) { spoke = true; quietSince = t; }
+      else floor = floor * 0.9 + Math.min(rms, 0.03) * 0.1; // only quiet moments teach it the room's noise
+      setLevel((rms - floor) / (loud * 3));
       if ((spoke && t - quietSince > 1800) || (!spoke && t - begun > 9000) || t - begun > 25000) stop();
     }, 100);
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = async () => {
       clearInterval(watch);
+      setLevel(0);
       stream.getTracks().forEach((tr) => tr.stop());
       ctx.close().catch(() => {});
       wisprRec = null;
-      if (!spoke || !chunks.length) { setOrb('idle'); return micError('no-speech', true); }
+      if (!spoke || !chunks.length) { setOrb('idle'); micError('no-speech', true); return afterTurn(false); }
       wisprBusy = true;
       setOrb('busy');
       live = { final: '', interim: tt('transcribing') };
@@ -1187,8 +1250,9 @@
       if (orbMode === 'busy') setOrb('idle');
       live.interim = '';
       const text = res && res.status === 200 && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : null;
-      if (text) { wisprFails = 0; return handleText(text, []); }
+      if (text) { wisprFails = 0; handleText(text, []); return afterTurn(true); }
       paintCaptions();
+      stopHands(); // a failed transcription ends the loop: she decides when to try again
       if (text === '') { wisprFails = 0; return micError('no-speech', true); }
       const status = res ? res.status : 0;
       if (status === 401) {
@@ -1224,8 +1288,11 @@
   function toggleMic() {
     if (wisprBusy) { toast(tt('transcribing')); return; } // the last sentence is still being written down
     if (micStarting) return; // the mic is still opening
-    if (orbMode === 'listening' && wisprRec) { wisprRec.stop(); return; }
-    if (orbMode === 'listening' && recognizer) { try { recognizer.stop(); } catch (e) { /* ignore */ } return; }
+    if (orbMode === 'listening' && wisprRec) { stopHands(); wisprRec.stop(); return; }
+    if (orbMode === 'listening' && recognizer) { stopHands(); try { recognizer.stop(); } catch (e) { /* ignore */ } return; }
+    if (orbMode === 'speaking' && handsLoop) { stopHands(); if ('speechSynthesis' in window) speechSynthesis.cancel(); setOrb('idle'); return; }
+    handsLoop = handsFree;
+    handsMisses = 0;
     if (!state.group.members.length) { location.hash = '#/meeting'; return; }
     const wasStarted = state.meeting.started;
     ensureStarted();
@@ -2229,6 +2296,7 @@
           <div class="orb-status" id="orbStatus">${esc(tt('tap_speak'))}</div>
           <div class="orb-hint">${SR || useWispr() ? esc(tt('speak_prompt')) + (matchMedia('(pointer: fine)').matches ? ' · Ctrl + Space' : '') : esc(tt('mic_unsupported'))}</div>
           ${useWispr() ? `<div class="engine-badge" title="${esc(tt('wispr_on'))}">${icon('spark')}Wispr Flow</div>` : ''}
+          ${handsFree && (SR || useWispr()) ? `<div class="engine-badge">${icon('mic')}${esc(tt('hands_free_badge'))}</div>` : ''}
           <div class="captions" id="captions"></div>
           <form class="composer" id="composer"><input id="composerInput" autocomplete="off" placeholder="${esc(tt('type_placeholder'))}" aria-label="${esc(tt('type_placeholder'))}"><button aria-label="${esc(tt('add'))}">${icon('send')}</button></form>
           <div class="say-label">${esc(tt('try_saying'))}</div>
@@ -2410,6 +2478,7 @@
           <div class="card-head"><h3>${esc(tt('sms_slip'))}</h3>${icon('sms')}</div>
           <div class="receipt">${slip.split('\n').map((line) => { const [a, b] = line.split(': '); return `<div class="line"><span>${esc(a)}</span><b>${esc(b || '')}</b></div>`; }).join('')}</div>
           <label class="field mt">${esc(tt('phone'))}<input id="phone" type="tel" inputmode="numeric" placeholder="98XXXXXXXX" value="${esc(m.phone || '')}"></label>
+          <label class="consent mt"><input type="checkbox" id="phoneOk"${m.phone ? ' checked' : ''}><span>${esc(tt('phone_consent', { m: nm(m) }))}</span></label>
           <div class="btn-row mt">
             <button class="btn whatsapp" id="waBtn">${icon('sms')}${esc(tt('share_whatsapp'))}</button>
             <button class="btn ghost" id="smsBtn">${icon('send')}${esc(tt('send_sms'))}</button>
@@ -2490,11 +2559,16 @@
         v.querySelectorAll('[data-rm-alias]').forEach((b) => { b.onclick = () => { m.aliases = (m.aliases || []).filter((a) => a !== b.dataset.rmAlias); save(); render(); }; });
         v.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => quick(id, b.dataset.q, Number(b.dataset.v || 0)); });
         v.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => removeOne(id, b.dataset.rm); });
+        // Her number is kept only with her agreement (ticked), and is forgotten when the box is cleared
+        // or the number is wiped. WhatsApp can still be opened without keeping it.
         const phoneNow = () => {
           const digits = $('phone').value.replace(/\D/g, '').slice(-10);
-          if (/^[6-9]\d{9}$/.test(digits) && m.phone !== digits) { m.phone = digits; save(); }
+          if (/^[6-9]\d{9}$/.test(digits) && $('phoneOk').checked && m.phone !== digits) { m.phone = digits; save(); }
           return digits;
         };
+        const forgetPhone = () => { if (m.phone) { m.phone = ''; save(); toast(tt('phone_forgotten', { m: nm(m) })); } };
+        $('phoneOk').onchange = () => { if ($('phoneOk').checked) phoneNow(); else forgetPhone(); };
+        $('phone').onchange = () => { if (!$('phone').value.trim()) { $('phoneOk').checked = false; forgetPhone(); } else phoneNow(); };
         $('waBtn').onclick = () => {
           const digits = phoneNow();
           const to = /^[6-9]\d{9}$/.test(digits) ? '91' + digits : '';
@@ -2503,6 +2577,7 @@
         $('smsBtn').onclick = async () => {
           const status = $('smsStatus');
           if (!/^[6-9]\d{9}$/.test(phoneNow())) { status.textContent = tt('sms_need_phone'); return; }
+          if (!$('phoneOk').checked) { status.textContent = tt('phone_consent_need'); return; }
           status.textContent = tt('sending');
           // The server writes the slip from its own copy of the ledger, so today's entries go first.
           if (!(await flushPush())) { status.textContent = tt('sms_not_synced'); return; }
@@ -2981,6 +3056,7 @@
           <div class="card-head"><h3>${esc(tt('voice'))}</h3>${icon('sound')}</div>
           <div class="switch-row"><span style="font-weight:600">${esc(tt('speak_replies'))}</span><button class="switch" id="speakSwitch" role="switch" aria-checked="${state.speak}" aria-label="${esc(tt('speak_replies'))}"></button></div>
           <div class="switch-row"><span><span style="font-weight:600">${esc(tt('confirm_each'))}</span><small class="hint" style="display:block">${esc(tt('confirm_each_sub'))}</small></span><button class="switch" id="confirmSwitch" role="switch" aria-checked="${state.confirm}" aria-label="${esc(tt('confirm_each'))}"></button></div>
+          <div class="switch-row"><span><span style="font-weight:600">${esc(tt('hands_free'))}</span><small class="hint" style="display:block">${esc(tt('hands_free_sub'))}</small></span><button class="switch" id="handsSwitch" role="switch" aria-checked="${handsFree}" aria-label="${esc(tt('hands_free'))}"></button></div>
           <div class="status-line${voice || !voiceKnown ? '' : ' off'}"><span class="dotc"></span>${esc(tt(voice || !voiceKnown ? 'voice_ok' : 'voice_missing', { lang: info.native }))}</div>
           ${voice ? `<div class="voice-pick">
             <label class="field">${esc(tt('voice_choose'))}<select id="voiceSelect">
@@ -3025,6 +3101,10 @@
         <div class="btn-row mt"><button class="btn ghost sm" id="csvBtn2">${icon('list')}${esc(tt('download_csv'))}</button><a class="btn ghost sm" href="#/register">${icon('register')}${esc(tt('nav_register'))}</a></div>
       </section>
       <section class="card mt">
+        <div class="card-head"><div><h3>${esc(tt('privacy_title'))}</h3></div>${icon('lock')}</div>
+        <ul class="privacy">${['privacy_what', 'privacy_where', 'privacy_phone', 'privacy_delete'].map((k) => `<li>${esc(tt(k, { where: tt(hasServer === false ? 'privacy_where_device' : 'privacy_where_server') }))}</li>`).join('')}</ul>
+      </section>
+      <section class="card mt">
         <div class="card-head"><div><h3>${esc(tt('install_title'))}</h3><p class="hint">${esc(tt('install_sub'))}</p></div>${icon('device')}</div>
         ${isInstalled() ? `<div class="status-line"><span class="dotc"></span>${esc(tt('installed'))}</div>`
           : installPrompt ? `<button class="btn primary" id="installBtn">${icon('device')}${esc(tt('install_btn'))}</button>`
@@ -3044,6 +3124,12 @@
           $('voiceListen').onclick = () => speak(tt('voice_sample'), true);
         }
         $('speakSwitch').onclick = () => { state.speak = !state.speak; if (!state.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
+        $('handsSwitch').onclick = () => {
+          handsFree = !handsFree;
+          try { localStorage.setItem(HANDS_KEY, handsFree ? 'on' : 'off'); } catch (e) { /* kept for this visit */ }
+          if (!handsFree) stopHands();
+          render();
+        };
         $('confirmSwitch').onclick = () => {
           state.confirm = !state.confirm;
           try { localStorage.setItem(CONFIRM_KEY, state.confirm ? 'on' : 'off'); } catch (e) { /* storage blocked: kept for this visit */ }
@@ -3653,7 +3739,7 @@
     $('sideNav').innerHTML = NAV.map(([key, ic, label]) => `<a class="nav-item${on(key)}" href="#/${key}">${drawIcon(ic)}${roll(esc(tt(label)))}${key === 'meeting' && liveCount ? `<span class="badge">${liveCount}</span>` : ''}</a>`).join('');
     $('tabBar').innerHTML = TABS.map((t) => NAV.find((n) => n[0] === t)).map(([key, ic, label]) => key === 'meeting'
       ? `<a class="tab center${on(key)}" href="#/meeting" data-center="1"><span class="bubble-mic">${drawIcon('mic')}</span><span>${esc(tt(label))}</span></a>`
-      : `<a class="tab${on(key)}" href="#/${key}">${drawIcon(ic)}<span>${esc(tt(label))}</span></a>`).join('');
+      : `<a class="tab${on(key)}" href="#/${key}" aria-label="${esc(tt(label))}">${drawIcon(ic)}<span>${esc(tt(I.STRINGS['tab_' + key] ? 'tab_' + key : label))}</span></a>`).join('');
     lastNav = nav;
     $('tabBar').querySelector('[data-center]').onclick = (e) => { if (route().page === 'meeting') { e.preventDefault(); toggleMic(); } };
     const g = state.group;
@@ -3722,7 +3808,7 @@
   // service worker keeps them, so later visits have them at once.
   // The fonts are served by Baithak itself (public/fonts), so no visitor's address goes to Google.
   // Anek and Hind (Latin, Devanagari), plus each script's own Anek and Hind for the other languages.
-  const FONT_FAMILIES = { base: ['base'], hi: ['deva'], mr: ['deva'], bn: ['bn'], ta: ['ta'], te: ['te'] };
+  const FONT_FAMILIES = { base: ['base'], hi: ['deva'], mr: ['deva'], bn: ['bn'], ta: ['ta'], te: ['te'], kn: ['kn'] };
   // index.html already links some of them, so they are not asked for twice.
   const fontsAsked = new Set([...document.querySelectorAll('link[href^="fonts/"]')].map((l) => l.getAttribute('href').slice(6, -4)));
   function loadFonts(lang) {

@@ -44,7 +44,7 @@ test('the loan advisor answers with its reasons, records nothing, and follows th
   await expect(page.locator('#feed')).toContainText('Meena can get a loan of up to ₹3,600 today.');
 });
 
-test('a voice passbook link shows and reads one member\'s balance, in any of the six languages', async ({ page, request }) => {
+test('a voice passbook link shows and reads one member\'s balance, in any of the seven languages, with a way to say it is wrong', async ({ page, request }) => {
   await useSample(page, request);
   const id = (await serverState(request)).history[0].id;
   await page.goto(`/#/meetings/${id}`);
@@ -68,7 +68,13 @@ test('a voice passbook link shows and reads one member\'s balance, in any of the
   expect(text).toContain('मीना');
   expect(text).toContain('2300 रुपये');
 
+  const wrong = decodeURIComponent(await page.locator('#pbWrong').getAttribute('href'));
+  expect(wrong.startsWith('https://wa.me/?text=')).toBe(true); // no number: she picks the chat
+  expect(wrong).toContain('मीना');
+  expect(wrong).toContain('/passbook.html#');
+
   await page.goto('/passbook.html#not-a-real-passbook');
+  await expect(page.locator('#pbWrong')).toBeHidden();
   await expect(page.locator('#pbBody')).toContainText('not complete');
   await expect(page.locator('#pbListen')).toBeHidden();
 });
@@ -94,4 +100,25 @@ test('the bank\'s loan file: five checks, every member, six sealed meetings, an 
   await page.evaluate(() => { window.printed = 0; window.print = () => { window.printed++; }; });
   await page.locator('#bfPrint').click();
   expect(await page.evaluate(() => window.printed)).toBe(1);
+});
+
+test('a member\'s number is kept only when she agreed, and clearing the tick removes it', async ({ page, request }) => {
+  await useSample(page, request);
+  await page.goto('/#/members/s1');
+  const phone = page.locator('#phone');
+  const ok = page.locator('#phoneOk');
+  await phone.fill('');
+  await phone.dispatchEvent('change');
+  await expect(ok).not.toBeChecked();
+  await phone.fill('9876543210');
+  await phone.dispatchEvent('change');
+  await page.locator('#smsBtn').click();
+  await expect(page.locator('#smsStatus')).toContainText('Ask her first');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('baithak.v5')).group.members.find((m) => m.id === 's1').phone)).toBe('');
+  await ok.check();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('baithak.v5')).group.members.find((m) => m.id === 's1').phone)).toBe('9876543210');
+  await ok.uncheck();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('baithak.v5')).group.members.find((m) => m.id === 's1').phone)).toBe('');
+  await page.goto('/#/settings');
+  await expect(page.locator('.privacy')).toContainText('only if she agrees');
 });
