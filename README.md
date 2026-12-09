@@ -25,7 +25,7 @@ Built for **India Runs on Voice**, the Scaler × Wispr Flow hackathon, by **Team
 
 ### For the judges: try it in 60 seconds
 
-1. Open the live demo in Chrome (or run `docker compose up --build` and open http://localhost:3000). Choose a language, name the group, put ₹5,000 as the cash in hand, and add three members: Sunita, Rekha and Meena (say or type their names).
+1. Open the live demo in Chrome (or run it yourself, see "Run it" below). Choose a language, name the group, put ₹5,000 as the cash in hand, and add three members: Sunita, Rekha and Meena (say or type their names).
 2. On **Meeting**, tap the mic and say *"Sunita 100 bachat. Rekha 100 bachat. Meena ko do hazaar loan."* The ledger fills in, and Baithak reads each sentence back and asks *"Is this right?"* (*"सही है?"*): the member says *haan*, or you simply go on, to keep it, or *nahi* to take it out.
 3. Say something wrong on purpose: *"Meena 200 byaaj"*. Her loan was given today, so no interest is due yet; Baithak says so instead of writing it down.
 4. Say *"baithak band"*: Baithak asks for the cash counted. Type ₹3,100, which is ₹100 short, and it names the savings that may not have been paid.
@@ -63,10 +63,11 @@ Choosing a language changes the whole app: every label, the speech recognition l
 ## Run it
 
 ```bash
+echo "ACCESS_PIN=choose-8-or-more" > .env
 docker compose up --build
 ```
 
-Open http://localhost:3000. No keys and no `.env` file are needed. The ledger is kept in a SQLite database in the `baithak-data` Docker volume, so it survives restarts and rebuilds (`docker compose down -v` deletes it).
+Open http://localhost:3000. The only setting Docker needs is `ACCESS_PIN` (8 or more characters), which protects the ledger; the app asks for it once on each phone. No other key is needed. Without Docker, `npm start` runs with no PIN on this computer only. The ledger is kept in a SQLite database in the `baithak-data` Docker volume, so it survives restarts and rebuilds (`docker compose down -v` deletes it).
 
 Without Docker:
 
@@ -289,7 +290,7 @@ Each phone also remembers the hash of every closed meeting the first time it see
 | The phone's voices | spoken replies | replies are shown as text, and Baithak says so |
 | SMS gateway (optional) | balance slips by SMS | slips go by WhatsApp instead (free) |
 | Node.js 22 (`node:sqlite`, built in) | the database | Node 18+ keeps the same data in a JSON file |
-| Anek and Hind fonts (SIL Open Font License, in `public/fonts`) | the typefaces | served by Baithak itself, so no visitor's address goes to Google; saved on the phone after the first visit |
+| Anek and Hind fonts (SIL Open Font License, licence text in [`public/fonts/OFL.txt`](public/fonts/OFL.txt)) | the typefaces | served by Baithak itself, so no visitor's address goes to Google; saved on the phone after the first visit |
 
 No other service, no account and no paid key is needed: `docker compose up` (with `ACCESS_PIN` set in `.env`) runs the whole thing on one machine.
 
