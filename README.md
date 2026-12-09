@@ -73,7 +73,7 @@ Without Docker:
 ```bash
 npm start      # or: npm run dev   (restarts by itself when server code changes)
 npm test   # 200 tests: parser, ledger, LokOS sheet, group loans, repayment schedule, register, interest, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security
-npm run eval   # the accuracy sets: 118 sentences in six languages (see "Measured, not claimed")
+npm run eval   # the accuracy sets: 127 sentences in seven languages (see "Measured, not claimed")
 npm run test:browser   # 21 browser tests on a phone-sized Chromium (first: npm ci && npx playwright install chromium)
 ```
 
@@ -178,9 +178,9 @@ Built for a bookkeeper handling other women's money on a shared phone:
 
 | Layer | What | Run |
 |---|---|---|
-| Unit tests | 230 tests: parser, ledger, simulated meetings, UPI, backups, phone PIN, statements, voice check scoring, LokOS sheet, group loans, repayment schedule, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, database, sync and server security | `npm test` |
-| Accuracy sets | 118 sentences in six languages, scored entry by entry (above) | `npm run eval` |
-| Browser tests | 45 tests that use the app the way a bookkeeper does, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
+| Unit tests | 323 tests: every language's money words, numbers, attendance and spoken read-back; parser, ledger, simulated meetings, both accuracy sets, UPI, backups, phone PIN, statements, voice check scoring, LokOS sheet, group loans, repayment schedule, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, rupee formatting, offline files, install manifest, database, sync, and the same security headers on the server and Vercel | `npm test` |
+| Accuracy sets | 127 sentences in seven languages, scored entry by entry (above) | `npm run eval` |
+| Browser tests | 53 tests that use the app the way a bookkeeper does, including accessibility (named controls, keyboard, reduced motion) and text contrast in light and dark, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
 | CI | GitHub Actions runs all three on every push, and checks that `docker compose up` starts and answers on a fresh clone | [`.github/workflows/test.yml`](.github/workflows/test.yml) |
 
 The browser tests cover: a new group set up by typing, then this README's walkthrough for judges step by step; entries in Hinglish reaching the ledger, the register, the cash and the server; a wrong amount flagged and Undo; "Is this right?" with yes and *nahi*; a balance question; the whole app in Tamil; the cash count finding a missing ₹500 and keeping the difference in the notes; the seal in the WhatsApp summary and the warning when a closed meeting is changed later; two phones on one ledger, and two phones lending the same cash at once (both loans kept, the later one flagged); entries made with no internet reaching the server later; a new phone joining with the group PIN; a WhatsApp voice note cut at its pauses and written down (by a stand-in for Wispr Flow), with a lone *nahi* in it removing nothing; the sample group; loan advice following the group's rule and recording nothing; a voice passbook link shown and read aloud in Hindi; and the bank loan file with its English copy and print.
@@ -251,7 +251,7 @@ Each phone also remembers the hash of every closed meeting the first time it see
 ## Honest limits
 
 - **Speech accuracy on real voices is measured on the phone, not in CI** (see [Measured, not claimed](#measured-not-claimed)); there are no field-test results from real groups yet.
-- **Seven languages.** Kannada was added for the Bengaluru finale; its translations were written for this build and still need a native speaker's review. The accuracy sets cover the first six languages; Kannada is covered by unit and browser tests. Malayalam, Odia and others are not there yet.
+- **Seven languages.** Kannada was added for the Bengaluru finale; its translations were written for this build and still need a native speaker's review. The held-out accuracy set covers the first six languages; Kannada has nine sentences in the main set (written after Kannada support, so not blind) and its own unit and browser tests. Malayalam, Odia and others are not there yet.
 - **One group per server.** A federation or block office with many groups would run one Baithak per group for now.
 - **Seals** show a change only on phones that saw the meeting before it changed; a phone that joins later trusts what it is given, which is why the seal also goes out on WhatsApp.
 - **The PIN is one shared group PIN**, not an account for each member.
