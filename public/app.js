@@ -3749,7 +3749,6 @@
       </section>
       ${g.alerts.length ? `<section class="ngo-alerts mt">${g.alerts.map((a) => `<div class="ngo-alert-card ${a.level}">${icon(a.level === 'info' ? 'info' : 'alert')}<span>${a.level === 'info' ? '' : `<b>${esc(tt(a.level === 'urgent' ? 'ngo_urgent' : 'ngo_watch'))}</b> `}${esc(ngoAlertText(a))}</span></div>`).join('')}</section>` : ''}
       ${added ? `<section class="card mt ngo-join"><div class="card-head"><h3>${esc(tt('ngo_join_title'))}</h3></div>
-        <div class="join-codes"><div><span>${esc(tt('ngo_code'))}</span><b>${esc(added.code)}</b></div><div><span>${esc(tt('ngo_pin'))}</span><b>${esc(added.pin)}</b></div></div>
         <p class="hint">${esc(tt('ngo_join_sub'))}</p></section>` : ''}
       <section class="card ngo-strip mt">
         <div><span>${esc(tt('ngo_members'))}</span><b>${g.fig.members}</b></div>
@@ -3865,8 +3864,9 @@
         const same = (a, c) => a.toLowerCase() === c.toLowerCase();
         if (ngoStore.added.some((g) => same(g.name, name) && same(g.village, village))) return fail('ngo_err_dup', $('ngoFName'));
         const pick = (n, set) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => set[x % set.length]).join('');
+        // No join code or PIN until linking a group's phone is built: a code that links nothing would mislead.
         const added = { id: 'g' + pick(8, 'abcdefghijkmnpqrstuvwxyz23456789'), name, village, leader: $('ngoFLeader').value.trim(), phone,
-          code: pick(6, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), pin: pick(6, '0123456789'), createdAt: new Date().toISOString() };
+          createdAt: new Date().toISOString() };
         ngoStore.added.unshift(added);
         if (!ngoSave()) { ngoStore.added.shift(); $('ngoFErr').textContent = tt('ngo_save_failed'); $('ngoFErr').hidden = false; return; }
         closeModal();
@@ -4346,6 +4346,11 @@
     $('settingsBtn').setAttribute('aria-label', tt('nav_settings'));
     $('settingsBtn').dataset.tip = tt('nav_settings');
     $('settingsBtn').classList.toggle('on', nav === 'settings');
+    // Field workers use phones too: the NGO view gets its own button there, not only a way in through Settings.
+    $('ngoBtn').innerHTML = icon('org');
+    $('ngoBtn').setAttribute('aria-label', tt('nav_ngo'));
+    $('ngoBtn').dataset.tip = tt('nav_ngo');
+    $('ngoBtn').classList.toggle('on', nav === 'ngo');
     paintSync();
     $('fab').innerHTML = icon('mic');
     $('fab').hidden = page === 'meeting';
