@@ -120,8 +120,9 @@
     $('pbListen').onclick = () => {
       if (!('speechSynthesis' in window)) { $('pbVoice').textContent = I.t(lang, 'voice_missing', { lang: I.langInfo(lang).native }); return; }
       const code = I.langInfo(lang).speech;
-      const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-').toLowerCase() === code.toLowerCase())
-        || speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
+      let chosen = {};
+      try { chosen = JSON.parse(localStorage.getItem('baithak.voice')) || {}; } catch (e) { chosen = {}; }
+      const voice = I.pickVoice(speechSynthesis.getVoices(), lang, chosen[lang]); // the same voice as the app on this phone
       if (!voice && speechSynthesis.getVoices().length) $('pbVoice').textContent = I.t(lang, 'voice_missing', { lang: I.langInfo(lang).native });
       speechSynthesis.cancel();
       // A member who cannot read hears the warning first, before any of the numbers.
@@ -130,7 +131,8 @@
       const u = new SpeechSynthesisUtterance(warn.concat(sentences(I, d, lang, true)).join(' '));
       u.lang = code;
       if (voice) u.voice = voice;
-      u.rate = 0.9;
+      u.rate = I.voiceTone.rate - 0.03; // a balance is read a little slower
+      u.pitch = I.voiceTone.pitch;
       speechSynthesis.speak(u);
     };
     show();

@@ -99,3 +99,20 @@ test('review 4: "try saying" examples are ones the ledger accepts right now', ()
   assert.equal(ex[2], null, 'no cash: no loan example');
   assert.equal(ex[3], null, 'no loans: no repayment example');
 });
+
+test('the speaking voice: the clearest voice in the group\'s language first, never a sound effect, and a voice chosen on the phone wins', () => {
+  const { pickVoice, voicesFor } = require('../public/i18n.js');
+  const v = (name, lang, localService = true) => ({ name, lang, localService });
+  const windows = [v('Microsoft Hemant', 'hi-IN'), v('Microsoft Swara Online (Natural) - Hindi (India)', 'hi-IN', false), v('Microsoft Madhur Online (Natural) - Hindi (India)', 'hi-IN', false)];
+  assert.match(pickVoice(windows, 'hi').name, /Natural/, 'a Natural voice, man or woman, before the plain one');
+  const chrome = [v('Lekha', 'hi-IN'), v('Google हिन्दी', 'hi-IN', false), v('Rishi', 'en-IN'), v('Google UK English Female', 'en-GB', false), v('Bubbles', 'en-US')];
+  assert.equal(pickVoice(chrome, 'hi').name, 'Google हिन्दी');
+  assert.equal(pickVoice(chrome, 'mr').name, 'Google हिन्दी', 'Marathi falls back to a Hindi voice');
+  const mac = [v('Lekha', 'hi-IN'), v('Lekha (Enhanced)', 'hi-IN'), v('Soumya', 'kn-IN')];
+  assert.equal(pickVoice(mac, 'hi').name, 'Lekha (Enhanced)');
+  assert.equal(pickVoice(mac, 'kn').name, 'Soumya');
+  assert.equal(pickVoice(mac, 'te'), null, 'no Telugu voice on this phone');
+  assert.equal(pickVoice(chrome, 'hi', 'Lekha').name, 'Lekha', 'the voice chosen in Settings');
+  assert.ok(!voicesFor(chrome, 'en').some((x) => x.name === 'Bubbles'), 'sound effects are not offered');
+  assert.equal(pickVoice([v('Bubbles', 'en-US')], 'en'), null);
+});

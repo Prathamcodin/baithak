@@ -473,6 +473,10 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .status-line.off .dotc { background: var(--marigold); }
 .mic-test { margin-top: 16px; padding-top: 16px; border-top: 2px dashed var(--line); display: grid; gap: 8px; justify-items: start; }
 .mic-test .btn.on { background: var(--leaf); color: #fff; }
+.voice-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin: 6px 0 4px; }
+.voice-pick .field { min-width: 0; }
+.voice-pick select { text-overflow: ellipsis; }
+.voice-pick .btn { height: 48px; }
 .test-out { width: 100%; }
 
 /* ===== welcome and setup ===== */

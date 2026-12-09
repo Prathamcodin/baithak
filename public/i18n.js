@@ -227,6 +227,10 @@
     speak_replies: T('Speak replies aloud', 'जवाब बोलकर सुनाएँ', 'उत्तरे बोलून सांगा', 'উত্তর জোরে পড়ে শোনান', 'பதில்களை உரக்கப் படி', 'జవాబులు బిగ్గరగా చదవండి'),
     voice_ok: T('{lang} voice is available on this device.', 'इस डिवाइस पर {lang} आवाज़ उपलब्ध है।', 'या डिव्हाइसवर {lang} आवाज उपलब्ध आहे.', 'এই ডিভাইসে {lang} কণ্ঠস্বর আছে।', 'இந்தச் சாதனத்தில் {lang} குரல் உள்ளது.', 'ఈ పరికరంలో {lang} వాయిస్ అందుబాటులో ఉంది.'),
     voice_missing: T('No {lang} voice on this device. Replies show as text.', 'इस डिवाइस पर {lang} आवाज़ नहीं है। जवाब लिखकर दिखेंगे।', 'या डिव्हाइसवर {lang} आवाज नाही. उत्तरे मजकुरात दिसतील.', 'এই ডিভাইসে {lang} কণ্ঠস্বর নেই। উত্তর লেখায় দেখা যাবে।', 'இந்தச் சாதனத்தில் {lang} குரல் இல்லை. பதில்கள் எழுத்தில் தெரியும்.', 'ఈ పరికరంలో {lang} వాయిస్ లేదు. జవాబులు అక్షరాల్లో కనిపిస్తాయి.'),
+    voice_choose: T('Speaking voice', 'बोलने वाली आवाज़', 'बोलणारा आवाज', 'কথা বলার কণ্ঠস্বর', 'பேசும் குரல்', 'మాట్లాడే స్వరం'),
+    voice_auto: T('Automatic (the clearest voice on this phone)', 'अपने आप (इस फ़ोन की सबसे साफ़ आवाज़)', 'आपोआप (या फोनचा सर्वात स्पष्ट आवाज)', 'নিজে থেকে (এই ফোনের সবচেয়ে স্পষ্ট কণ্ঠ)', 'தானாக (இந்த போனின் தெளிவான குரல்)', 'ఆటోమేటిక్ (ఈ ఫోన్‌లో అత్యంత స్పష్టమైన స్వరం)'),
+    voice_listen: T('Listen', 'सुनें', 'ऐका', 'শুনুন', 'கேளுங்கள்', 'వినండి'),
+    voice_sample: T('Namaste! I am Baithak. Shall we start today\'s meeting?', 'नमस्ते! मैं बैठक हूँ। चलिए, आज की बैठक शुरू करें?', 'नमस्कार! मी बैठक. चला, आजची बैठक सुरू करूया?', 'নমস্কার! আমি বৈঠক। চলুন, আজকের সভা শুরু করি?', 'வணக்கம்! நான் பைட்டக். இன்றைய கூட்டத்தைத் தொடங்கலாமா?', 'నమస్కారం! నేను బైఠక్. ఈరోజు సమావేశం మొదలుపెడదామా?'),
     privacy_wispr: T('Where your voice goes: what is said into the mic, and the members\u2019 names, are sent to Wispr Flow, an outside service, to be written down. Amounts and the ledger stay with Baithak.',
       'आपकी आवाज़ कहाँ जाती है: माइक में बोली बात और सदस्यों के नाम लिखने के लिए Wispr Flow नाम की बाहरी सेवा को भेजे जाते हैं। रकम और हिसाब बैठक के पास ही रहते हैं।',
       'तुमचा आवाज कुठे जातो: माइकमध्ये बोललेले आणि सदस्यांची नावे लिहिण्यासाठी Wispr Flow या बाहेरील सेवेला पाठवली जातात. रक्कम आणि हिशोब बैठककडेच राहतात.',
@@ -809,6 +813,10 @@
     speak_replies: "ಉತ್ತರಗಳನ್ನು ಜೋರಾಗಿ ಓದಿ",
     voice_ok: "ಈ ಸಾಧನದಲ್ಲಿ {lang} ಧ್ವನಿ ಲಭ್ಯವಿದೆ.",
     voice_missing: "ಈ ಸಾಧನದಲ್ಲಿ {lang} ಧ್ವನಿ ಇಲ್ಲ. ಉತ್ತರಗಳು ಬರಹದಲ್ಲಿ ಕಾಣುತ್ತವೆ.",
+    voice_choose: "ಮಾತನಾಡುವ ಧ್ವನಿ",
+    voice_auto: "ಸ್ವಯಂ (ಈ ಫೋನ್‌ನ ಅತ್ಯಂತ ಸ್ಪಷ್ಟ ಧ್ವನಿ)",
+    voice_listen: "ಕೇಳಿ",
+    voice_sample: "ನಮಸ್ಕಾರ! ನಾನು ಬೈಠಕ್. ಇಂದಿನ ಸಭೆ ಶುರು ಮಾಡೋಣವೇ?",
     mic_ready: "ಈ ಸಾಧನದ Chrome ನಲ್ಲಿ ಧ್ವನಿ ನಮೂದು ಕೆಲಸ ಮಾಡುತ್ತದೆ.",
     appearance: "ನೋಟ",
     light: "ಬೆಳಕು",
@@ -1494,7 +1502,49 @@
   }
 
   const rupeeWord = (lang) => RUPEE_WORD[lang] || RUPEE_WORD.en;
-  const api = { LANGS, langInfo, t, typeWord, fundName, nameOf, duesSpeech, rupees, rupeeWord, locale, noteText, readBack, summaryText, slipSpeech, balanceSpeech, slipSms, samples, SAMPLE_TEMPLATES, STRINGS: S };
+  // ---------- the speaking voice ----------
+  // The phone's own voices differ by device and most say nothing about how they sound, so their names
+  // decide. The clearest, most natural voice in the group's language goes first, man or woman: Google's
+  // (Android, Chrome), Microsoft's "Natural" voices (Windows, Edge) and Apple's "Enhanced" or "Premium"
+  // ones. Plain built-in voices come after them. A voice chosen in Settings on this phone always wins.
+  const GOOD = /natural|neural|enhanced|premium|siri|wavenet|studio|journey/i;
+  // Sound effects dressed as voices (Apple's "Bubbles", "Zarvox"…): never chosen, never listed.
+  const NOVELTY = /\b(grandpa|grandma|bad news|good news|bahh|bells|boing|bubbles|cellos|jester|organ|superstar|trinoids|whisper|wobble|zarvox|albert|fred|junior|ralph|kathy)\b/i;
+  const voiceTone = { pitch: 1, rate: 0.95 }; // the voice as it was made, a touch unhurried for a noisy room
+  function pickVoice(voices, lang, chosen) {
+    const norm = (v) => String(v || '').replace('_', '-').toLowerCase();
+    const tts = langInfo(lang).tts.map((x) => x.toLowerCase());
+    let best = null;
+    let bestScore = -Infinity;
+    for (const v of voices || []) {
+      const loc = norm(v.lang);
+      let place = tts.indexOf(loc);
+      if (place < 0) {
+        const near = tts.findIndex((x) => x.split('-')[0] === loc.split('-')[0]);
+        place = near < 0 ? -1 : tts.length + near;
+      }
+      if (place < 0) continue; // not a voice for this language
+      const name = String(v.name || '');
+      if (chosen && name === chosen) return v;
+      if (NOVELTY.test(name)) continue;
+      let score = 100 - place * 15; // the group's own accent first (en-IN before en-GB)
+      if (GOOD.test(name)) score += 40;
+      if (/google/i.test(name)) score += 30; // Google's voices: clear and natural, on most phones the group uses
+      if (v.localService === false) score += 10; // voices from the network are the newer, fuller ones
+      if (/compact/i.test(name)) score -= 20;
+      if (score > bestScore) { best = v; bestScore = score; }
+    }
+    return best;
+  }
+  // The voices of this language, best first, for the choice in Settings.
+  function voicesFor(voices, lang) {
+    const out = [];
+    const rest = [...(voices || [])];
+    for (let v = pickVoice(rest, lang); v; v = pickVoice(rest, lang)) { out.push(v); rest.splice(rest.indexOf(v), 1); }
+    return out;
+  }
+
+  const api = { LANGS, langInfo, t, pickVoice, voicesFor, voiceTone, typeWord, fundName, nameOf, duesSpeech, rupees, rupeeWord, locale, noteText, readBack, summaryText, slipSpeech, balanceSpeech, slipSms, samples, SAMPLE_TEMPLATES, STRINGS: S };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakI18n = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -819,18 +819,17 @@
   const warnedVoice = new Set();
   const loadVoices = () => { voices = 'speechSynthesis' in window ? speechSynthesis.getVoices() : []; };
   if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = () => { loadVoices(); if (route().page === 'settings') render(); }; }
-  function voiceFor(lang) {
-    const norm = (s) => s.replace('_', '-').toLowerCase();
-    for (const loc of I.langInfo(lang).tts) {
-      const exact = voices.find((v) => norm(v.lang) === loc.toLowerCase());
-      if (exact) return exact;
-      const near = voices.find((v) => norm(v.lang).split('-')[0] === loc.split('-')[0]);
-      if (near) return near;
-    }
-    return null;
+  // The voice chosen in Settings, per language, kept on this phone only (each phone has its own voices).
+  const VOICE_KEY = 'baithak.voice';
+  const chosenVoices = () => { try { const v = JSON.parse(localStorage.getItem(VOICE_KEY)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+  function chooseVoice(lang, name) {
+    const all = chosenVoices();
+    if (name) all[lang] = name; else delete all[lang];
+    try { localStorage.setItem(VOICE_KEY, JSON.stringify(all)); } catch (e) { /* kept for this visit only */ }
   }
-  function speak(text) {
-    if (!text || !state.speak || !('speechSynthesis' in window)) return;
+  const voiceFor = (lang) => I.pickVoice(voices, lang, chosenVoices()[lang]);
+  function speak(text, always) { // always: the voice sample in Settings plays even with replies switched off
+    if (!text || (!state.speak && !always) || !('speechSynthesis' in window)) return;
     const v = voiceFor(state.lang);
     if (!v && voices.length) {
       if (!warnedVoice.has(state.lang)) toast(tt('voice_missing', { lang: I.langInfo(state.lang).native }));
@@ -841,7 +840,8 @@
     const u = new SpeechSynthesisUtterance(text);
     u.lang = v ? v.lang : I.langInfo(state.lang).tts[0];
     if (v) u.voice = v;
-    u.rate = 0.95;
+    u.rate = I.voiceTone.rate;
+    u.pitch = I.voiceTone.pitch;
     u.onstart = () => setOrb('speaking');
     u.onend = u.onerror = () => { if (orbMode === 'speaking') setOrb('idle'); };
     speechSynthesis.speak(u);
@@ -2823,6 +2823,13 @@
           <div class="switch-row"><span style="font-weight:600">${esc(tt('speak_replies'))}</span><button class="switch" id="speakSwitch" role="switch" aria-checked="${state.speak}" aria-label="${esc(tt('speak_replies'))}"></button></div>
           <div class="switch-row"><span><span style="font-weight:600">${esc(tt('confirm_each'))}</span><small class="hint" style="display:block">${esc(tt('confirm_each_sub'))}</small></span><button class="switch" id="confirmSwitch" role="switch" aria-checked="${state.confirm}" aria-label="${esc(tt('confirm_each'))}"></button></div>
           <div class="status-line${voice || !voiceKnown ? '' : ' off'}"><span class="dotc"></span>${esc(tt(voice || !voiceKnown ? 'voice_ok' : 'voice_missing', { lang: info.native }))}</div>
+          ${voice ? `<div class="voice-pick">
+            <label class="field">${esc(tt('voice_choose'))}<select id="voiceSelect">
+              <option value="">${esc(tt('voice_auto'))}</option>
+              ${I.voicesFor(voices, state.lang).map((v) => `<option value="${esc(v.name)}"${chosenVoices()[state.lang] === v.name ? ' selected' : ''}>${esc(v.name)} · ${esc(v.lang)}</option>`).join('')}
+            </select></label>
+            <button type="button" class="btn ghost sm" id="voiceListen">${icon('sound')}${esc(tt('voice_listen'))}</button>
+          </div>` : ''}
           <div class="status-line${SR ? '' : ' off'}"><span class="dotc"></span>${esc(tt(SR ? 'mic_ready' : 'mic_unsupported'))}</div>
           ${useWispr() || SR ? `<p class="hint privacy-note">${esc(tt(useWispr() ? 'privacy_wispr' : 'privacy_browser'))}</p>` : ''}
           <div class="mic-test">
@@ -2873,6 +2880,10 @@
       </section>`,
       bind(v) {
         v.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { setLang(b.dataset.lang); toast(I.langInfo(b.dataset.lang).native); }; });
+        if ($('voiceSelect')) {
+          $('voiceSelect').onchange = () => { chooseVoice(state.lang, $('voiceSelect').value); speak(tt('voice_sample'), true); };
+          $('voiceListen').onclick = () => speak(tt('voice_sample'), true);
+        }
         $('speakSwitch').onclick = () => { state.speak = !state.speak; if (!state.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
         $('confirmSwitch').onclick = () => {
           state.confirm = !state.confirm;
