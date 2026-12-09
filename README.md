@@ -33,6 +33,15 @@ In a hurry? On the first screen tap **Try with a sample group**: 10 members and 
 
 How well the voice-to-ledger step works, measured: [Measured, not claimed](#measured-not-claimed).
 
+### Screenshots
+
+| | | |
+|---|---|---|
+| <img src="docs/screenshots/1-home-hindi.png" width="240" alt="Home in Hindi: the group, its cash and savings"> | <img src="docs/screenshots/2-meeting-voice-entries.png" width="240" alt="A meeting by voice: Baithak flags ₹200 interest where ₹20 is due and asks"> | <img src="docs/screenshots/3-who-owes.png" width="240" alt="Who owes: members with loans, most overdue first, with UPI and WhatsApp reminder buttons"> |
+| **Home** in Hindi | **A meeting by voice**: ₹200 interest said where ₹20 is due, so Baithak asks | **Who owes**, most overdue first |
+| <img src="docs/screenshots/4-member-statement.png" width="240" alt="A member's statement between two dates"> | <img src="docs/screenshots/5-upi-qr.png" width="240" alt="A UPI QR code with the amount due filled in"> | <img src="docs/screenshots/6-reports-tamil.png" width="240" alt="Reports in Tamil: savings, loans, interest, attendance and a savings chart"> |
+| **Member statement** between two dates | **UPI QR** with the amount due | **Reports** in Tamil |
+
 ## Languages
 
 हिन्दी · English · मराठी · বাংলা · தமிழ் · తెలుగు · ಕನ್ನಡ
