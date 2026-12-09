@@ -88,3 +88,34 @@ test('review 5: a group meeting on the same date every month has all its meeting
   const idle = (cash, loans) => item(mk(cash, loans, ['2026-10-10', '2026-11-10']), 'idle', '2026-12-09').value;
   assert.deepEqual([idle(1040, 8960), idle(1040, 18960), idle(400, 9600)], [0, 50, 100], '10.4% none, 5.2% half, 4% full');
 });
+
+const itemOf = (id, key) => { const g = byId(id); return N.grade(L, g.state.group, g.state.meeting, g.state.history, TODAY).items.find((x) => x.key === key); };
+
+test('found by Pratham: skipping meetings never raises the savings score; savings are due at every meeting that was due', () => {
+  const g = byId('d6');
+  const s = g.state;
+  const it = itemOf('d6', 'savings');
+  const meetings = itemOf('d6', 'meetings');
+  assert.ok(meetings.p.n < meetings.p.t, 'Shakti missed meetings');
+  assert.equal(it.p.t, s.group.monthlySaving * s.group.members.length * meetings.p.t, 'due for every meeting that was due');
+  assert.ok(it.value <= 25, `about 22% by the sheet, was 67%: ${it.value}`);
+});
+
+test('found by Pratham: loans out and no meetings held scores 0 for repayment, never "not judged"', () => {
+  const g = byId('d9');
+  assert.ok(g.state.group.members.some((m) => m.loan > 0));
+  for (const key of ['principal', 'interest']) {
+    const it = itemOf('d9', key);
+    assert.equal(it.marks, 0, key);
+    assert.ok(it.p.t > 0 || it.p.n === 0, key);
+  }
+  const graded = N.grade(L, g.state.group, g.state.meeting, g.state.history, TODAY);
+  assert.equal(graded.max, 90, 'the 40 repayment marks stay in the score');
+});
+
+test('a group with no loans out is still "not judged" on repayment, not given zero', () => {
+  for (const d of demo()) {
+    if (d.state.history.length < 2 || d.state.group.members.some((m) => m.loan > 0) || d.state.history.some((h) => h.loansTotal > 0)) continue;
+    assert.equal(itemOf(d.id, 'principal').marks, null, d.id);
+  }
+});

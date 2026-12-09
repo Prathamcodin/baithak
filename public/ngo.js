@@ -1,7 +1,8 @@
 // Baithak for an NGO (or a VO / federation office) that looks after many self-help groups.
 //
-// grade():  each group's grade, following the SHG grading sheet DAY-NRLM uses with LokOS
-//           (A+ 90 and over, A 80-89, B+ 70-79, B 60-69, C under 60). Baithak computes the seven
+// grade():  each group's grade, following the DAY-NRLM monthly SHG grading sheet (Sept 2022) used with LokOS,
+//           plus idle money from the quarterly sheet. Savings and repayments are due at every meeting that
+//           was due, held or not (A+ 90 and over, A 80-89, B+ 70-79, B 60-69, C under 60). Baithak computes the seven
 //           measures it keeps records for; the two it does not (repaying the federation and the
 //           bank) are left out and the score is out of what is left, so nothing is guessed.
 // alerts(): what a field worker should look at first, most urgent first.
@@ -57,14 +58,17 @@
     for (const h of recent) { came += h.totals.present || 0; seats += (h.members && h.members.length) || group.members.length; }
     add('attendance', 10, recent.length ? pct(came, seats) : 0, { n: came, t: seats }); // no meeting held: nobody came
 
-    // 3. Savings: compulsory savings paid, against what was due.
-    let saved = 0; let owedSaving = 0;
+    // 3. Savings: compulsory savings paid, against what was due for the whole period (the sheet's "required to
+    // be deposited during the period"): every meeting that was due, held or not. A group that skips meetings
+    // does not raise its score by owing less.
+    const missed = Math.max(0, due - held);
+    let saved = 0; let owedSaving = (group.monthlySaving || 0) * group.members.length * missed;
     for (const h of recent) {
       const n = (h.members && h.members.length) || group.members.length;
       owedSaving += (group.monthlySaving || 0) * n;
       saved += Math.min(h.totals.saving || 0, (group.monthlySaving || 0) * n);
     }
-    add('savings', 10, recent.length ? pct(saved, owedSaving) : 0, { v: saved, t: owedSaving });
+    add('savings', 10, owedSaving ? pct(saved, owedSaving) : recent.length ? 100 : 0, { v: saved, t: owedSaving });
 
     // 4. Records up to date: the last meeting is closed into the books on time, none left hanging.
     const lastClosed = history[0] && history[0].date;
@@ -84,6 +88,13 @@
         intDue += L.interestDue(group, before);
         intPaid += r.interest || 0;
       }
+    }
+    // A meeting that was due and not held is an instalment and its interest not collected, from every member
+    // who owes now. So a group that stops meeting with loans out scores 0 here, never "not judged".
+    for (const m of group.members) {
+      if (!(m.loan > 0) || !missed) continue;
+      owing += missed;
+      intDue += L.interestDue(group, m.loan) * missed;
     }
     add('principal', 20, owing ? pct(paid, owing) : null, { n: paid, t: owing });
     add('interest', 20, intDue ? pct(intPaid, intDue) : null, { v: intPaid, t: intDue });
