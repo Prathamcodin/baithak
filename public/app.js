@@ -1363,6 +1363,8 @@
     startMic();
   }
 
+  // On a laptop "heard nothing" is nearly always the wrong input device or a muted mic, not distance.
+  const noSpeechKey = () => (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches ? 'mic_nospeech_pc' : 'mic_nospeech');
   // Clear, actionable messages when the microphone cannot be used.
   function micError(code, inMeeting) {
     if (code === 'aborted') return;
@@ -1370,7 +1372,7 @@
     // is the browser (Brave, Arc and other Chromium builds without Google's voice service), not the internet.
     const network = navigator.onLine === false ? 'mic_network' : 'mic_service';
     const key = { 'not-allowed': 'mic_blocked', 'service-not-allowed': 'mic_blocked', 'audio-capture': 'mic_nomic', network,
-      'language-not-supported': 'lang_unsupported' }[code] || 'mic_nospeech';
+      'language-not-supported': 'lang_unsupported' }[code] || noSpeechKey();
     if (key === 'mic_blocked') {
       openModal(`<div><h3>${esc(tt('mic_help_title'))}</h3><p class="hint" style="margin-top:8px;font-size:14px;line-height:1.6">${esc(tt('mic_help'))}</p></div>
         <div class="modal-actions"><button class="btn primary" data-a="ok">${esc(tt('done'))}</button></div>`, (b) => { b.querySelector('[data-a=ok]').onclick = closeModal; });
@@ -1414,7 +1416,7 @@
     rec.onend = () => {
       const current = onceRec === rec;
       if (current) onceRec = null;
-      if (!got && current) toast(tt('mic_nospeech'));
+      if (!got && current) toast(tt(noSpeechKey()));
       if (onState) onState(false);
     };
     try { rec.start(); } catch (e) { onceRec = null; return; }
@@ -3405,7 +3407,7 @@
   function openLangPicker() {
     openModal(`
       <div><h3>${esc(tt('language'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('language_sub'))}</p></div>
-      <div class="tiles" style="grid-template-columns:1fr 1fr">${I.LANGS.map((l) => `<button class="tile${l.code === state.lang ? ' on' : ''}" data-lang="${l.code}"><span class="tick">${icon('check')}</span><b>${esc(l.native)}</b><small>${esc(l.english)}</small></button>`).join('')}</div>`, (b) => {
+      <div class="tiles two">${I.LANGS.map((l) => `<button class="tile${l.code === state.lang ? ' on' : ''}" data-lang="${l.code}"><span class="tick">${icon('check')}</span><b>${esc(l.native)}</b><small>${esc(l.english)}</small></button>`).join('')}</div>`, (b) => {
       b.querySelectorAll('[data-lang]').forEach((t) => { t.onclick = () => { closeModal(); setLang(t.dataset.lang); toast(I.langInfo(t.dataset.lang).native); }; });
     });
   }
@@ -3450,11 +3452,12 @@
   }
 
   let obDrawn = '';
+  let obStepShown = null; // the card rises in when a step opens, not again on every name added
   function renderOnboarding() {
     const ob = $('onboard');
-    if (state.onboarded || route().page === 'ngo') { ob.hidden = true; ob.innerHTML = ''; obDrawn = ''; return; } // the NGO view needs no group of its own
+    if (state.onboarded || route().page === 'ngo') { ob.hidden = true; ob.innerHTML = ''; obDrawn = ''; obStepShown = null; return; } // the NGO view needs no group of its own
     ob.hidden = false;
-    if (pinJoin) { obDrawn = ''; renderJoin(ob); return; }
+    if (pinJoin) { obDrawn = ''; obStepShown = null; renderJoin(ob); return; }
     const step = state.setupStep || 0;
     const g = state.group;
     const dots = `<div class="ob-steps">${[0, 1, 2].map((i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}<span>${esc(tt('step_n', { n: step + 1, t: 3 }))}</span></div>`;
@@ -3466,8 +3469,8 @@
         <p>${esc(tt('welcome_sub'))}</p>
         <div class="ob-langs">${I.LANGS.map((l) => `<button class="ob-lang${l.code === state.lang ? ' on' : ''}" data-lang="${l.code}"><b>${esc(l.native)}</b><small>${esc(l.english)}</small></button>`).join('')}</div>
         <div class="ob-feats"><span>${icon('mic')}${esc(tt('feat_1'))}</span><span>${icon('shield')}${esc(tt('feat_2'))}</span><span>${icon('sound')}${esc(tt('feat_3'))}</span></div>
-        ${dots}
-        <div class="ob-actions"><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div>
+        <div class="ob-foot">${dots}
+        <div class="ob-actions"><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div></div>
         <div class="ob-sample"><button class="btn glass" id="obSample">${icon('spark')}${esc(tt('try_sample'))}</button><small>${esc(tt('try_sample_sub'))}</small></div>
         <a class="ob-ngo" href="#/ngo">${icon('org')}<span>${esc(tt('ngo_settings_title'))} ${esc(tt('ngo_open'))}</span></a>
         <canvas class="crowd ob-crowd" data-crowd="walk" aria-hidden="true"></canvas>`;
@@ -3483,8 +3486,8 @@
           <label class="ob-field full">${esc(tt('meets_every'))}<select name="meetingFrequency">${freqOptions(g)}</select></label>
           <label class="ob-field full">${esc(tt('cash_now'))}<input name="openingCash" type="number" min="0" value="${g.openingCash}"></label>
         </form>
-        ${dots}
-        <div class="ob-actions"><button class="btn glass lg" id="obBack">${icon('left')}${esc(tt('back'))}</button><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div>`;
+        <div class="ob-foot">${dots}
+        <div class="ob-actions"><button class="btn glass lg" id="obBack">${icon('left')}<span class="bk">${esc(tt('back'))}</span></button><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div></div>`;
     } else {
       body = `
         <h1>${esc(tt('setup_members_title'))}</h1>
@@ -3499,15 +3502,16 @@
           <p class="ob-tip">${esc(tt('add_many_hint'))}</p>
           <div class="ob-names">${g.members.length ? g.members.map((m) => `<span class="ob-name"><i style="background:${avatarColor(m.id)}">${esc(nm(m)[0])}</i>${esc(nm(m))}<button data-del="${esc(m.id)}" aria-label="${esc(tt('remove_member'))}">×</button></span>`).join('') : `<span class="ob-tip">${esc(tt('no_members_yet'))}</span>`}</div>
         </div>
-        ${dots}
-        <div class="ob-actions"><button class="btn glass lg" id="obBack">${icon('left')}${esc(tt('back'))}</button><button class="btn primary lg" id="obNext" ${g.members.length ? '' : 'disabled'}>${esc(tt('finish'))} ${icon('arrow')}</button></div>`;
+        <div class="ob-foot">${dots}
+        <div class="ob-actions"><button class="btn glass lg" id="obBack">${icon('left')}<span class="bk">${esc(tt('back'))}</span></button><button class="btn primary lg" id="obNext" ${g.members.length ? '' : 'disabled'}>${esc(tt('finish'))} ${icon('arrow')}</button></div></div>`;
     }
     // Drawn again only if something on it changed: a second draw right after opening would replace the
     // button a finger is already on, and would empty a box being typed in.
-    const html = `<div class="ob-card">${body}</div>`;
-    if (html === obDrawn && ob.firstElementChild) return;
-    obDrawn = html;
-    ob.innerHTML = html;
+    const stepKey = step + '/' + state.lang;
+    if (body === obDrawn && ob.firstElementChild) return;
+    obDrawn = body;
+    ob.innerHTML = `<div class="ob-card${stepKey === obStepShown ? ' still' : ''}">${body}</div>`;
+    obStepShown = stepKey;
     const go = (n) => { state.setupStep = n; save(); renderOnboarding(); if (window.BaithakCrowd) window.BaithakCrowd.scan(); };
     ob.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { state.lang = b.dataset.lang; loadFonts(state.lang); save(); renderOnboarding(); render(); }; });
     const keepGroup = (form) => {
@@ -4503,6 +4507,22 @@
   };
   $('fab').onclick = toggleMic;
   window.addEventListener('hashchange', () => { if (route().page !== 'members') lastTouched = new Set(); render(); });
+  // Chrome leaves a focused box's caret where the box was when an animation moved it (a card rising in), so the
+  // caret sits below the text until a key is pressed. When an animation ends around the focused box, the caret
+  // is drawn again in place; nothing else about the box changes.
+  let composing = false; // a word half-typed on an Indic keyboard must not be touched
+  document.addEventListener('compositionstart', () => { composing = true; }, true);
+  document.addEventListener('compositionend', () => { composing = false; }, true);
+  document.addEventListener('animationend', (e) => {
+    if (composing) return;
+    const a = document.activeElement;
+    const typed = a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|tel|email|url|password)$/.test(a.type)));
+    if (!typed || !(e.target instanceof Element) || !e.target.contains(a)) return;
+    const { value, selectionStart: from, selectionEnd: to, selectionDirection: dir } = a;
+    a.value = value + ' ';
+    a.value = value;
+    try { a.setSelectionRange(from, to, dir); } catch (err) { /* nothing to restore */ }
+  }, true);
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && e.ctrlKey && state.onboarded) {
       e.preventDefault();

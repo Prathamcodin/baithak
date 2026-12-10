@@ -413,7 +413,7 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 
 /* ===== members ===== */
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
-.search { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-radius: 14px; flex: 1; max-width: 320px; background: var(--surface); border: var(--b); box-shadow: var(--shadow-sm); }
+.search { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-radius: 14px; flex: 1 1 220px; min-width: 200px; max-width: 360px; background: var(--surface); border: var(--b); box-shadow: var(--shadow-sm); }
 .search input { border: 0; outline: none; background: none; font: 600 15px var(--font); color: var(--ink); width: 100%; }
 .seg { display: inline-flex; padding: 4px; gap: 4px; border-radius: 14px; background: var(--surface); border: var(--b); box-shadow: var(--shadow-sm); flex-wrap: wrap; }
 .seg button { border: 2px solid transparent; background: none; padding: 6px 12px; border-radius: 10px; font: 700 14.5px var(--display); color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
@@ -460,6 +460,10 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 
 /* settings */
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.tiles > :last-child:nth-child(3n + 1) { grid-column: 2; }
+.tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tiles.two > :last-child:nth-child(3n + 1) { grid-column: auto; }
+.tiles.two > :last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 7px); }
 .tile {
   position: relative; display: grid; gap: 2px; padding: 16px 18px; text-align: left; border-radius: 18px; border: var(--b);
   background: var(--surface); box-shadow: var(--shadow-sm); transition: transform .12s, box-shadow .12s;
@@ -496,7 +500,8 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 }
 .onboard::before { content: ""; position: fixed; z-index: -1; width: 340px; height: 340px; left: -110px; top: -110px; border-radius: 50%; background: var(--marigold); border: 2px solid var(--line); }
 .onboard::after { content: ""; position: fixed; z-index: -1; width: 300px; height: 300px; right: -90px; bottom: -110px; border-radius: 42% 58% 60% 40%; background: var(--teal); border: 2px solid var(--line); }
-.ob-card { width: min(760px, 100%); text-align: center; animation: rise .5s ease both; }
+.ob-card { width: min(760px, 100%); text-align: center; animation: rise .5s cubic-bezier(.2, .8, .2, 1) both; }
+.ob-card.still { animation: none; }
 .ob-logo {
   width: 96px; height: 96px; margin: 0 auto 20px; border-radius: 28px; display: grid; place-items: center; transform: rotate(-5deg);
   background: var(--marigold); border: 3px solid var(--line); box-shadow: 7px 7px 0 var(--hard);
@@ -505,6 +510,7 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .ob-card h1 { font-size: 48px; line-height: 1.05; }
 .ob-card > p { color: var(--ink-2); font-size: 17px; font-weight: 600; margin: 12px auto 26px; max-width: 540px; }
 .ob-langs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
+.ob-langs > :last-child:nth-child(3n + 1) { grid-column: 2; }
 .ob-lang {
   padding: 18px 14px; border-radius: 20px; border: var(--b); background: var(--surface); color: var(--ink); box-shadow: var(--shadow);
   transition: transform .12s, box-shadow .12s;
@@ -517,7 +523,8 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .ob-feats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .ob-feats span { display: inline-flex; gap: 8px; align-items: center; padding: 6px 14px; border-radius: 99px; background: var(--surface); border: var(--b); font: 700 14.5px var(--display); box-shadow: 2px 2px 0 var(--hard); }
 .ob-feats svg.i { width: 17px; height: 17px; color: var(--pink); }
-.ob-steps { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 26px 0 18px; color: var(--ink-2); font: 700 14px var(--display); }
+.ob-foot { margin-top: 26px; }
+.ob-steps { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 16px; color: var(--ink-2); font: 700 14px var(--display); }
 .ob-steps i { width: 30px; height: 10px; border-radius: 99px; background: var(--surface); border: 2px solid var(--line); transition: width .3s, background .3s; }
 .ob-steps i.done { background: var(--leaf); }
 .ob-steps i.on { width: 48px; background: var(--marigold); }
@@ -802,6 +809,9 @@ table.reg { border-collapse: separate; border-spacing: 0; min-width: 100%; }
   .hero-cash { justify-self: stretch; width: auto; }
   .g2, .form, .ob-form { grid-template-columns: minmax(0, 1fr); }
   .tiles, .ob-langs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* two columns: the seventh language sits centred under the others */
+  .tiles > :last-child:nth-child(3n + 1) , .ob-langs > :last-child:nth-child(3n + 1) { grid-column: auto; }
+  .tiles > :last-child:nth-child(odd), .ob-langs > :last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 7px); }
   .card { padding: 18px; }
   .studio { padding: 18px; border-radius: 22px; }
   .mic { width: 190px; height: 190px; }
@@ -852,6 +862,21 @@ table.reg { border-collapse: separate; border-spacing: 0; min-width: 100%; }
 /* short screens: the decorative circles on the setup screens would sit on top of the fields */
 @media (max-height: 820px) {
   .onboard::before, .onboard::after { display: none; }
+}
+/* A laptop screen (about 600px tall): all seven languages and the Next button fit without scrolling. */
+@media (max-height: 760px) and (min-width: 700px) {
+  .ob-logo { width: 64px; height: 64px; border-radius: 20px; margin-bottom: 12px; box-shadow: 5px 5px 0 var(--hard); }
+  .ob-logo span { font-size: 30px; }
+  .ob-card h1 { font-size: 38px; }
+  .ob-card > p { margin: 8px auto 18px; }
+  .ob-langs { gap: 10px; margin-bottom: 16px; }
+  .ob-lang { padding: 10px 12px; }
+  .ob-lang b { font-size: 22px; }
+}
+/* On a phone the decorative circles stay in the corners, clear of the headings. */
+@media (max-width: 600px) {
+  .onboard::before { width: 150px; height: 150px; left: -84px; top: -84px; }
+  .onboard::after { width: 150px; height: 150px; right: -70px; bottom: -80px; }
 }
 /* =====================================================================
    Motion details, ideas adapted from free Skiper UI components (skiper-ui.com), rebuilt without React
@@ -973,10 +998,16 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 
 /* setup on a phone: the Next button stays in reach while the form scrolls */
 @media (max-width: 900px), (max-height: 820px) {
-  .ob-actions {
-    position: sticky; bottom: 0; z-index: 3; margin: 0 -8px; padding: 14px 8px calc(14px + env(safe-area-inset-bottom));
-    background: linear-gradient(to top, var(--bg) 78%, transparent);
+  .onboard { padding-bottom: 0; }
+  /* The bar's colour and its top line run to both edges of the screen (box-shadow + clip-path, which never make the
+     page scroll sideways), so no strip of the form shows beside or under it. */
+  .ob-foot {
+    position: sticky; bottom: 0; z-index: 3; margin-top: 18px; padding: 14px 0 calc(16px + env(safe-area-inset-bottom));
+    background: var(--bg); clip-path: inset(-2px -100vmax 0);
+    box-shadow: 0 0 0 100vmax var(--bg), 0 -2px 0 100vmax color-mix(in srgb, var(--ink) 16%, var(--bg));
   }
+  .ob-foot .ob-steps { margin-bottom: 12px; }
+  .ob-card > :last-child:not(.ob-foot) { margin-bottom: 24px; }
 }
 
 /* seal of a closed meeting */
@@ -1324,6 +1355,23 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 /* Setup headings scale with the screen, so one long Tamil or Kannada word ("உறுப்பினர்களைச்") fits a 320px
    phone; any heading still too long breaks inside the word rather than leave the screen. */
 @media (max-width: 420px) { .ob-card h1 { font-size: clamp(25px, 8.4vw, 36px); } }
+@media (max-width: 380px) {
+  /* Back shrinks to its arrow so Back and Next stay on one row and the bar stays low */
+  .ob-actions { flex-wrap: nowrap; gap: 10px; }
+  .ob-actions .btn.lg { padding-inline: 16px; font-size: 16px; }
+  .ob-actions #obBack .bk { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ob-actions #obNext { flex: 1; justify-content: center; }
+  .name-row { flex-wrap: wrap; }
+  .name-row input { flex: 1 1 100%; }
+  .name-row .btn { flex: 1; }
+}
+/* Members toolbar on a phone: search and filters span the width, the two buttons share a row. */
+@media (max-width: 640px) {
+  .toolbar .search { max-width: none; flex-basis: 100%; }
+  .toolbar .seg { width: 100%; }
+  .toolbar .seg button { flex: 1 1 auto; justify-content: center; }
+  .toolbar > .btn { flex: 1 1 auto; justify-content: center; }
+}
 h1, h2, h3 { overflow-wrap: break-word; }
 
 /* ===== Safety and records: phone lock, backups, statements, UPI, collection list, voice check ===== */
