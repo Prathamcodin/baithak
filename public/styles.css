@@ -1048,6 +1048,12 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .bf-table th, .bf-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line, #d9d0e3); vertical-align: top; }
 .bf-table th { font-size: 13px; color: var(--muted); font-weight: 600; }
 .bf-table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bf-meetings td:first-child, .bf-meetings td:last-child { white-space: nowrap; } /* a date or a seal on one line; the table scrolls sideways on a phone */
+@media (max-width: 480px) { /* the five checks: what it is, then the detail under it, so nothing is cut off on a phone */
+  .bf-health tr { display: grid; grid-template-columns: 28px minmax(0, 1fr); border-bottom: 1px solid var(--line, #d9d0e3); }
+  .bf-health td { border: 0; }
+  .bf-health td:last-child { grid-column: 2; padding-top: 0; color: var(--ink-2); }
+}
 .bf-table tr.ok .bf-mark { color: var(--teal); font-weight: 800; }
 .bf-table tr.warn .bf-mark { color: var(--danger-ink); font-weight: 800; }
 .bf-table .bf-mark { width: 26px; text-align: center; }
@@ -1096,6 +1102,9 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .ngo-strip span { font: 700 13.5px var(--display); color: var(--ink-2); }
 .ngo-strip b { font: 800 26px/1.1 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ngo-strip b.sm { font-size: 20px; }
+.ngo-strip > div:has(b.fit-l, b.fit-xl) { container-type: inline-size; }
+.ngo-strip b.fit-l { font-size: min(26px, 13cqi); overflow-wrap: normal; }
+.ngo-strip b.fit-xl { font-size: min(26px, 11cqi); overflow-wrap: normal; }
 .ngo-strip .is-bad b { color: var(--danger-ink); }
 
 .ngo-cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: start; }

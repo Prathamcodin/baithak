@@ -20,6 +20,8 @@
     return `"${t.replace(/"/g, '""')}"`;
   };
   const R = I.rupees;
+  // a figure in the NGO strip: long amounts (crores) shrink to fit instead of breaking mid-number
+  const stripB = (txt) => `<b class="${txt.length >= 13 ? 'fit-xl' : txt.length >= 10 ? 'fit-l' : ''}">${esc(txt)}</b>`;
   const T = window.BaithakTools;
   // Kept on this phone only, never synced or in backups of the ledger: the activity log, the field-test
   // numbers, the voice-check results and the phone lock.
@@ -3349,7 +3351,7 @@
         </section>
         <section class="card mt">
           <div class="card-head"><div><h3>${esc(tf('health_title'))}: ${health.score}/${health.total}</h3><p class="hint">${esc(tf('health_sub'))}</p></div></div>
-          <table class="bf-table"><tbody>${health.items.map((x) => `<tr class="${x.state}"><td class="bf-mark">${mark[x.state]}</td><td><b>${esc(tf('h_' + x.key))}</b></td><td>${esc(detail(x))}</td></tr>`).join('')}</tbody></table>
+          <table class="bf-table bf-health"><tbody>${health.items.map((x) => `<tr class="${x.state}"><td class="bf-mark">${mark[x.state]}</td><td><b>${esc(tf('h_' + x.key))}</b></td><td>${esc(detail(x))}</td></tr>`).join('')}</tbody></table>
         </section>
         <section class="card mt">
           <h3>${esc(tf('bf_money'))}</h3>
@@ -3365,11 +3367,11 @@
         </section>
         <section class="card mt">
           <h3>${esc(tf('nav_members'))}</h3>
-          <table class="bf-table"><thead><tr><th></th><th class="n">${esc(tf('total_saved'))}</th><th class="n">${esc(tf('loan_due'))}</th><th class="n">${esc(tf('bf_col_att', { t: recent.length }))}</th><th class="n">${esc(tf('bf_col_paid', { t: recent.length }))}</th></tr></thead><tbody>${per}</tbody></table>
+          <div class="lk-scroll" tabindex="0" role="region" aria-label="${esc(tf('nav_members'))}"><table class="bf-table"><thead><tr><th></th><th class="n">${esc(tf('total_saved'))}</th><th class="n">${esc(tf('loan_due'))}</th><th class="n">${esc(tf('bf_col_att', { t: recent.length }))}</th><th class="n">${esc(tf('bf_col_paid', { t: recent.length }))}</th></tr></thead><tbody>${per}</tbody></table></div>
         </section>
         <section class="card mt">
           <h3>${esc(tf('bf_meetings', { n: recent.length }))}</h3>
-          <table class="bf-table"><thead><tr><th>${esc(tf('bf_date'))}</th><th class="n">${esc(tf('attendance'))}</th><th class="n">${esc(tf('savings_collected'))}</th><th class="n">${esc(tf('repaid_today'))}</th><th class="n">${esc(tf('loans_today'))}</th><th class="n">${esc(tf('cash_after'))}</th><th>${esc(tf('seal_label'))}</th></tr></thead><tbody>${meetings}</tbody></table>
+          <div class="lk-scroll" tabindex="0" role="region" aria-label="${esc(tf('bf_meetings', { n: recent.length }))}"><table class="bf-table bf-meetings"><thead><tr><th>${esc(tf('bf_date'))}</th><th class="n">${esc(tf('attendance'))}</th><th class="n">${esc(tf('savings_collected'))}</th><th class="n">${esc(tf('repaid_today'))}</th><th class="n">${esc(tf('loans_today'))}</th><th class="n">${esc(tf('cash_after'))}</th><th>${esc(tf('seal_label'))}</th></tr></thead><tbody>${meetings}</tbody></table></div>
           <p class="hint bf-seal">${esc(tf('bf_seal_line', { code: L.sealCode(seals.get(hist[0].id).seal) }))}</p>
         </section>
         <section class="card mt bf-sign">
@@ -3984,8 +3986,8 @@
       <section class="card ngo-strip">
         <div><span>${esc(tt('ngo_groups'))}</span><b>${list.length}</b></div>
         <div><span>${esc(tt('ngo_members'))}</span><b>${sum('members')}</b></div>
-        <div><span>${esc(tt('ngo_savings'))}</span><b>${R(sum('savings'))}</b></div>
-        <div><span>${esc(tt('ngo_loans_out'))}</span><b>${R(sum('loans'))}</b></div>
+        <div><span>${esc(tt('ngo_savings'))}</span>${stripB(R(sum('savings')))}</div>
+        <div><span>${esc(tt('ngo_loans_out'))}</span>${stripB(R(sum('loans')))}</div>
         <div class="${visit.length ? 'is-bad' : ''}"><span>${esc(tt('ngo_need_visit'))}</span><b>${visit.length}</b></div>
       </section>
       <section class="ngo-cols mt">
@@ -4087,9 +4089,9 @@
         <p class="hint">${esc(tt('ngo_join_sub'))}</p></section>` : ''}
       <section class="card ngo-strip mt">
         <div><span>${esc(tt('ngo_members'))}</span><b>${g.fig.members}</b></div>
-        <div><span>${esc(tt('ngo_savings'))}</span><b>${R(g.fig.savings)}</b></div>
-        <div><span>${esc(tt('ngo_loans_out'))}</span><b>${R(g.fig.loans)}</b></div>
-        <div><span>${esc(tt('ngo_cash'))}</span><b>${R(g.fig.cash)}</b></div>
+        <div><span>${esc(tt('ngo_savings'))}</span>${stripB(R(g.fig.savings))}</div>
+        <div><span>${esc(tt('ngo_loans_out'))}</span>${stripB(R(g.fig.loans))}</div>
+        <div><span>${esc(tt('ngo_cash'))}</span>${stripB(R(g.fig.cash))}</div>
         <div><span>${esc(tt('ngo_col_last'))}</span><b class="sm">${esc(g.last ? ngoShort(g.last) : '—')}</b></div>
       </section>
       ${gr.state === 'graded' ? `<section class="card mt"><div class="card-head"><div><h3>${esc(tt('ngo_grade_title'))}</h3><p class="hint">${esc(tt('ngo_grade_sub', { from: ngoShort(gr.from), to: ngoShort(gr.to) }))}</p></div></div>
