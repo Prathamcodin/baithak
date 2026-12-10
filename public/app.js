@@ -1599,8 +1599,16 @@
     let note;
     if (!m) note = { level: 'ask', code: 'nick_unknown', p: { name: nk.name } };
     else {
-      const other = P.findMember(nk.nickname, state.group.members);
-      if (other && !other.fuzzy && other.id !== m.id) note = { level: 'warn', code: 'nick_taken', p: { nick: nk.nickname, other: nm(memberOf(other.id)) } };
+      // Each other member is checked on her own, so a nickname that only sounds like her ("Savita" for
+      // Savitri) is refused too: kept, a later "Savitri" heard as "Savita" would go to the wrong member unasked.
+      const near = P.findMember(nk.nickname, state.group.members); // the closest member, named in the reply
+      let other = near && near.id !== m.id ? { id: near.id, fuzzy: near.fuzzy } : null;
+      for (const x of state.group.members) {
+        if (x.id === m.id) continue;
+        const hit = P.findMember(nk.nickname, [x]);
+        if (hit && (!other || (other.fuzzy && !hit.fuzzy))) other = { id: x.id, fuzzy: hit.fuzzy };
+      }
+      if (other) note = { level: 'warn', code: other.fuzzy ? 'nick_close' : 'nick_taken', p: { nick: nk.nickname, other: nm(memberOf(other.id)) } };
       else {
         pendingNick = { id: m.id, nick: P.cleanName(nk.nickname) || nk.nickname };
         note = { level: 'ask', code: 'nick_q', p: { nick: pendingNick.nick, m: m.id } };
@@ -1822,7 +1830,7 @@
         <div><div class="l">${esc(tt('repaid_today'))}</div><div class="v num">${R(x.repay + x.interest)}</div></div>
         <div><div class="l">${esc(tt('loans_today'))}</div><div class="v num">${R(x.loan)}</div></div>
         ${x.withdraw ? `<div><div class="l">${esc(I.typeWord(state.lang, 'withdraw'))}</div><div class="v num">${R(x.withdraw)}</div></div>` : ''}
-        <div class="wide"><div class="l" style="color:#a1a1aa">${esc(tt('cash_in_hand'))}</div><div class="v num">${R(s.cash)}</div></div>
+        <div class="wide"><div class="l" style="color:#a1a1aa">${esc(tt('cash_in_hand'))}</div><div class="v num">${R(s.box)}</div></div>
       </div>
       <div class="modal-actions">
         <button class="btn ghost" data-a="again">${icon('sound')}${esc(tt('listen_again'))}</button>
@@ -1872,7 +1880,7 @@
     if (L.FUND_SOURCES.some((src) => s.funds[src].over)) { toast(tt('fund_over_close')); return; } // the books would show a repayment of nothing
     const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
     openModal(`
-      <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('count_sub', { v: R(s.cash - s.upiNet) }))}</p>
+      <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('count_sub', { v: R(s.box) }))}</p>
         ${s.upiNet ? `<p class="hint" style="margin-top:6px">${esc(tt('cash_upi', { v: R(Math.abs(s.upiNet)) }))}</p>` : ''}</div>
       <form id="countForm" class="pin-form">
         <div class="count-in">
@@ -2099,7 +2107,7 @@
     const g = state.group;
     const x = s.totals;
     const started = state.meeting.started;
-    const delta = s.cash - g.openingCash;
+    const delta = s.box - g.openingCash;
     const loans = g.members.filter((m) => s.rows[m.id].loanAfter > 0).sort((a, b) => s.rows[b.id].loanAfter - s.rows[a.id].loanAfter);
     const maxLoan = Math.max(1, ...loans.map((m) => s.rows[m.id].loanAfter));
     return {
@@ -2124,7 +2132,7 @@
         </div>
         <div class="hero-cash">
           <div class="hc-label">${icon('wallet')}${esc(tt('cash_in_hand'))}</div>
-          <div class="hc-value">${cnt('h-cash', s.cash)}</div>
+          <div class="hc-value">${cnt('h-cash', s.box)}</div>
           <div class="hc-sub"><span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '+' : '−'}${R(Math.abs(delta))}</span>${esc(tt('opened_at', { v: R(g.openingCash) }))}</div>
           <a class="hc-mic" href="#/meeting" aria-label="${esc(tt('start_meeting'))}">${icon('mic')}</a>
         </div>
@@ -2395,7 +2403,7 @@
         <div class="studio" id="studio">
           <div class="stage-top">
             <div class="gpills">
-              <span class="gpill" title="${esc(tt('cash_in_hand'))}">${icon('wallet')}${cnt('m-cash', s.cash)}</span>
+              <span class="gpill" title="${esc(tt('cash_in_hand'))}">${icon('wallet')}${cnt('m-cash', s.box)}</span>
               <span class="gpill" title="${esc(tt('attendance'))}">${icon('users')}${cnt('m-att', x.present, 'ratio', state.group.members.length)}</span>
             </div>
             <button class="gpill" id="studioLang">${icon('globe')}${esc(info.native)}</button>
@@ -2656,7 +2664,7 @@
           if (!state.history.length || !changed || cashMove === 0) { apply(false); return; }
           // Once meetings are closed, a corrected balance is either money that really came in or went out
           // (the cash in hand moves with it), or only a number written wrong (the cash stays).
-          const cash = L.computeState(state.group, state.meeting).cash;
+          const cash = L.computeState(state.group, state.meeting).box;
           const canMove = cash + cashMove >= 0;
           const v = R(Math.abs(cashMove));
           openModal(`<div><h3>${esc(tt('fix_q'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('fix_sub', { m: nm(m), v }))}</p>
@@ -2774,7 +2782,7 @@
       <section class="card mt">
         <div class="card-head"><h3>${esc(tt('past_meetings'))}</h3><div class="head-acts"><a class="btn ghost sm" href="#/bankfile">${icon('shield')}${esc(tt('bf_btn'))}</a><a class="btn ghost sm" href="#/register">${icon('register')}${esc(tt('nav_register'))}</a><button class="btn ghost sm" id="csvBtn">${icon('list')}${esc(tt('download_csv'))}</button></div></div>
         <div class="rows">
-          ${started ? row(state.meeting, s.totals, state.group.openingCash, s.cash, true) : ''}
+          ${started ? row(state.meeting, s.totals, state.group.openingCash, s.box, true) : ''}
           ${hist.length ? hist.slice(0, reportRows).map((h) => row(h, h.totals, h.openingCash, h.closingCash, false)).join('') : `<div class="empty">${esc(tt('no_history'))}</div>`}
           ${hist.length > reportRows ? `<button class="btn ghost more-rows" id="moreRows">${icon('list')}${esc(tt('show_more', { n: Math.min(24, hist.length - reportRows) }))}</button>` : ''}
         </div>
@@ -3105,7 +3113,7 @@
           <div class="bf-grid">
             ${kv(tf('bf_savings'), R(s.savingsTotal))}
             ${kv(tf('loans_out'), R(s.loansTotal))}
-            ${kv(tf('cash_in_hand'), R(s.cash))}
+            ${kv(tf('cash_in_hand'), R(s.box))}
             ${L.FUND_SOURCES.filter((src) => s.funds[src].after).map((src) => kv(I.fundName(lang, src), R(s.funds[src].after))).join('')}
             ${kv(tf('interest_earned'), R(sum('interest')))}
             ${kv(tf('bf_fines'), R(sum('fine')))}
@@ -3158,7 +3166,7 @@
       lines.push(row([memberOf(r.id).name, ...cells, `${r.saved}/${r.of}`]));
     }
     lines.push('', row(['Meeting date', 'Present', 'Savings', 'Repaid', 'Interest', 'New loans', 'Fines', 'Savings withdrawn', 'Cash before', 'Cash after', 'Notes']));
-    const meetings = [...(state.meeting.started ? [{ date: state.meeting.date, totals: s.totals, openingCash: g.openingCash, closingCash: s.cash, notes: state.meeting.notes }] : []), ...state.history];
+    const meetings = [...(state.meeting.started ? [{ date: state.meeting.date, totals: s.totals, openingCash: g.openingCash, closingCash: s.box, notes: state.meeting.notes }] : []), ...state.history];
     for (const h of meetings) {
       const t = h.totals;
       lines.push(row([h.date, t.present, t.saving, t.repay, t.interest, t.loan, t.fine, t.withdraw || 0, Math.round(h.openingCash), Math.round(h.closingCash), h.notes || '']));
@@ -3233,7 +3241,7 @@
           <label class="field full">${esc(tt('meets_every'))}<select name="meetingFrequency">${freqOptions(g)}</select><small class="hint">${esc(tt('freq_hint'))}</small></label>
           <label class="field full">${esc(tt('loan_limit'))}<input name="loanMultiple" type="number" min="0" max="20" step="0.5" value="${Number(g.loanMultiple) || 0}"><small class="hint">${esc(tt('loan_limit_hint'))}</small></label>
           <label class="field full">${esc(tt('loan_term'))}<input name="loanTerm" type="number" min="1" max="60" step="1" inputmode="numeric" value="${L.loanTerm(g)}"><small class="hint">${esc(tt('loan_term_hint'))}</small></label>
-          <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" value="${Math.round(L.computeState(g, state.meeting).cash)}"></label>
+          <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" value="${Math.round(L.computeState(g, state.meeting).box)}"></label>
           <label class="field">${esc(tt('upi_id'))}<input name="upi" value="${esc(g.upi || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@bank"><small class="hint">${esc(tt('upi_id_hint'))}</small></label>
           <label class="field">${esc(tt('big_amount'))}<input name="bigAmount" type="number" min="0" step="100" inputmode="numeric" value="${bigLimit(g)}"><small class="hint">${esc(tt('big_amount_hint'))}</small></label>
           <fieldset class="full fund-fields"><legend>${esc(tt('fund_settings'))}</legend><small class="hint">${esc(tt('fund_settings_sub'))}</small>
@@ -3331,7 +3339,7 @@
           g.loanMultiple = Math.min(20, Math.max(0, Number(f.get('loanMultiple')) || 0));
           if (f.get('loanTerm') !== '') g.loanTerm = L.loanTerm({ loanTerm: f.get('loanTerm') }); // blank keeps the term already set
           // "cash now" includes today's entries, so keep today's movement and correct the opening amount
-          const todayNet = L.computeState(g, state.meeting).cash - g.openingCash;
+          const todayNet = L.computeState(g, state.meeting).box - g.openingCash;
           if (f.get('cashNow') !== '') g.openingCash = Math.round(Number(f.get('cashNow')) || 0) - todayNet;
           // Like the cash, what is owed now includes today's payments: keep them and correct what was owed before.
           g.funds = Object.fromEntries(L.FUND_SOURCES.map((src) => {

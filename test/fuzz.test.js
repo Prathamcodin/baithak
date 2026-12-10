@@ -97,3 +97,33 @@ test('a payment said "UPI se" is in the bank: the box is counted without it', ()
   assert.equal(L.computeState(g, meeting).upiNet, -500);
   assert.equal(L.cashCheck(g, meeting, g.openingCash + 100).diff, 0);
 });
+
+test('UPI said with cash, or with two members, is asked about instead of marking cash as UPI', () => {
+  const g = JSON.parse(JSON.stringify(DEMO.group));
+  const meeting = L.newMeeting('2026-12-10');
+  const say = (t) => L.applyParsed(g, meeting, t, parse(t, g.members));
+  for (const t of ['Sunita 100 bachat, Rekha 500 kist UPI se', 'Rekha 500 kist UPI se aur 100 bachat cash', 'सुनीता 100 बचत नकद, 500 किस्त UPI से']) {
+    const b = say(t);
+    assert.equal(b.entries.length, 0, t);
+    assert.ok(b.notes.some((n) => n.code === 'upi_mixed'), t);
+  }
+  assert.equal(meeting.batches.length, 0, 'nothing saved');
+  // one member, several kinds of payment, all by UPI: still one UPI payment
+  assert.equal(say('Rekha 500 kist aur 60 byaaj UPI se').mode, 'upi');
+  assert.equal(say('sabne 100 bachat UPI se').mode, 'upi');
+});
+
+test('a UPI loan is paid from the bank: it is not refused for want of cash, and the box keeps its cash', () => {
+  const g = JSON.parse(JSON.stringify(DEMO.group));
+  const meeting = L.newMeeting('2026-12-10');
+  const say = (t) => L.applyParsed(g, meeting, t, parse(t, g.members));
+  const b = say('Sunita ko 10000 loan UPI se');
+  assert.ok(!b.notes.some((n) => n.code === 'loan_cash'));
+  assert.equal(b.entries.length, 1);
+  assert.equal(L.computeState(g, meeting).box, g.openingCash);
+  // a cash loan is checked against the box, which does not have the UPI money received
+  say('Rekha 3000 kist UPI se');
+  const c = say('Meena ko 4500 loan');
+  assert.ok(c.notes.some((n) => n.code === 'loan_cash'), 'the box has 4200, not 7200');
+  assert.equal(L.loanAdvice(g, meeting, [], 'm3').cash, g.openingCash);
+});

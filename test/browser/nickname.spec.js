@@ -20,3 +20,12 @@ test('a nickname said aloud is asked about, then means her; one that means someo
   await open(page, '#/members/m1');
   await expect(page.locator('.aka')).toContainText('Sunu');
 });
+
+test('a nickname that only sounds like another member is refused', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await say(page, 'Rekha ko Savita bhi kehte hain');
+  await expect(lastApp(page)).toContainText('sounds too much like Savitri');
+  await say(page, 'Savita 100 bachat');
+  await expect(lastApp(page).locator('.tag').first()).toContainText('Savitri');
+});

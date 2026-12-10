@@ -104,7 +104,8 @@
       if (b.mode !== 'upi') continue;
       for (const e of b.entries) if (rows[e.memberId] && TYPES.includes(e.type)) upiNet += OUT.has(e.type) ? -e.amount : e.amount;
     }
-    return { rows, totals, cash, savingsTotal, loansTotal, funds, upiNet };
+    // box: what the cash box should hold right now (cash minus the money that moved through the bank by UPI)
+    return { rows, totals, cash, savingsTotal, loansTotal, funds, upiNet, box: cash - upiNet };
   }
 
   // The cash box is counted at the end of a meeting. Returns how far the count is from the books and
@@ -195,7 +196,10 @@
     // Running copy so two entries in one sentence are checked against each other.
     const run = {};
     for (const m of group.members) run[m.id] = { ...before.rows[m.id] };
-    let cash = before.cash;
+    // Cash going out is checked against the box. Money paid out by UPI leaves the group's bank account,
+    // which Baithak does not track, so it is not checked against the box and does not move it.
+    const byUpi = parsed.mode === 'upi';
+    let cash = before.box;
     const usedAll = parsed.entries.some((x) => x.memberId === 'ALL');
     const absentIds = new Set([
       ...group.members.filter((m) => before.rows[m.id].attendance === false).map((m) => m.id),
@@ -255,17 +259,17 @@
         else if (e.amount !== expected) note('warn', 'interest_mismatch', { m, v: e.amount, expected });
       }
       if (e.type === 'loan') {
-        if (e.amount > cash) { note('warn', 'loan_cash', { m, v: e.amount, cash: Math.round(cash) }); continue; }
+        if (!byUpi && e.amount > cash) { note('warn', 'loan_cash', { m, v: e.amount, cash: Math.round(cash) }); continue; }
         if (due > 0) note('info', 'loan_existing', { m, due });
       }
       if (e.type === 'withdraw') {
         const has = r.savingsBefore + r.saving - r.withdraw;
         if (e.amount > has) { note('warn', 'withdraw_over', { m, v: e.amount, saved: Math.round(has) }); continue; }
-        if (e.amount > cash) { note('warn', 'withdraw_cash', { m, v: e.amount, cash: Math.round(cash) }); continue; }
+        if (!byUpi && e.amount > cash) { note('warn', 'withdraw_cash', { m, v: e.amount, cash: Math.round(cash) }); continue; }
         if (due > 0) note('warn', 'withdraw_loan', { m, due });
       }
       r[e.type] += e.amount;
-      cash += OUT.has(e.type) ? -e.amount : e.amount;
+      if (!byUpi) cash += OUT.has(e.type) ? -e.amount : e.amount;
       kept.push(e);
     }
 
@@ -310,6 +314,7 @@
       if (issue.kind === 'unclear_amount') note('ask', 'unclear_amount', { raw: String(issue.raw || '').slice(0, 60) });
       if (issue.kind === 'ambiguous') note('ask', issue.adjacent ? 'ask_two_names' : 'ask_which', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(' / ') });
       if (issue.kind === 'negated') note('ask', 'negated', {});
+      if (issue.kind === 'upi_mixed') note('ask', 'upi_mixed', {});
       if (issue.kind === 'negative') note('ask', 'negative', {});
       if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });
       if (issue.kind === 'name_unused') note('ask', 'name_unused', { m });
@@ -649,7 +654,7 @@
     if (!r) return null;
     const saved = Math.round(r.savingsAfter);
     const due = Math.round(r.loanAfter);
-    const cash = Math.max(0, Math.round(s.cash));
+    const cash = Math.max(0, Math.round(s.box));
     const x = Number(group.loanMultiple) > 0 ? Number(group.loanMultiple) : 0;
     const rule = x ? Math.max(0, Math.round(saved * x - due)) : null;
     const limit = rule === null ? cash : Math.min(rule, cash);

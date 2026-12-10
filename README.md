@@ -185,13 +185,13 @@ For a ledger the question that matters is: **did a wrong amount reach the books 
 | 256 recordings | Saved exactly right | Asked again | Wrong amount saved without asking |
 |---|---|---|---|
 | Before the speech fixes | 116 (45%) | 132 | 7 |
-| Now | **181 (71%)** | 69 | **4 (1.6%)** |
+| Now | **179 (70%)** | 71 | **4 (1.6%)** |
 
 So 98% of the time Baithak either got it right or asked. **All four wrong entries left are Whisper hearing a different number**: "20000" for *do sau* (200) twice, "85" for पन्नास (50), and "54" for fifty. No parser can know that; it is what "Is this right?" (on by default) and the cash count at closing are for.
 
 | Language (both voices) | English | Hindi | Marathi | Tamil | Kannada | Telugu | Bengali |
 |---|---|---|---|---|---|---|---|
-| Saved exactly right | 31/32 | 47/56 | 32/40 | 24/36 | 11/20 | 19/36 | 17/36 |
+| Saved exactly right | 31/32 | 47/56 | 32/40 | 23/36 | 11/20 | 18/36 | 17/36 |
 
 - **What it found.** Whisper writes money words the way they sound (किस्ट for किस्त, हपता for हप्ता, রিন for ঋণ, ஐனோரு for ஐநூறு, వందా, ಸಾಲಾ), "so" or "साव" for *sau* after a number, and often writes Tamil, Telugu or Kannada in Devanagari or Latin letters ("अनिदा आयरम रूबाय तवने" for அனிதா ஆயிரம் ரூபாய் தவணை). Baithak now matches a word it does not know by its sound to a money word, and to a number word only in that wrong-script case: a near word in its own script ("देर", late, near *dedh*) or a cut-short one ("পন্চা" for পঞ্চাশ) is asked about, never taken as a number. It also found ways a mishearing became a wrong entry: "पांच सो किस्त" saved as ₹5, "लोटा दिये" (gave back) saved as a loan, "மூவாயிரத்து …" with the rest misheard saved as ₹3,000, "kist 60 byaaj" with the first amount lost saved as repayment, and "ருபாய்" (rupee) taken for the English "repay". Looking for the same kind of bug by hand found three more: "saadhe teen sau" read as ₹300, the Bengali "সাড়ে তিনশো" read as ₹300, and the Indian-English "one fifty" read as ₹50. Each is fixed and has a test.
 - **Checked on recordings it was not tuned on.** The fixes were made looking at the woman's recordings and the man's first 20 Hindi ones. On the man's other 108 recordings, never looked at while fixing, sentences saved exactly right went from 50 (46%) to 69 (64%), and the wrong entries saved stayed at 2, both a misheard number.

@@ -327,6 +327,9 @@
   // A member who really is called by one of them is still found: these are only used when no name matched.
   const UPI_SET = toSet(['upi', 'online', 'gpay', 'googlepay', 'phonepe', 'paytm', 'bhim', 'यूपीआई', 'यूपीआय', 'ऑनलाइन', 'ऑनलाईन',
     'ইউপিআই', 'অনলাইন', 'யுபிஐ', 'ஆன்லைன்', 'యూపీఐ', 'ఆన్‌లైన్', 'ಯುಪಿಐ', 'ಆನ್‌ಲೈನ್']);
+  // "100 bachat cash", "nakad diye": paid in cash. Only used to see that a UPI sentence also has cash in it.
+  const CASH_SET = toSet(['cash', 'nakad', 'nakd', 'nagad', 'nagd', 'naqad', 'नकद', 'नक़द', 'नगद', 'कैश', 'कॅश', 'रोख', 'रोकड',
+    'নগদ', 'ক্যাশ', 'ரொக்கம்', 'ரொக்கமாக', 'கேஷ்', 'నగదు', 'క్యాష్', 'ನಗದು', 'ಕ್ಯಾಶ್']);
   const NOT_NAMES_SET = toSet([
     'maine', 'mainne', 'meine', 'humne', 'hamne', 'usne', 'unhone', 'unhonne', 'inhone', 'isne', 'aapne', 'apne', 'tumne',
     'main', 'mai', 'hum', 'ham', 'woh', 'wo', 'vo', 'voh', 'yeh', 'ye', 'yah', 'uska', 'uski', 'unka', 'unki', 'iska', 'iski',
@@ -1269,8 +1272,16 @@
     // "Rekha 500 kist UPI se", "online diye", "GPay kiya": paid into the group's bank account, not the cash box
     const paidUpi = result.unknown.filter((w) => UPI_SET.has(normalizeWord(w)));
     if (paidUpi.length && result.entries.length) {
-      result.mode = 'upi';
-      result.unknown = result.unknown.filter((w) => !paidUpi.includes(w));
+      const paidCash = result.unknown.filter((w) => CASH_SET.has(normalizeWord(w)));
+      result.unknown = result.unknown.filter((w) => !paidUpi.includes(w) && !paidCash.includes(w));
+      // "Sunita 100 bachat, Rekha 500 kist UPI se" or "... UPI se aur 100 bachat cash": which part went by UPI is
+      // not clear, and marking all of it UPI would leave the cash count wrong. Nothing is saved; it is asked.
+      const people = new Set(result.entries.map((e) => e.memberId));
+      if (paidCash.length || people.size > 1) {
+        result.entries = [];
+        result.attendance = [];
+        result.issues.push({ kind: 'upi_mixed' });
+      } else result.mode = 'upi';
     }
     return result;
   }
