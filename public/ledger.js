@@ -936,6 +936,8 @@
       const out = copy(win);
       out.group.members.push(...newMembers.map(copy));
       out.meeting.batches.push(...extra);
+      const carried = new Set(extra.map((b) => b.id)); // what was said there stays on screen with its checks
+      out.feed = (out.feed || []).concat((lose.feed || []).filter((f) => f.batchId && carried.has(f.batchId)).map(copy));
       if (extra.length && !out.meeting.started) Object.assign(out.meeting, { started: true, date: localDate(), startedAt: new Date().toISOString() });
       out.updatedAt = Date.now();
       return out;

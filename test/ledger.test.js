@@ -286,6 +286,19 @@ test('merge: a sentence said on the other phone while this one closed the meetin
   }
 });
 
+test('merge: the moved sentence stays on screen with what Baithak said about it', () => {
+  const [a, b] = twoPhones();
+  b.feed = [];
+  say(b.group, b.meeting, 'Meena 100 bachat');
+  const moved = b.meeting.batches[b.meeting.batches.length - 1];
+  b.feed.push({ role: 'user', text: 'Meena 100 bachat' }, { role: 'app', batchId: moved.id, entries: moved.entries, notes: [] });
+  L.closeMeeting(a.group, a.meeting, a.history);
+  a.meeting = L.nextMeeting();
+  a.feed = [];
+  const m = L.mergeLedgers(a, b);
+  assert.deepEqual(m.feed.map((f) => f.batchId), [moved.id]);
+});
+
 test('merge: a meeting started on one phone stays started', () => {
   const [a, b] = twoPhones();
   b.meeting.started = false;

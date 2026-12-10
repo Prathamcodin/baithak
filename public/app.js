@@ -670,6 +670,14 @@
     if (merged === theirs) { adopt(remote, true); return; }
     // Each phone checked only its own sentences: the merged meeting is checked as a whole.
     const warns = L.mergeChecks(merged, state, theirs);
+    // A meeting was closed on one phone while the other was still recording: what was said after the
+    // close is kept, in a new meeting for today. Both phones say so, so nobody thinks it went into the closed one.
+    if (merged.history.length !== Math.min(state.history.length, theirs.history.length)) {
+      const winner = state.history.length >= theirs.history.length ? state : theirs;
+      const before = new Set(winner.meeting.batches.map((b) => b.id));
+      const n = merged.meeting.batches.filter((b) => !before.has(b.id)).length;
+      if (n) warns.push({ level: 'warn', code: 'carried', p: { n } });
+    }
     const changed = merged !== state && (JSON.stringify(merged.meeting.batches) !== JSON.stringify(state.meeting.batches) || merged.group.members.length !== state.group.members.length);
     const upiBefore = state.group && state.group.upi;
     state = merged;
@@ -681,7 +689,8 @@
     writeLocal();
     if (changed || warns.length) {
       if (!isBusy()) render();
-      toast(tt(warns.length ? 'sync_check' : 'sync_updated'));
+      const carried = warns.find((w) => w.code === 'carried');
+      toast(carried ? I.noteText(state.lang, carried, state.group) : tt(warns.length ? 'sync_check' : 'sync_updated'));
     }
     upiChanged(upiBefore);
     schedulePush(0);
