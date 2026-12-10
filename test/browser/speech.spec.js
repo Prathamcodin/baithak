@@ -128,3 +128,36 @@ test('hands-free: one tap, then the mic opens again after each reply, until two 
   expect(await page.evaluate(() => window.__starts)).toBe(5);
   await expect(page.locator('#orb')).toHaveAttribute('aria-pressed', 'false');
 });
+
+// Laptop Chrome finalises a piece of speech at every short pause ("Sunita" … "100 bachat") instead of at the
+// end of the sentence, and stop() ends the session at once. A pause before the amount must not cut the sentence.
+test('on a laptop, a pause in the middle of a sentence does not cut it short', async ({ page }) => {
+  await page.addInitScript(() => {
+    class DesktopRec {
+      start() {
+        const results = [];
+        const say = (t, at) => setTimeout(() => {
+          if (this.ended) return;
+          const r = [{ transcript: t }];
+          r.isFinal = true;
+          results.push(r);
+          this.onresult && this.onresult({ results: results.slice() });
+        }, at);
+        say('Sunita', 100);
+        say(' 100 bachat', 2600); // 2.5 seconds of thinking before the amount
+      }
+      stop() { if (this.ended) return; this.ended = true; setTimeout(() => this.onend && this.onend(), 20); }
+    }
+    window.SpeechRecognition = DesktopRec;
+    window.webkitSpeechRecognition = DesktopRec;
+  });
+  await page.route('**/api/config', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), wispr: false } });
+  });
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await page.locator('#orb').click();
+  await expect(page.locator('#feed')).toContainText('Sunita · saving ₹100', { timeout: 10000 });
+  await expectCash(page, 4300);
+});

@@ -1036,6 +1036,14 @@
   }
   // The words of a piece of speech, for telling a repeat from new words: no case, punctuation, "₹" or extra spaces.
   const sameWords = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+  const HALF_SAID = new Set(['no_amount', 'no_type', 'no_name', 'name_unused', 'ask_alone']);
+  function wholeEntry(text) {
+    try {
+      const p = P.parse(text, state.group.members);
+      const any = p.entries.length || p.attendance.length || (p.funds && p.funds.length);
+      return Boolean(any) && !p.issues.some((i) => HALF_SAID.has(i.kind));
+    } catch (e) { return true; }
+  }
   function startListening() {
     if (!SR) return toast(tt('mic_unsupported'));
     if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -1076,7 +1084,10 @@
       live.alts = [1, 2].map((k) => kept.map((i) => (ev.results[i][k] || ev.results[i][0]).transcript.trim()).join(' '));
       live.interim = interim;
       paintCaptions();
-      waitForSilence(interim ? 2600 : 1700);
+      // A phone finishes a piece of speech at the end of the sentence; a laptop's Chrome finishes one at every
+      // short pause ("Sunita" … "100 bachat"). So a short wait is kept for speech that already makes a whole
+      // entry; a name with no amount yet, or an amount with no name, gets time for the rest of the sentence.
+      waitForSilence(interim ? 2600 : wholeEntry(live.final) ? 1700 : 4000);
     };
     rec.onerror = (ev) => { if (ev.error !== 'no-speech') stopHands(); micError(ev.error, true); };
     rec.onend = () => {
