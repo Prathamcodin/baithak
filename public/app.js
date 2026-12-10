@@ -2793,7 +2793,9 @@
         </div>
         <div class="card">
           <div class="card-head"><h3>${esc(tt('sms_slip'))}</h3>${icon('sms')}</div>
-          <div class="receipt">${slip.split('\n').map((line) => { const [a, b] = line.split(': '); return `<div class="line"><span>${esc(a)}</span><b>${esc(b || '')}</b></div>`; }).join('')}</div>
+          <div class="receipt">${slip.split('\n').map((line) => { const [a, b] = line.split(': '); return /^https?:\/\//.test(b || '') // the passbook link: one tap, not lines of code (the message sent keeps the whole link)
+              ? `<div class="line"><span>${esc(a)}</span><a class="slip-link" href="${esc(b)}" target="_blank" rel="noopener">${esc(tt('pb_open'))} ${icon('arrow')}</a></div>`
+              : `<div class="line"><span>${esc(a)}</span><b>${esc(b || '')}</b></div>`; }).join('')}</div>
           <label class="field mt">${esc(tt('phone'))}<input id="phone" type="tel" inputmode="numeric" placeholder="98XXXXXXXX" value="${esc(m.phone || '')}"></label>
           <label class="consent mt"><input type="checkbox" id="phoneOk"${m.phone ? ' checked' : ''}><span>${esc(tt('phone_consent', { m: nm(m) }))}</span></label>
           <div class="btn-row mt">

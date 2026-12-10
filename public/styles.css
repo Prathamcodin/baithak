@@ -455,6 +455,8 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .receipt .line { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }
 .receipt .line + .line { border-top: 1.5px dashed var(--line); }
 .receipt .line b { font: 800 15px var(--display); min-width: 0; overflow-wrap: anywhere; text-align: right; } /* the passbook link is one long word: wrap it, never widen the page */
+.receipt .line .slip-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -12px 0; font: 800 15px var(--display); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.receipt .line .slip-link .i { width: 16px; height: 16px; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .form .full { grid-column: 1 / -1; }
 
@@ -989,8 +991,8 @@ table.reg { border-collapse: separate; border-spacing: 0; min-width: 100%; }
 .trail-cell .away-tag { color: var(--danger-ink); }
 
 /* small remove buttons keep their look but take a 44px tap */
-.tag-x, .meta .rm, .ob-name button, button.gpill { position: relative; }
-.tag-x::after, .meta .rm::after, .ob-name button::after { content: ""; position: absolute; inset: -12px; }
+.tag-x, .aka-x, .meta .rm, .ob-name button, button.gpill { position: relative; }
+.tag-x::after, .aka-x::after, .meta .rm::after, .ob-name button::after { content: ""; position: absolute; inset: -12px; }
 .meta .rm::after, .ob-name button::after { inset: -9px; }
 button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 
