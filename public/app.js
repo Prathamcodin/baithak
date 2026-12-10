@@ -2202,7 +2202,9 @@
     }).join('');
   }
   function statHtml(tone, ico, label, valueHtml, sub, dark) {
-    return `<div class="card stat tone-${tone}${dark ? ' dark' : ''}"><div class="ico">${icon(ico)}</div><div class="label">${esc(label)}</div><div class="value">${valueHtml}</div><div class="sub">${sub || ''}</div></div>`;
+    const len = String(valueHtml).replace(/<[^>]*>/g, '').length; // a crore-sized total must shrink to fit a phone tile, not be cut off
+    const fit = len >= 13 ? ' fit-xl' : len >= 10 ? ' fit-l' : '';
+    return `<div class="card stat tone-${tone}${dark ? ' dark' : ''}${fit}"><div class="ico">${icon(ico)}</div><div class="label">${esc(label)}</div><div class="value">${valueHtml}</div><div class="sub">${sub || ''}</div></div>`;
   }
   const statusPill = (att) => att === true ? `<span class="pill yes">${esc(tt('present'))}</span>` : att === false ? `<span class="pill no">${esc(tt('absent'))}</span>` : `<span class="pill">${esc(tt('not_marked'))}</span>`;
 
