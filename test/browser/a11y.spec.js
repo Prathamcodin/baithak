@@ -104,3 +104,12 @@ test('keyboard only: "Skip to content" comes first, and after starting the meeti
   await page.keyboard.press('Enter');
   await expect(page.locator('#composerInput')).toBeFocused();
 });
+
+test("the phone's Back button with a dialog open: the dialog closes instead of covering the next page", async ({ page }) => {
+  await open(page, '#/home');
+  await page.goto('/#/members');
+  await page.locator('main button').filter({ hasText: /add member|सदस्य जोड़ें/i }).first().click();
+  await expect(page.locator('#modal')).toHaveAttribute('open', '');
+  await page.goBack();
+  await expect(page.locator('#modal')).not.toHaveAttribute('open', '');
+});

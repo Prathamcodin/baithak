@@ -715,6 +715,9 @@
     const next = repair({ ...remote.state, lang: state.lang, speak: state.speak, confirm: state.confirm });
     if (!next) return;
     const upiBefore = state.group && state.group.upi;
+    // The other phone moved sentences said after a close into a new meeting: this phone says so too.
+    const carriedNotes = (st) => (st.feed || []).flatMap((f) => (f.notes || []).filter((n) => n && n.code === 'carried'));
+    const carried = carriedNotes(next).length > carriedNotes(state).length ? carriedNotes(next).pop() : null;
     state = next;
     sync = { rev: remote.rev, dirty: false, sigs: remote.sigs || {} };
     lastSaved = new Date();
@@ -722,7 +725,8 @@
     writeLocal();
     setSync('saved');
     render();
-    if (announce) toast(tt('sync_updated'));
+    if (carried) toast(I.noteText(state.lang, carried, state.group));
+    else if (announce) toast(tt('sync_updated'));
     if (hasData(next)) upiChanged(upiBefore); // after the "updated" toast, so this one is what stays on screen
   }
   // The server is protected with ACCESS_PIN: a small form asks for it, hidden as it is typed. "Not now"
@@ -920,14 +924,19 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
+  let modalPage = '';
   function openModal(html, bind) {
     $('modalBody').innerHTML = html;
-    $('modal').showModal();
+    modalPage = location.hash.split('/')[1] || '';
+    if (!$('modal').open) $('modal').showModal();
     if (bind) bind($('modalBody'));
   }
   const closeModal = () => $('modal').close();
   $('modal').addEventListener('close', () => stopListenOnce()); // a mic opened from a dialog stops with it
   $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
+  // The phone's Back button (or a link) moved to another page: a dialog from the page left behind closes,
+  // instead of covering the new page.
+  window.addEventListener('hashchange', () => { if ($('modal').open && (location.hash.split('/')[1] || '') !== modalPage) closeModal(); });
 
   // ---------- motion: counting numbers ----------
   const countPrev = {};
@@ -2389,7 +2398,7 @@
       <section class="g4 mt">
         ${statHtml('money', 'piggy', tt('group_savings'), cnt('h-sav', s.savingsTotal), x.saving ? `<span class="delta up">+${R(x.saving)}</span>` : esc(tt('per_member', { n: g.monthlySaving })))}
         ${statHtml('loan', 'coin', tt('loans_out'), cnt('h-loan', s.loansTotal), esc(tt('with_loans', { n: loans.length })))}
-        ${statHtml('sky', 'users', tt('attendance'), cnt('h-att', x.present, 'ratio', g.members.length), esc(tt('absent_count', { n: x.absent })))}
+        ${statHtml('sky', 'users', tt('attendance'), cnt('h-att', x.present, 'ratio', g.members.length), esc(started ? tt('absent_count', { n: x.absent }) : tt('att_at_meeting')))}
         ${statHtml('accent', 'calendar', tt('meetings_held'), cnt('h-meet', state.history.length, 'n'), state.history[0] ? esc(tt('last_on', { d: fmtDate(state.history[0].date, { day: 'numeric', month: 'short' }) })) : '')}
       </section>
       ${healthHtml()}

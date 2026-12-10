@@ -55,6 +55,32 @@ test('two phones lending the same cash at once: both loans are kept and the late
   await other.close();
 });
 
+test('a meeting closed on one phone while the other still records: the later entry goes to a new meeting and both phones say so', async ({ page, browser, request }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await say(page, 'Sunita 100 bachat');
+  await saved(page);
+  const other = await phone(browser);
+  const second = await other.newPage();
+  await useLanguage(second, 'en');
+  await second.goto('/#/meeting');
+  await expectCash(second, 4300);
+  await other.setOffline(true); // it does not hear about the close
+  await say(page, 'baithak band');
+  await page.locator('#countActs [data-a="skip"]').click();
+  await expect.poll(async () => (await serverState(request)).history.length, { timeout: 15000 }).toBe(1);
+  await say(second, 'Geeta 100 bachat');
+  await other.setOffline(false);
+  await second.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(second.locator('#toast')).toContainText('kept in a new meeting for today', { timeout: 30000 });
+  const st = await serverState(request);
+  expect(st.history[0].batches.map((b) => b.text)).toEqual(['Sunita 100 bachat']);
+  expect(st.meeting.batches.map((b) => b.text)).toEqual(['Geeta 100 bachat']);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // the first phone picked up again
+  await expect(page.locator('#toast')).toContainText('kept in a new meeting for today', { timeout: 15000 });
+  await other.close();
+});
+
 test('with no internet, entries wait on the phone and reach the server when it is back', async ({ page, context, request }) => {
   await useLanguage(page, 'en');
   await startMeeting(page);
