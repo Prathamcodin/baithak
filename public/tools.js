@@ -133,9 +133,15 @@
       asked, corrected, sentences: entries.length + asked,
     };
   }
+  // only letters, digits, _ and -: nothing a spreadsheet could run as a formula, and no comma or quote
+  const word = (v) => String(v == null ? '' : v).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 30);
   function pilotCsv(list) {
     const rows = [['time', 'kind', 'language', 'milliseconds']];
-    for (const e of Array.isArray(list) ? list : []) rows.push([new Date(e.at).toISOString(), e.kind, e.lang || '', Number.isFinite(e.ms) ? e.ms : '']);
+    for (const e of Array.isArray(list) ? list : []) {
+      const when = new Date(e && e.at);
+      if (Number.isNaN(when.getTime())) continue;
+      rows.push([when.toISOString(), word(e.kind), word(e.lang), Number.isFinite(e.ms) ? e.ms : '']);
+    }
     return rows.map((r) => r.join(',')).join('\n');
   }
 

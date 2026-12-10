@@ -1,6 +1,6 @@
 // Password-sealed backups.
 const { test, expect } = require('@playwright/test');
-const { reset, serverState, open, useLanguage, startMeeting, say, expectCash } = require('./helpers.js');
+const { reset, serverState, saved, open, useLanguage, startMeeting, say, expectCash } = require('./helpers.js');
 
 test.beforeEach(async ({ request }) => { await reset(request); });
 
@@ -48,4 +48,42 @@ test('the NGO list and visit notes on this phone come back from a backup', async
   await expect(page.locator('#toast')).toContainText('Backup restored');
   await open(page, '#/ngo');
   await expect(page.locator('#view')).toContainText('Kiran Mahila SHG');
+});
+
+test('a damaged NGO list in a backup is cleaned, and a backup with a strange member id is refused', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await open(page, '#/settings');
+  await page.locator('#bkMake').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#bkForm button.primary').click()]);
+  const book = JSON.parse(require('fs').readFileSync(await download.path(), 'utf8'));
+  const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'bk-'));
+  const write = (name, data) => { const f = require('path').join(dir, name); require('fs').writeFileSync(f, JSON.stringify({ ...book, data })); return f; };
+  // notes that are not lists, a note with no date, and a group with no name
+  const ngo = { added: [{ id: 'gabc123', name: 'Kiran SHG', village: 'Rampur' }, { id: 'gxyz', name: '' }, 'junk'], notes: { gabc123: 'not a list', d1: [{ at: 5, text: 'x' }] } };
+  await page.locator('#bkFile').setInputFiles(write('ngo.json', { ...book.data, ngo }));
+  await page.locator('#modal [data-a=yes]').click();
+  await expect(page.locator('#toast')).toContainText('Backup restored');
+  await open(page, '#/ngo');
+  await expect(page.locator('#view')).toContainText('Kiran SHG');
+  await page.locator('#view a[href*="gabc123"]').first().click();
+  await expect(page.locator('#view')).toContainText('Rampur');
+  const bad = JSON.parse(JSON.stringify(book.data));
+  bad.group.members[0].id = 'm1" onfocus="x';
+  await open(page, '#/settings');
+  await page.locator('#bkFile').setInputFiles(write('bad.json', bad));
+  await expect(page.locator('#toast')).toContainText(/not a Baithak backup|could not/i);
+});
+
+test('a UPI ID changed on another phone is announced and logged here', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await saved(page);
+  const status = await page.evaluate(async () => {
+    const got = await (await fetch('/api/state')).json();
+    got.state.group.upi = 'someone.else@okaxis';
+    return (await fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev: got.rev, state: got.state }) })).status;
+  });
+  expect(status).toBe(200);
+  await page.reload();
+  await expect(page.locator('#toast')).toContainText('someone.else@okaxis', { timeout: 15000 });
 });

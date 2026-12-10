@@ -333,6 +333,8 @@
     if (!st.meeting || !Array.isArray(st.meeting.batches)) st.meeting = L.nextMeeting();
     const mt = st.meeting;
     const dropped = new Set();
+    // Ids are written into the page and the server's records: a copy with a strange one is not taken.
+    if (st.group.members.some((m) => m && typeof m === 'object' && !/^[A-Za-z0-9_-]{1,64}$/.test(String(m.id)))) return null;
     st.group.members = st.group.members.filter((m) => {
       if (!m || typeof m !== 'object') return false;
       const clean = P.cleanName(m.name);
@@ -643,6 +645,7 @@
     // Each phone checked only its own sentences: the merged meeting is checked as a whole.
     const warns = L.mergeChecks(merged, state, theirs);
     const changed = merged !== state && (JSON.stringify(merged.meeting.batches) !== JSON.stringify(state.meeting.batches) || merged.group.members.length !== state.group.members.length);
+    const upiBefore = state.group && state.group.upi;
     state = merged;
     if (warns.length) pushFeed({ role: 'app', notes: warns });
     sync.rev = remote.rev;
@@ -654,9 +657,18 @@
       if (!isBusy()) render();
       toast(tt(warns.length ? 'sync_check' : 'sync_updated'));
     }
+    upiChanged(upiBefore);
     schedulePush(0);
   }
   const isBusy = () => orbMode === 'listening' || wisprBusy || $('modal').open || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  // The group's UPI ID decides where members' payments go. A change made on another phone is said out loud
+  // and kept in the activity log here, so a wrong or changed ID is never used without anyone noticing.
+  function upiChanged(before) {
+    const now = (state.group && state.group.upi) || '';
+    if (now === (before || '')) return;
+    logAct('settings', `UPI ID ${now ? 'changed to ' + now : 'cleared'} on another phone`);
+    if (now) toast(tt('upi_changed', { v: now }));
+  }
   function adopt(remote, announce) {
     if (isBusy()) { pendingRemote = { remote, announce }; return; }
     pendingRemote = null;
@@ -667,6 +679,7 @@
     }
     const next = repair({ ...remote.state, lang: state.lang, speak: state.speak, confirm: state.confirm });
     if (!next) return;
+    const upiBefore = state.group && state.group.upi;
     state = next;
     sync = { rev: remote.rev, dirty: false, sigs: remote.sigs || {} };
     lastSaved = new Date();
@@ -675,6 +688,7 @@
     setSync('saved');
     render();
     if (announce) toast(tt('sync_updated'));
+    if (hasData(next)) upiChanged(upiBefore); // after the "updated" toast, so this one is what stays on screen
   }
   // The server is protected with ACCESS_PIN: a small form asks for it, hidden as it is typed. "Not now"
   // stops asking until the app is opened again, "Don't ask again" until the lock in the top bar is
@@ -2817,7 +2831,7 @@
       const m = memberOf(r.id);
       const cells = r.cells.map((c, i) => {
         if (cols[i].live && c.state !== 'saved' && c.state !== 'absent') {
-          return `<td class="live ${c.state}"><button class="cell-btn" data-tick="${r.id}" aria-label="${esc(nm(m))}: ${esc(tt('add_saving', { v: R(g.monthlySaving) }))}"><span class="tk"></span><i>+</i></button></td>`;
+          return `<td class="live ${c.state}"><button class="cell-btn" data-tick="${esc(r.id)}" aria-label="${esc(nm(m))}: ${esc(tt('add_saving', { v: R(g.monthlySaving) }))}"><span class="tk"></span><i>+</i></button></td>`;
         }
         return `<td class="${c.state}${c.absent ? ' away' : ''}${cols[i].live ? ' live' : ''}"${c.absent ? ` title="${esc(tt('saved_absent'))}"` : ''}>${mark(c)}</td>`;
       }).join('');
@@ -3554,10 +3568,28 @@
   // Kept on this device: groups added here and visit notes. Linking group phones to the list is not built yet.
   const NG = window.BaithakNgo;
   const NGO_KEY = 'baithak.ngo';
+  // The NGO list is rebuilt field by field, so a damaged or hand-made copy (from storage or a restored
+  // backup) cannot break the NGO page: anything of the wrong shape is left out.
+  function ngoClean(v) {
+    if (!v || typeof v !== 'object') return null;
+    const txt = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
+    const added = (Array.isArray(v.added) ? v.added : [])
+      .filter((a) => a && typeof a === 'object' && /^g[a-z0-9]{1,32}$/.test(a.id) && txt(a.name, 80).trim() && txt(a.village, 80).trim())
+      .slice(0, 500)
+      .map((a) => ({ id: a.id, name: txt(a.name, 80), village: txt(a.village, 80), leader: txt(a.leader, 80), phone: /^[6-9]\d{9}$/.test(a.phone) ? a.phone : '', createdAt: txt(a.createdAt, 30) }));
+    const notes = {};
+    const src = v.notes && typeof v.notes === 'object' && !Array.isArray(v.notes) ? v.notes : {};
+    for (const id of Object.keys(src).slice(0, 1000)) {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !Array.isArray(src[id])) continue;
+      const list = src[id].filter((n) => n && typeof n.at === 'string' && typeof n.text === 'string').slice(0, 100).map((n) => ({ at: n.at.slice(0, 30), text: n.text.slice(0, 2000) }));
+      if (list.length) notes[id] = list;
+    }
+    return { added, notes };
+  }
   function ngoLoad() {
     try {
-      const v = JSON.parse(localStorage.getItem(NGO_KEY));
-      if (v && Array.isArray(v.added) && v.notes && typeof v.notes === 'object') return v;
+      const v = ngoClean(JSON.parse(localStorage.getItem(NGO_KEY)));
+      if (v) return v;
     } catch (e) { /* ignore */ }
     return { added: [], notes: {} };
   }
@@ -4055,7 +4087,7 @@
   }
   function confirmRestore(got) {
     const { ngo, ...book } = clone(got.data) || {};
-    const ngoOk = ngo && Array.isArray(ngo.added) && ngo.notes && typeof ngo.notes === 'object' && !Array.isArray(ngo.notes);
+    const ngoOk = ngoClean(ngo);
     const fixed = repair(book);
     if (!fixed) { closeModal(); toast(tt('restore_bad')); return; }
     openModal(`<div><h3>${esc(tt('restore_q', { date: fmtDate(String(got.made || '').slice(0, 10) || L.localDate()) }))}</h3></div>
@@ -4065,7 +4097,7 @@
         // The phone's copy before the restore is kept aside, like any copy that is replaced.
         try { localStorage.setItem('baithak.before-restore', JSON.stringify(state)); } catch (e) { /* no room */ }
         state = { ...fixed, feed: [], lang: state.lang };
-        if (ngoOk) { ngoStore = ngo; ngoSave(); ngoDemo = null; }
+        if (ngoOk) { ngoStore = ngoOk; ngoSave(); ngoDemo = null; }
         lastTouched = new Set();
         feedSeen = 0;
         logAct('restore', got.sealed ? 'sealed' : 'plain');
