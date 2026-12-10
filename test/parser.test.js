@@ -216,6 +216,16 @@ test('commands in every language', () => {
   for (const s of ['baithak band karo', 'close meeting', 'সভা শেষ', 'கூட்டம் முடிந்தது', 'సమావేశం ముగించు']) assert.equal(p(s).command, 'close', s);
   for (const s of ['বৈঠক বন্ধ', 'সভা বন্ধ করো', 'बैठक संपली', 'मीटिंग बंद करो', 'meeting khatam', 'बैठक समाप्त', 'மீட்டிங் முடிந்தது', 'மீட்டிங் முடிஞ்சது', 'మీటింగ్ అయిపోయింది', 'ಸಭೆ ಮುಕ್ತಾಯ']) assert.equal(p(s).command, 'close', s);
   for (const s of ['baithak band mat karo', 'Meena ka loan band', 'Sunita 100 bachat']) assert.notEqual(p(s).command, 'close', s);
+  for (const s of ['last wala hatao', 'आखिरी हटाओ', 'শেষেরটা মুছে দাও', 'ভুল হয়ে গেছে', 'கடைசி பதிவை நீக்கு', 'தப்பு ஆயிடுச்சு', 'చివరిది తీసేయండి', 'मागचे काढून टाका']) assert.equal(p(s).command, 'undo', s);
+  // "मिल" (get) sounds like मीना (Meena): it is never taken for her name
+  const meena = M.find((m) => /meena/i.test(m.name));
+  const sunita = M.find((m) => /sunita/i.test(m.name));
+  const got = p('सुनीता को 2000 लोन मिल गया');
+  assert.deepEqual(got.entries.map((e) => [e.memberId, e.type, e.amount]), [[sunita.id, 'loan', 2000]]);
+  assert.ok(!got.fuzzy.some((f) => f.memberId === meena.id) && !got.issues.some((x) => x.memberId === meena.id), 'no false "Meena was named" warning');
+  assert.equal(p('मीना को कितना लोन मिल सकता है').command, 'loanq');
+  assert.equal(p('सुनीता को कितना लोन मिल सकता है').memberId, sunita.id);
+  for (const s of ['हिसाब सुनाइए', 'হিসাব শোনান', 'கணக்கை சொல்லுங்க', 'లెక్క చెప్పండి']) assert.equal(p(s).command, 'summary', s);
 });
 
 test('fuzzy name match is flagged', () => {

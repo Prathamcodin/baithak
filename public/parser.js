@@ -94,10 +94,13 @@
   const COMMANDS = [
     { cmd: 'undo', phrases: ['pichla hatao', 'pichhla hatao', 'pichli entry hatao', 'galti', 'undo', 'remove last', 'पिछला हटाओ', 'पिछली एंट्री हटा',
       'पिछली हटाओ', 'आखिरी एंट्री हटा', 'गलती', 'ग़लती',
-      'मागचे काढा', 'मागची नोंद काढा', 'चूक', 'আগেরটা মুছে', 'ভুল হয়েছে', 'கடைசியை நீக்கு', 'தவறு', 'చివరిది తీసేయి', 'తప్పు'] },
+      'मागचे काढा', 'मागची नोंद काढा', 'चूक', 'আগেরটা মুছে', 'ভুল হয়েছে', 'கடைசியை நீக்கு', 'தவறு', 'చివరిది తీసేయి', 'తప్పు',
+      'last wala hatao', 'pichla wala hatao', 'aakhri hatao', 'akhri hatao', 'galat ho gaya', 'पिछला वाला हटा', 'आखिरी हटा', 'आख़िरी हटा', 'गलत हो गया',
+      'मागचे काढून', 'शेवटचे काढ', 'শেষেরটা মুছ', 'শেষটা মুছ', 'ভুল হয়ে গেছে', 'கடைசி பதிவை நீக்கு', 'தப்பு ஆயிடுச்சு', 'தப்பாயிடுச்சு', 'చివరిది తీసే', 'చివరి నమోదు తీసే'] },
     { cmd: 'summary', phrases: ['hisaab sunao', 'hisab sunao', 'hisaab batao', 'hisab batao', 'saaransh', 'summary', 'हिसाब सुनाओ',
       'हिसाब बताओ', 'हिसाब बोलो', 'सारांश', 'हिशोब सांगा',
-      'हिशेब सांगा', 'হিসাব শোনাও', 'হিসাব বলো', 'கணக்கு சொல்', 'లెక్క చెప్పు'] },
+      'हिशेब सांगा', 'হিসাব শোনাও', 'হিসাব বলো', 'கணக்கு சொல்', 'లెక్క చెప్పు',
+      'हिसाब सुनाइए', 'हिसाब बताइए', 'হিসাব শোনান', 'হিসাব বলুন', 'கணக்கை சொல்', 'லெக்கை சொல்', 'లెక్క చెప్పండి', 'లెక్కలు చెప్పు'] },
     // "who is due today?": everyone's instalment and interest due at this meeting, said aloud
     { cmd: 'dues', phrases: ['kist baaki', 'kist baki', 'baaki kist', 'baki kist', 'kiski kist', 'kiska kist', 'overdue', 'who is due', 'dues today',
       'installments due', 'instalments due', 'किस्त बाकी', 'बाकी किस्त', 'किसकी किस्त', 'किसका किस्त', 'हप्ता बाकी', 'बाकी हप्ता', 'कोणाचा हप्ता',
@@ -225,6 +228,7 @@
 
   const FILLERS = [
     'aaj', 'abhi', 'par', 'today', 'now', 'आज', 'अभी', 'पर', 'तो', 'रुपया', 'हुआ', 'हुई',
+    'mil', 'milega', 'milegi', 'milenge', 'मिल', 'मिलेगा', 'मिलेगी', 'मिलेंगे', // "loan mil sakta": never a fuzzy guess at Meena (मीना)
     'ko', 'ka', 'ki', 'ke', 'ne', 'ji', 'diya', 'diye', 'di', 'li', 'liya', 'liye', 'kiya', 'kiye',
     'rupaye', 'rupay', 'rupees', 'rupee', 'rs', 'inr', 'hai', 'hain', 'the', 'tha', 'thi', 'se', 'me', 'mein',
     'a', 'an', 'and', 'for', 'to', 'of', 'from', 'did', 'gave', 'paid', 'took', 'has', 'is', 'was', 'her', 'his',
