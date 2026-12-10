@@ -214,6 +214,8 @@ test('commands in every language', () => {
   for (const s of ['pichla hatao', 'undo', 'मागचे काढा', 'আগেরটা মুছে দাও', 'கடைசியை நீக்கு', 'చివరిది తీసేయి']) assert.equal(p(s).command, 'undo', s);
   for (const s of ['हिसाब सुनाओ', 'summary', 'हिशोब सांगा', 'হিসাব শোনাও', 'கணக்கு சொல்லுங்கள்', 'లెక్క చెప్పు']) assert.equal(p(s).command, 'summary', s);
   for (const s of ['baithak band karo', 'close meeting', 'সভা শেষ', 'கூட்டம் முடிந்தது', 'సమావేశం ముగించు']) assert.equal(p(s).command, 'close', s);
+  for (const s of ['বৈঠক বন্ধ', 'সভা বন্ধ করো', 'बैठक संपली', 'मीटिंग बंद करो', 'meeting khatam', 'बैठक समाप्त', 'மீட்டிங் முடிந்தது', 'மீட்டிங் முடிஞ்சது', 'మీటింగ్ అయిపోయింది', 'ಸಭೆ ಮುಕ್ತಾಯ']) assert.equal(p(s).command, 'close', s);
+  for (const s of ['baithak band mat karo', 'Meena ka loan band', 'Sunita 100 bachat']) assert.notEqual(p(s).command, 'close', s);
 });
 
 test('fuzzy name match is flagged', () => {
