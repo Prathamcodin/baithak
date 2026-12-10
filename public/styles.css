@@ -1459,3 +1459,8 @@ body.app-locked .shell, body.app-locked .onboard { visibility: hidden; }
 .composer.wispr-box input { box-shadow: 4px 4px 0 var(--marigold); }
 @media (max-width: 900px) { .speech-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .order-row { grid-template-areas: "n name act" "n st st"; } }
+
+/* Keyboard users: a "Skip to content" button, hidden until it has focus */
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 1000; padding: 10px 16px; border-radius: 12px; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font: 800 15px var(--display); transform: translateY(-200%); }
+.skip-link:focus-visible { transform: none; }
+@media print { .skip-link { display: none; } }

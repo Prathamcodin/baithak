@@ -1096,6 +1096,12 @@
     if (audioCtx && audioCtx.state === 'running') { document.removeEventListener('pointerdown', unlockAudio, true); document.removeEventListener('keydown', unlockAudio, true); }
   };
   document.addEventListener('pointerdown', unlockAudio, true);
+  // Someone using a keyboard (not touch): after "Start meeting" the cursor goes straight to the box to type in,
+  // and "Skip to content" jumps past the menu. On a phone the box is not focused, so no keyboard pops up.
+  let keyboardUser = false;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key === 'Enter') keyboardUser = true; }, true);
+  document.addEventListener('pointerdown', () => { keyboardUser = false; }, true);
+  $('skipLink').onclick = () => { const v = $('view'); v.focus(); v.scrollIntoView({ block: 'start' }); };
   document.addEventListener('keydown', unlockAudio, true);
   const b64bytes = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   // The phone's copy of what Sarvam said. Names and amounts are in it, so it stays on this phone only.
@@ -2637,6 +2643,7 @@
             e.preventDefault();
             startMeeting($('startDate').value);
             render();
+            if (keyboardUser && $('composerInput')) $('composerInput').focus();
             toast(tt('n_started', { d: fmtDate(state.meeting.date) }));
           };
         },
@@ -4667,6 +4674,7 @@
     const nav = page === 'meetings' || page === 'bankfile' || page === 'lokos' ? 'reports' : page === 'collect' ? 'members' : page === 'voicecheck' ? 'settings' : page;
     document.documentElement.lang = state.lang;
     $('brandTag').textContent = tt('tagline');
+    $('skipLink').textContent = tt('skip_main');
     const liveCount = state.meeting.batches.length;
     // The icon of the page just opened draws itself in once; later re-renders of the same page leave it still.
     const on = (key) => (nav === key ? (nav !== lastNav ? ' active pop' : ' active') : '');

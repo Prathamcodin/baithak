@@ -92,3 +92,15 @@ test('with reduced motion asked for, nothing keeps animating', async ({ browser 
   expect(running).toBe(0);
   await ctx.close();
 });
+
+test('keyboard only: "Skip to content" comes first, and after starting the meeting with Enter the cursor is in the box to type in', async ({ page }) => {
+  await open(page, '#/meeting');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#skipLink')).toBeFocused();
+  await expect(page.locator('#skipLink')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#view')).toBeFocused();
+  await page.locator('#startForm button').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#composerInput')).toBeFocused();
+});
