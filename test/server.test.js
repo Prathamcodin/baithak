@@ -216,6 +216,20 @@ test('app files: an ETag lets the browser and the service worker skip unchanged 
   } finally { s.close(); }
 });
 
+test('app files: a font (its name carries its version) is kept for a year; the app code is checked each time', async () => {
+  const fs = require('fs');
+  const path = require('path');
+  const font = fs.readdirSync(path.join(__dirname, '..', 'public', 'fonts')).find((f) => f.endsWith('.woff2'));
+  const s = await start({});
+  try {
+    const r = await call(s.port, 'GET', '/fonts/' + font);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['cache-control'], 'public, max-age=31536000, immutable');
+    assert.equal((await call(s.port, 'GET', '/fonts/base.css')).headers['cache-control'], 'no-cache');
+    assert.equal((await call(s.port, 'GET', '/index.html')).headers['cache-control'], 'no-cache');
+  } finally { s.close(); }
+});
+
 test('app files: text goes compressed to phones that accept it, pictures and fonts as they are', async () => {
   const zlib = require('zlib');
   const fs = require('fs');

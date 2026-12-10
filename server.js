@@ -520,7 +520,9 @@ function serveStatic(req, res, pathname) {
     // Text files go compressed to phones that accept it: the app's code is about a quarter of the size,
     // so the first visit on a slow mobile network opens several times sooner.
     const gzip = COMPRESSIBLE.test(type) && /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
-    const cacheHeaders = { 'Cache-Control': 'no-cache', ETag: etag, ...(COMPRESSIBLE.test(type) ? { Vary: 'Accept-Encoding' } : {}) };
+    // A font file never changes at the same address (its name carries its version), so phones keep it for a year.
+    const forever = /[\\/]fonts[\\/][^\\/]+\.woff2$/.test(filePath);
+    const cacheHeaders = { 'Cache-Control': forever ? 'public, max-age=31536000, immutable' : 'no-cache', ETag: etag, ...(COMPRESSIBLE.test(type) ? { Vary: 'Accept-Encoding' } : {}) };
     if (String(req.headers['if-none-match'] || '').split(/\s*,\s*/).includes(etag)) return send(res, 304, cacheHeaders);
     fs.readFile(filePath, (err, data) => {
       if (err) return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not found');
