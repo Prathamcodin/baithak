@@ -129,6 +129,44 @@ test('hands-free: one tap, then the mic opens again after each reply, until two 
   await expect(page.locator('#orb')).toHaveAttribute('aria-pressed', 'false');
 });
 
+// Sarvam's voice comes back from the network after a wait. Hands-free must not open the mic while the reply
+// is still on its way (it would cut the reply off, or the loop would stop after the first sentence).
+test('hands-free with a natural voice that takes a while: the mic waits for the reply, and the loop goes on', async ({ page }) => {
+  await fakeSpeech(page, ['Sunita 100 bachat'], ['haan'], ['Meena 100 bachat'], [], []);
+  await page.route('**/api/config', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), wispr: false, sarvam: true, speech: { order: ['browser'], voiceOrder: ['sarvam', 'phone'] } } });
+  });
+  // 0.2 s of silence as a WAV: decodes and plays in the browser like Sarvam's audio would
+  const rate = 8000; const n = rate / 5; const wav = Buffer.alloc(44 + n * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+  await page.route('**/api/tts', async (route) => {
+    await new Promise((ok) => setTimeout(ok, 900));
+    await route.fulfill({ json: { audio: wav.toString('base64') } });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('baithak.handsfree', 'on');
+    window.__starts = 0; window.__overlap = 0; window.__tts = 0;
+    const f = window.fetch;
+    window.fetch = (...a) => { const tts = String(a[0]).includes('/api/tts'); if (tts) window.__tts++; const p = f(...a); if (tts) p.finally(() => { window.__tts--; }); return p; };
+    const Rec = window.SpeechRecognition;
+    const start = Rec.prototype.start;
+    Rec.prototype.start = function () { window.__starts++; if (window.__tts > 0) window.__overlap++; start.call(this); };
+    speechSynthesis.speak = (u) => setTimeout(() => { u.onstart && u.onstart(); u.onend && u.onend(); }, 30);
+  });
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await page.locator('#orb').click();
+  await expect(page.locator('#feed')).toContainText('Sunita · saving ₹100');
+  await expect(page.locator('#feed')).toContainText('Meena · saving ₹100', { timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => window.__starts), { timeout: 20000 }).toBe(5); // two silences end it
+  await expect(page.locator('#orb')).toHaveAttribute('aria-pressed', 'false', { timeout: 5000 });
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__starts)).toBe(5);
+  expect(await page.evaluate(() => window.__overlap)).toBe(0); // the mic never opened over a reply on its way
+});
+
 // Laptop Chrome finalises a piece of speech at every short pause ("Sunita" … "100 bachat") instead of at the
 // end of the sentence, and stop() ends the session at once. A pause before the amount must not cut the sentence.
 test('on a laptop, a pause in the middle of a sentence does not cut it short', async ({ page }) => {

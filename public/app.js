@@ -1032,7 +1032,8 @@
   let audioCtx = null;
   let playing = null; // the Sarvam or recorded sentence being played
   let speakSeq = 0; // a newer sentence, or the mic opening, cancels one still being fetched
-  const isSpeaking = () => Boolean(playing) || ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending));
+  let voiceWaiting = 0; // the speakSeq of a reply still being fetched (Sarvam, a clip): hands-free waits for it
+  const isSpeaking = () => Boolean(voiceWaiting) || Boolean(playing) || ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending));
   function stopVoice() {
     speakSeq++;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -1043,7 +1044,10 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     try {
       if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      // A browser that has not had a tap yet can leave resume() waiting for ever: give up after 1.5 s so
+      // the next voice (the phone's own) says it instead of nothing being said.
+      if (audioCtx.state === 'suspended') await Promise.race([audioCtx.resume(), new Promise((ok) => setTimeout(ok, 1500))]);
+      if (audioCtx.state !== 'running') return false;
       const buf = await audioCtx.decodeAudioData(bytes.slice(0));
       if (seq !== speakSeq) return true; // something newer took over: nothing more to say
       const src = audioCtx.createBufferSource();
@@ -1056,6 +1060,15 @@
       return true;
     } catch (e) { return false; }
   }
+  // Make the audio player on the first tap (browsers allow sound only after one), so a reply after a
+  // network wait can still play.
+  const unlockAudio = () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { if (!audioCtx && AC) audioCtx = new AC(); if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {}); } catch (e) { /* no Web Audio */ }
+    if (audioCtx && audioCtx.state === 'running') { document.removeEventListener('pointerdown', unlockAudio, true); document.removeEventListener('keydown', unlockAudio, true); }
+  };
+  document.addEventListener('pointerdown', unlockAudio, true);
+  document.addEventListener('keydown', unlockAudio, true);
   const b64bytes = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   // The phone's copy of what Sarvam said. Names and amounts are in it, so it stays on this phone only.
   const VOICE_CACHE = 'baithak-voice';
@@ -1110,13 +1123,20 @@
     stopVoice();
     const seq = speakSeq;
     const lang = state.lang;
-    for (const e of voiceOrder()) {
-      if (seq !== speakSeq) return;
-      if (speakerState(e)) continue;
-      if (e === 'phone') { if (phoneVoice(text)) { lastVoice = e; return; } continue; }
-      const bytes = e === 'sarvam' ? await sarvamVoice(text, lang) : await clipVoice(text, lang);
-      if (seq !== speakSeq) return;
-      if (bytes && await playAudio(bytes, seq)) { lastVoice = e; return; }
+    voiceWaiting = seq; // until a voice starts: hands-free must not open the mic over a reply still on its way
+    let started = false;
+    try {
+      for (const e of voiceOrder()) {
+        if (seq !== speakSeq) return;
+        if (speakerState(e)) continue;
+        if (e === 'phone') { if (phoneVoice(text)) { lastVoice = e; started = true; return; } continue; }
+        const bytes = e === 'sarvam' ? await sarvamVoice(text, lang) : await clipVoice(text, lang);
+        if (seq !== speakSeq) return;
+        if (bytes && await playAudio(bytes, seq)) { lastVoice = e; started = true; return; }
+      }
+    } finally {
+      if (voiceWaiting === seq) voiceWaiting = 0;
+      if (!started && seq === speakSeq) spoke(); // nothing could say it: carry on (listen again) as if it was said
     }
   }
 
