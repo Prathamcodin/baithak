@@ -229,6 +229,9 @@
   const FILLERS = [
     'aaj', 'abhi', 'par', 'today', 'now', 'आज', 'अभी', 'पर', 'तो', 'रुपया', 'हुआ', 'हुई',
     'mil', 'milega', 'milegi', 'milenge', 'मिल', 'मिलेगा', 'मिलेगी', 'मिलेंगे', // "loan mil sakta": never a fuzzy guess at Meena (मीना)
+    // everyday words that sound like a member's name ("रहा" ~ Radha, "कल/कम/काम" ~ Kamla, "मना" ~ Meena, "রেখে" ~ Rekha)
+    'raha', 'rahi', 'rahe', 'रहा', 'रही', 'रहे', 'रहो', 'राहा', 'kal', 'kam', 'kaam', 'कल', 'कम', 'काम', 'milna', 'मिलना', 'मना', 'माना',
+    'কাল', 'রেখে', 'রেখো', 'রাখো',
     'ko', 'ka', 'ki', 'ke', 'ne', 'ji', 'diya', 'diye', 'di', 'li', 'liya', 'liye', 'kiya', 'kiye',
     'rupaye', 'rupay', 'rupees', 'rupee', 'rs', 'inr', 'hai', 'hain', 'the', 'tha', 'thi', 'se', 'me', 'mein',
     'a', 'an', 'and', 'for', 'to', 'of', 'from', 'did', 'gave', 'paid', 'took', 'has', 'is', 'was', 'her', 'his',

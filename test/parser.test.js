@@ -224,6 +224,11 @@ test('commands in every language', () => {
   assert.deepEqual(got.entries.map((e) => [e.memberId, e.type, e.amount]), [[sunita.id, 'loan', 2000]]);
   assert.ok(!got.fuzzy.some((f) => f.memberId === meena.id) && !got.issues.some((x) => x.memberId === meena.id), 'no false "Meena was named" warning');
   assert.equal(p('मीना को कितना लोन मिल सकता है').command, 'loanq');
+  for (const s of ['सुनीता 100 बचत दे रहा', 'सुनीता 100 बचत कल', 'सुनीता 100 बचत काम', 'Sunita 100 bachat de raha', 'সুনীতা 100 সঞ্চয় রেখে দাও', 'সুনীতা 100 সঞ্চয় কাল']) {
+    const r = p(s);
+    assert.deepEqual(r.entries.map((e) => e.memberId), [sunita.id], s);
+    assert.deepEqual(r.fuzzy, [], s + ': no other member guessed');
+  }
   assert.equal(p('सुनीता को कितना लोन मिल सकता है').memberId, sunita.id);
   for (const s of ['हिसाब सुनाइए', 'হিসাব শোনান', 'கணக்கை சொல்லுங்க', 'లెక్క చెప్పండి']) assert.equal(p(s).command, 'summary', s);
 });
