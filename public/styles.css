@@ -1062,6 +1062,10 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
   html, body, .view, .main { background: #fff !important; color: #000 !important; }
   .sidebar, .topbar, .tabbar, .fab, .toast, .onboard, dialog, .bf-noprint { display: none !important; }
   .main { margin: 0 !important; padding: 0 !important; }
+  /* On paper: no buttons, colour kept where it carries meaning (icons, avatars, pills), and no card cut in two. */
+  .view .btn, .view .rm, .view .tag-x, .view .aka-x, .view .back, .confirm-row, .pick-row { display: none !important; }
+  .ico, .avatar, .pill, .tag, .seal-code { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .card, .row, .stat, .msg { break-inside: avoid; }
   .view { padding: 0 !important; max-width: none !important; }
   .bankfile .card { box-shadow: none !important; border: 1px solid #888 !important; background: #fff !important; color: #000 !important; break-inside: avoid; }
   .bankfile .hint, .bf-kv span, .bf-table th, .bf-lines small { color: #333 !important; }
