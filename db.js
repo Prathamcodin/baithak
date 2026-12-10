@@ -23,12 +23,24 @@ const lenient = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? N
 const plain = (v) => JSON.parse(JSON.stringify(v)); // the exact form a JSON column gives back
 // Closed meetings may be removed only by Start over, which sends an empty history and says so.
 const allowsDrop = (opts, s) => Boolean(opts && opts.allowDrop) && s.history.length === 0;
-// Copies kept before a Start over, beside the ledger: the ten newest are kept.
+// Copies kept before a Start over, beside the ledger. Kept: the very first copy (the group's books before
+// anyone ever started over), the ten newest, and every copy from the last 30 days up to 100 of them. So
+// starting over again and again cannot push the good copies out, and cannot fill the disk either.
 const backupDir = (file) => path.join(path.dirname(file), 'backups');
+const BACKUP_DAYS = 30;
+const BACKUP_MAX = 100;
+function backupsToRemove(files, now) { // files: [{ f, t }] (t in ms); returns the names to delete
+  const byAge = [...files].sort((a, b) => a.t - b.t);
+  const keep = new Set();
+  if (byAge.length) keep.add(byAge[0].f);
+  byAge.slice(-10).forEach(({ f }) => keep.add(f));
+  byAge.filter(({ t }) => now - t <= BACKUP_DAYS * 86400000).slice(-BACKUP_MAX).forEach(({ f }) => keep.add(f));
+  return byAge.filter(({ f }) => !keep.has(f)).map(({ f }) => f);
+}
 function pruneBackups(dir) {
   try {
     const files = fs.readdirSync(dir).filter((f) => f.startsWith('before-reset-')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs }));
-    files.sort((a, b) => b.t - a.t).slice(10).forEach(({ f }) => fs.unlinkSync(path.join(dir, f)));
+    backupsToRemove(files, Date.now()).forEach((f) => fs.unlinkSync(path.join(dir, f)));
   } catch (e) { /* nothing to prune */ }
 }
 
@@ -678,4 +690,4 @@ function openStore(dir, opts) {
   return new JsonStore(path.join(dir, 'baithak.json'));
 }
 
-module.exports = { openStore, normalize, BadState, DamagedRow };
+module.exports = { openStore, normalize, BadState, DamagedRow, backupsToRemove };

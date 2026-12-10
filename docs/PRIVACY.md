@@ -14,6 +14,8 @@ Baithak is for women's savings groups. Their money and their names are sensitive
 |---|---|---|
 | A copy of the ledger | localStorage | Settings → Start over |
 | The phone PIN | localStorage, as a PBKDF2 hash (200,000 rounds, random salt), never the PIN | Settings → Phone lock → Remove |
+| The group PIN, only if "Remember on this phone" is ticked (leave it off on a shared phone) | localStorage, forgotten after 30 days; otherwise only until the tab closes | untick it, or clear the phone's site data |
+| Device pass (spares this phone lockouts caused by other people's wrong PINs; opens nothing without the PIN) | localStorage, 30 days; a new group PIN retires it | cleared with the phone's site data |
 | Fingerprint unlock | the phone's own secure hardware (WebAuthn); Baithak keeps only the key's id | Remove the PIN, or the phone's settings |
 | Activity log (last 500: exports, backups, restores, settings, wrong PINs) | localStorage | cleared with the phone's site data |
 | Field-test numbers | localStorage | Settings → Field-test numbers → Clear |
@@ -21,7 +23,7 @@ Baithak is for women's savings groups. Their money and their names are sensitive
 
 ## On the server
 
-The ledger only: group, members, meetings, notes and seals, in SQLite (or a JSON file). Copies made before a Start over go to `data/backups/` (ten newest kept).
+The ledger only: group, members, meetings, notes and seals, in SQLite (or a JSON file). Copies made before a Start over go to `data/backups/` (the very first copy, the ten newest and every copy from the last 30 days, up to 100, are kept).
 
 ## Backups
 

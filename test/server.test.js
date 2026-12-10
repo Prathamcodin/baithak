@@ -422,3 +422,47 @@ test('SPEECH_OFF and the orders, set by whoever runs the server, reach every pho
     assert.equal(sarvam.seen.length, 0, 'a removed engine is never called, even with its key set');
   } finally { s.close(); sarvam.close(); }
 });
+
+test('device pass: a phone that gave the right PIN once is never shut out by other people\'s wrong PINs, and the pass alone opens nothing', async () => {
+  const s = await start({ pin: 'group-pin-2468', trustProxy: true });
+  const get = (ip, pin, pass) => call(s.port, 'GET', '/api/rev', { headers: { 'X-Forwarded-For': ip, 'X-Baithak-Pin': pin, ...(pass ? { 'X-Baithak-Device': pass } : {}) } });
+  try {
+    const first = await get('203.0.113.20', 'group-pin-2468');
+    assert.equal(first.status, 200);
+    const pass = first.headers['x-baithak-device'];
+    assert.match(pass, /^[0-9a-f]{24}\.\d{13}\.[0-9a-f]{32}$/, 'the right PIN gives the phone a pass');
+    assert.equal((await get('203.0.113.20', 'group-pin-2468', pass)).headers['x-baithak-device'], undefined, 'a phone with a pass is not given another');
+    // Someone on the same village Wi-Fi types the PIN wrong 5 times: that address is locked...
+    for (let i = 0; i < 5; i++) await get('203.0.113.20', 'wrong-pin-0000');
+    assert.equal((await get('203.0.113.20', 'group-pin-2468')).status, 429, 'without a pass, the shared address waits');
+    assert.equal((await get('203.0.113.20', 'group-pin-2468', pass)).status, 200, '...but the phone with a pass carries on');
+    // A flood of guesses from many addresses, and the pass moves with the phone to another network.
+    for (let i = 0; i < 100; i++) await get(`198.51.${Math.floor(i / 4)}.${i % 4 + 1}`, 'guess');
+    assert.equal((await get('192.0.2.90', 'group-pin-2468')).status, 429, 'a new phone waits while guessing is going on');
+    assert.equal((await get('192.0.2.91', 'group-pin-2468', pass)).status, 200, 'the phone with a pass gets in from anywhere');
+    assert.equal((await get('192.0.2.92', 'not-the-pin', pass)).status, 401, 'the pass never stands in for the PIN');
+    const forged = pass.slice(0, -1) + (pass.endsWith('0') ? '1' : '0');
+    assert.equal((await get('192.0.2.93', 'group-pin-2468', forged)).status, 429, 'a changed pass counts for nothing');
+  } finally { s.close(); }
+  const other = await start({ pin: 'a-new-pin-1357', trustProxy: true });
+  try {
+    const first = await call(other.port, 'GET', '/api/rev', { headers: { 'X-Forwarded-For': '203.0.113.30', 'X-Baithak-Pin': 'a-new-pin-1357' } });
+    const old = first.headers['x-baithak-device'];
+    for (let i = 0; i < 5; i++) await call(other.port, 'GET', '/api/rev', { headers: { 'X-Forwarded-For': '203.0.113.31', 'X-Baithak-Pin': 'nope-nope' } });
+    const s2 = await call(other.port, 'GET', '/api/rev', { headers: { 'X-Forwarded-For': '203.0.113.31', 'X-Baithak-Pin': 'a-new-pin-1357', 'X-Baithak-Device': old.replace(/^./, (c) => (c === 'a' ? 'b' : 'a')) } });
+    assert.equal(s2.status, 429, 'a pass with a changed id is refused');
+  } finally { other.close(); }
+});
+
+test('device pass: a new group PIN retires every pass given before', async () => {
+  const dir = require('./helpers.js').tempDir();
+  const ask = (port, ip, pin, pass) => call(port, 'GET', '/api/rev', { headers: { 'X-Forwarded-For': ip, 'X-Baithak-Pin': pin, ...(pass ? { 'X-Baithak-Device': pass } : {}) } });
+  const before = await start({ pin: 'old-pin-24680', trustProxy: true, keyDir: dir });
+  let pass;
+  try { pass = (await ask(before.port, '203.0.113.40', 'old-pin-24680')).headers['x-baithak-device']; } finally { before.close(); }
+  const after = await start({ pin: 'new-pin-13579', trustProxy: true, keyDir: dir });
+  try {
+    for (let i = 0; i < 5; i++) await ask(after.port, '203.0.113.40', 'wrong-wrong');
+    assert.equal((await ask(after.port, '203.0.113.40', 'new-pin-13579', pass)).status, 429, 'the old pass no longer spares it');
+  } finally { after.close(); }
+});

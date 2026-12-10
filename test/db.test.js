@@ -310,3 +310,20 @@ for (const kind of ['sqlite', 'json']) {
     store.close();
   });
 }
+
+test('backups: the first copy, the ten newest and 30 days are kept, so starting over again and again cannot wipe them', () => {
+  const { backupsToRemove } = require('../db.js');
+  const day = 86400000;
+  const now = 1000 * day;
+  const at = (n, t) => ({ f: `before-reset-${n}.db`, t });
+  // A good copy from long ago, one from 40 days ago, then 20 Start overs in one afternoon.
+  const files = [at('first', now - 400 * day), at('old', now - 40 * day), ...Array.from({ length: 20 }, (_, i) => at(`spam${i}`, now - 3600000 + i * 1000))];
+  const gone = backupsToRemove(files, now);
+  assert.ok(!gone.includes('before-reset-first.db'), 'the very first copy is never removed');
+  assert.ok(gone.includes('before-reset-old.db'), 'older than 30 days and not among the newest ten: removed');
+  assert.equal(gone.length, 1, 'every copy from the last 30 days stays');
+  // A flood of 150 in a month keeps the first, and at most 100 of the month.
+  const flood = [at('first', now - 400 * day), ...Array.from({ length: 150 }, (_, i) => at(`f${i}`, now - i * 1000))];
+  assert.equal(flood.length - backupsToRemove(flood, now).length, 101);
+  assert.deepEqual(backupsToRemove([], now), []);
+});

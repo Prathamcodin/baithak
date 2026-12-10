@@ -498,7 +498,12 @@
       const headers = {};
       if (body) headers['Content-Type'] = 'application/json';
       if (pin) headers['X-Baithak-Pin'] = pin;
+      let pass = '';
+      try { pass = localStorage.getItem('baithak.device') || ''; } catch (e) { /* storage blocked */ }
+      if (pin && pass) headers['X-Baithak-Device'] = pass; // spares this phone the lockouts other people's wrong PINs cause
       const res = await fetch(url, { method, cache: 'no-store', signal: ctl.signal, headers, body: body ? JSON.stringify(body) : undefined });
+      const given = res.headers.get('X-Baithak-Device');
+      if (given) { try { localStorage.setItem('baithak.device', given); } catch (e) { /* ignore */ } }
       let data = null;
       try { data = await res.json(); } catch (e) { /* not the Baithak API */ }
       return { status: res.status, data };
@@ -729,7 +734,7 @@
     openModal(`<form id="pinForm" class="pin-form">
         <div><h3>${esc(tt('pin_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt(wrong ? 'pin_wrong' : 'pin_prompt'))}</p></div>
         <label class="field">${esc(tt('pin_label'))}<input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" maxlength="64" required></label>
-        <label class="check-line"><input type="checkbox" id="pinKeep" checked><span>${esc(tt('pin_remember'))}</span></label>
+        <label class="check-line"><input type="checkbox" id="pinKeep" checked aria-describedby="pinKeepHint"><span>${esc(tt('pin_remember'))}</span></label><small class="hint" id="pinKeepHint">${esc(tt('pin_shared_hint'))}</small>
         <div class="modal-actions">
           <button type="button" class="btn ghost" data-a="never">${esc(tt('pin_never'))}</button>
           <button type="button" class="btn ghost" data-a="later">${esc(tt('pin_later'))}</button>
@@ -3782,7 +3787,7 @@
         <form class="ob-panel pin-form join-form" id="joinForm">
           ${pinJoinMsg ? `<p class="join-msg" role="alert">${esc(tt(pinJoinMsg))}</p>` : ''}
           <label class="ob-field full">${esc(tt('pin_label'))}<input id="joinPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="64" required></label>
-          <label class="check-line"><input type="checkbox" id="joinKeep" checked><span>${esc(tt('pin_remember'))}</span></label>
+          <label class="check-line"><input type="checkbox" id="joinKeep" checked aria-describedby="joinKeepHint"><span>${esc(tt('pin_remember'))}</span></label><small class="hint" id="joinKeepHint">${esc(tt('pin_shared_hint'))}</small>
           <button type="submit" class="btn primary lg">${icon('lock')}${esc(tt('pin_unlock'))}</button>
         </form>
       </div>`;

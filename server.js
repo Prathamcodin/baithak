@@ -623,6 +623,18 @@ function createServer(opts) {
   // Phones sign links with a key made from the stored key and the group PIN: everyone who has the PIN
   // can sign (they can change the ledger anyway), and a new PIN retires the key on every old phone.
   if (pin) ctx.passbookKey = crypto.createHmac('sha256', Buffer.from(ctx.passbookKey, 'hex')).update('pin:' + pin, 'utf8').digest('hex');
+  // A device pass: after the right PIN, the phone gets a signed pass (made with the PIN-bound key, so a
+  // new PIN retires every pass). A phone with a valid pass is never shut out by other people's wrong
+  // PINs: not by a flood of guesses, and not by someone on the same village Wi-Fi typing it wrong. It
+  // still sends the PIN every time; the pass only spares it the lockouts. Good for 30 days.
+  const deviceKey = pin ? crypto.createHmac('sha256', Buffer.from(ctx.passbookKey, 'hex')).update('device', 'utf8').digest() : null;
+  const deviceMac = (body) => crypto.createHmac('sha256', deviceKey).update(body, 'utf8').digest('hex').slice(0, 32);
+  ctx.newDevice = () => { const body = `${crypto.randomBytes(12).toString('hex')}.${Date.now() + 30 * 86400000}`; return `${body}.${deviceMac(body)}`; };
+  ctx.validDevice = (raw) => {
+    const m = deviceKey && typeof raw === 'string' && /^([0-9a-f]{24})\.(\d{13})\.([0-9a-f]{32})$/.exec(raw);
+    if (!m || Number(m[2]) < Date.now()) return false;
+    return crypto.timingSafeEqual(Buffer.from(deviceMac(`${m[1]}.${m[2]}`)), Buffer.from(m[3]));
+  };
   const { limits } = ctx;
   // Without a PIN anyone on the network could read the key and make "checked" passbooks, so links are
   // signed (and shown as checked) only when the ledger has a PIN.
@@ -665,8 +677,9 @@ function createServer(opts) {
         // 5 wrong PINs per phone, and 100 from everyone together, in 10 minutes: guessing from many
         // addresses (or flooding the per-phone list until it forgets a lockout) is stopped too. A phone
         // that gave the right PIN in the last 12 hours is not shut out by other people's guessing.
-        const trusted = recent(limits.pinGood, who, 43200000).length > 0;
-        if (recent(limits.pinFails, who, 600000).length >= 5 || (!trusted && recent(limits.pinFailsAll, 'all', 600000).length >= 100)) {
+        const device = ctx.validDevice(req.headers['x-baithak-device']);
+        const trusted = device || recent(limits.pinGood, who, 43200000).length > 0;
+        if (!device && (recent(limits.pinFails, who, 600000).length >= 5 || (!trusted && recent(limits.pinFailsAll, 'all', 600000).length >= 100))) {
           return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
         }
         if (!samePin(req.headers['x-baithak-pin'], pin)) {
@@ -675,6 +688,7 @@ function createServer(opts) {
         }
         limits.pinFails.delete(who);
         if (!trusted) note(limits.pinGood, who, 43200000);
+        if (!device) res.setHeader('X-Baithak-Device', ctx.newDevice()); // kept by the phone; see the device pass above
       }
       if (pathname === '/api/rev' && m === 'GET') return sendJson(res, 200, { rev: store.rev() });
       if (pathname === '/api/state' && m === 'GET') return sendJson(res, 200, { ...store.read(), storage: store.kind, ...signing });
