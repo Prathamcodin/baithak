@@ -429,6 +429,15 @@
     schedulePush();
   }
   const tt = (key, p) => I.t(state.lang, key, p);
+  // The browser's own "Please fill out this field." bubble is in the browser's language, not the group's:
+  // say it in the app's language instead.
+  document.addEventListener('invalid', (e) => {
+    const el = e.target;
+    if (!el || typeof el.setCustomValidity !== 'function') return;
+    const v = el.validity;
+    const msg = v.valueMissing ? tt('field_required') : v.rangeOverflow ? tt('field_max', { v: el.max }) : v.rangeUnderflow ? tt('field_min', { v: el.min }) : '';
+    if (msg) { el.setCustomValidity(msg); el.addEventListener('input', () => el.setCustomValidity(''), { once: true }); }
+  }, true);
   const nm = (m) => I.nameOf(m, state.lang);
   const memberOf = (id) => state.group.members.find((m) => m.id === id);
   const avatarColor = (id) => AVATAR[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR.length];
