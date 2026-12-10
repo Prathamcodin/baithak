@@ -6,9 +6,14 @@ test('set up a group by typing, then the judges\' walkthrough works as the READM
   await reset(request, { empty: true });
   await page.goto('/');
   await page.locator('.ob-lang[data-lang="en"]').click();
+  expect(await page.locator('#shell').evaluate((el) => el.inert)).toBe(true); // the app behind setup is out of Tab's and screen readers' reach
   await page.locator('#obNext').click();
   await page.locator('#obGroup input[name="name"]').fill('Test SHG');
   await page.locator('#obGroup input[name="village"]').fill('Indore');
+  await page.locator('#obGroup input[name="interestRatePct"]').fill('36');
+  await page.locator('#obNext').click();
+  await expect(page.locator('#obGroup')).toBeVisible(); // 36% a month is refused; the form stays
+  await page.locator('#obGroup input[name="interestRatePct"]').fill('2');
   await page.locator('#obGroup input[name="openingCash"]').fill('5000');
   await page.locator('#obNext').click();
   for (const name of ['Sunita', 'Rekha', 'Meena']) {
@@ -17,6 +22,7 @@ test('set up a group by typing, then the judges\' walkthrough works as the READM
   }
   await page.locator('#obNext').click();
   await expect(page.locator('#startForm')).toBeVisible(); // setup ends on the Meeting page, ready to start
+  expect(await page.locator('#shell').evaluate((el) => el.inert)).toBe(false);
   await saved(page);
   const st = await serverState(request);
   expect(st.group.name).toBe('Test SHG');

@@ -203,9 +203,12 @@ For a ledger the question that matters is: **did a wrong amount reach the books 
 | 256 recordings | Saved exactly right | Asked again | Wrong amount saved without asking |
 |---|---|---|---|
 | Before the speech fixes | 116 (45%) | 132 | 7 |
-| Now | **179 (70%)** | 71 | **4 (1.6%)** |
+| Now, with Whisper | **179 (70%)** | 71 | **4 (1.6%)** |
+| **The same 256 recordings through Sarvam** (saaras:v4, codemix, member names as key terms; `npm run eval:speech -- --sarvam`) | **246 (96%)** | 9 | **3 (1.2%)** |
 
-So 98% of the time Baithak either got it right or asked. **All four wrong entries left are Whisper hearing a different number**: "20000" for *do sau* (200) twice, "85" for पन्नास (50), and "54" for fifty. No parser can know that; it is what "Is this right?" (on by default) and the cash count at closing are for.
+With Sarvam, every language is at 93% or better: English 30/32, Hindi 52/56, Marathi 39/40, Tamil 36/36, Kannada 20/20, Telugu 34/36, Bengali 35/36. Its three wrong entries are again the recogniser hearing something else: *saath* (60) written as ₹7 (*saat*) twice, and Rekha for Geeta once. So a group's server with `SARVAM_API_KEY` set hears far better than Whisper, above all in Bengali, Telugu, Tamil and Kannada.
+
+With Whisper, 98% of the time Baithak either got it right or asked. **All four wrong entries left are Whisper hearing a different number**: "20000" for *do sau* (200) twice, "85" for पन्नास (50), and "54" for fifty. No parser can know that; it is what "Is this right?" (on by default) and the cash count at closing are for.
 
 | Language (both voices) | English | Hindi | Marathi | Tamil | Kannada | Telugu | Bengali |
 |---|---|---|---|---|---|---|---|
@@ -340,9 +343,11 @@ No other service, no account and no paid key is needed: `docker compose up` (wit
 
 The Vercel link has no server API, so records stay on each device. It sends the same security headers as the server: a strict Content-Security-Policy (scripts only from the app itself), no framing by other sites and no referrer.
 
-For Docker or `npm start` (all settings go in `.env`; see `.env.example`):
+For Docker or `npm start` (all settings go in `.env`; see `.env.example`). `npm start` reads `.env` itself (Node 20.12 or newer); settings already in the environment win. Keep `.env` private: `chmod 600 .env`.
 
-- **`ACCESS_PIN`** (8 or more characters; the server will not start with a shorter one, and Docker will not start without one) protects the ledger, speech and SMS. The app asks for it in a small form, hidden as it is typed, and can remember it on the phone; "Not now" and "Don't ask again" keep everything on the phone until the PIN is given. Five wrong PINs from one phone lock that phone out for 10 minutes; other phones carry on. After 100 wrong PINs in 10 minutes from all phones together, every guess waits.
+**Use HTTPS for real groups.** Over plain HTTP anyone on the same Wi-Fi can read the PIN. Put the server behind a tunnel or reverse proxy that serves HTTPS and set `TRUST_PROXY=1`; the server warns at start when the ledger is open to the network without one.
+
+- **`ACCESS_PIN`** (8 or more characters; the server will not start with a shorter one, and Docker will not start without one) protects the ledger, speech and SMS. The app asks for it in a small form, hidden as it is typed, and can remember it on the phone; "Not now" and "Don't ask again" keep everything on the phone until the PIN is given. Five wrong PINs from one phone lock that phone out for 10 minutes; other phones carry on. After 100 wrong PINs in 10 minutes from all phones together, only phones that gave the right PIN in the last 12 hours get in until the 10 minutes pass. Every wrong PIN is written to the server log (`[security] wrong PIN from ...`). Use a PIN with letters and digits, 10 or more: the server warns about one that is only digits.
 - **`PASSBOOK_KEY`** (optional, 64 hex characters, e.g. from `openssl rand -hex 32`): the key passbook links are signed with. Without it, a key is made once in the data folder. Set it when that folder may be wiped (some cloud hosts), so passbooks already sent keep showing as checked. Links are signed only when `ACCESS_PIN` is set.
 - Without a PIN, `npm start` listens on this computer only (`http://localhost:3000`). To let phones on your own Wi-Fi in without a PIN, for a demo on a network you trust, set **`ALLOW_NO_PIN=1`**: then anyone who can reach the server on that network can read and change the ledger. So that a web page on some other site cannot reach it through a visitor's browser, the ledger then answers only at `localhost`, IP addresses and the names in **`ALLOWED_HOSTS`**. A tunnel or hosted address (ngrok, Cloudflare Tunnel, your own domain) therefore needs `ACCESS_PIN`, or its name in `ALLOWED_HOSTS`.
 - Changes must be JSON and come from the app's own page (checked with the `Origin` and `Sec-Fetch-Site` headers).

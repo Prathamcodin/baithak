@@ -133,7 +133,8 @@
       speechSynthesis.cancel();
       // A member who cannot read hears the warning first, before any of the numbers.
       const warn = check === 'bad' ? [I.t(lang, 'pb_check_bad').replace(/^✗\s*/, '')]
-        : check === 'old' ? [I.noteText(lang, { code: 'pb_check_old', p: { date: latest } }, { members: [] }, true).replace(/^✓\s*/, '')] : [];
+        : check === 'old' ? [I.noteText(lang, { code: 'pb_check_old', p: { date: latest } }, { members: [] }, true).replace(/^✓\s*/, '')]
+          : check === 'none' ? [I.t(lang, 'pb_check_none')] : []; // anyone can make an unsigned link: she hears that it was not checked
       const u = new SpeechSynthesisUtterance(warn.concat(sentences(I, d, lang, true)).join(' '));
       u.lang = code;
       if (voice) u.voice = voice;

@@ -9,7 +9,8 @@ const { parse } = require('../public/parser.js');
 const L = require('../public/ledger.js');
 const DEMO = require('../test/fixtures.js');
 
-const data = require(path.join(__dirname, 'speech-results.json'));
+// --sarvam scores what Sarvam's saaras:v4 heard (eval/speech-results-sarvam.json) instead of Whisper.
+const data = require(path.join(__dirname, process.argv.includes('--sarvam') ? 'speech-results-sarvam.json' : 'speech-results.json'));
 const sets = {};
 for (const name of new Set(data.results.map((r) => r.set))) sets[name] = require(path.join(__dirname, name)).sentences;
 

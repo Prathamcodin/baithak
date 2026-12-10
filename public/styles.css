@@ -546,7 +546,8 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .mic-mini.on { background: var(--leaf) !important; color: #fff !important; animation: bob 1s ease-in-out infinite; }
 .ob-card .ob-tip { color: var(--muted); font-size: 13.5px; font-weight: 600; margin: 10px 2px 0; max-width: none; }
 .ob-names { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; min-height: 44px; }
-.ob-name { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 4px; border-radius: 99px; background: var(--marigold-soft); border: var(--b); font: 800 15.5px var(--display); box-shadow: 2px 2px 0 var(--hard); animation: rise .3s ease both; }
+.ob-name { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; overflow-wrap: anywhere; padding: 4px 6px 4px 4px; border-radius: 99px; background: var(--marigold-soft); border: var(--b); font: 800 15.5px var(--display); box-shadow: 2px 2px 0 var(--hard); animation: rise .3s ease both; }
+.ob-name i, .ob-name button { flex: none; }
 .ob-name i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font: 800 13px var(--display); color: #fff; border: 1.5px solid var(--line); }
 .ob-name button { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1; display: grid; place-items: center; }
 .ob-name button:hover { background: var(--danger); color: #fff; }

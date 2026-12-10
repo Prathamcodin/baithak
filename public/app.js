@@ -3485,18 +3485,18 @@
       <section class="card mt">
         <div class="card-head"><h3>${esc(tt('group_settings'))}</h3>${icon('users')}</div>
         <form class="form" id="groupForm">
-          <label class="field full">${esc(tt('group_name'))}<input name="name" value="${esc(g.name)}" required></label>
-          <label class="field full">${esc(tt('village'))}<input name="village" value="${esc(g.village)}"></label>
-          <label class="field">${esc(tt('fixed_saving'))}<input name="monthlySaving" type="number" min="1" value="${g.monthlySaving}" required></label>
-          <label class="field">${esc(tt('interest_rate'))}<input name="interestRatePct" type="number" min="0" step="0.5" value="${g.interestRatePct}" required></label>
+          <label class="field full">${esc(tt('group_name'))}<input name="name" value="${esc(g.name)}" maxlength="80" required></label>
+          <label class="field full">${esc(tt('village'))}<input name="village" value="${esc(g.village)}" maxlength="80"></label>
+          <label class="field">${esc(tt('fixed_saving'))}<input name="monthlySaving" type="number" min="1" max="100000" inputmode="numeric" value="${g.monthlySaving}" required></label>
+          <label class="field">${esc(tt('interest_rate'))}<input name="interestRatePct" type="number" min="0" max="10" step="0.5" inputmode="decimal" value="${g.interestRatePct}" required></label>
           <label class="field full">${esc(tt('meets_every'))}<select name="meetingFrequency">${freqOptions(g)}</select><small class="hint">${esc(tt('freq_hint'))}</small></label>
           <label class="field full">${esc(tt('loan_limit'))}<input name="loanMultiple" type="number" min="0" max="20" step="0.5" value="${Number(g.loanMultiple) || 0}"><small class="hint">${esc(tt('loan_limit_hint'))}</small></label>
           <label class="field full">${esc(tt('loan_term'))}<input name="loanTerm" type="number" min="1" max="60" step="1" inputmode="numeric" value="${L.loanTerm(g)}"><small class="hint">${esc(tt('loan_term_hint'))}</small></label>
-          <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" value="${Math.round(L.computeState(g, state.meeting).box)}"></label>
+          <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" max="999999999" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).box)}"></label>
           <label class="field">${esc(tt('upi_id'))}<input name="upi" value="${esc(g.upi || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@bank"><small class="hint">${esc(tt('upi_id_hint'))}</small></label>
           <label class="field">${esc(tt('big_amount'))}<input name="bigAmount" type="number" min="0" step="100" inputmode="numeric" value="${bigLimit(g)}"><small class="hint">${esc(tt('big_amount_hint'))}</small></label>
           <fieldset class="full fund-fields"><legend>${esc(tt('fund_settings'))}</legend><small class="hint">${esc(tt('fund_settings_sub'))}</small>
-            ${L.FUND_SOURCES.map((src) => `<label class="field">${esc(tt(src === 'rf' ? 'fund_rf_total' : 'fund_' + src + '_owed'))}<input name="fund_${src}" type="number" min="0" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).funds[src].after)}" data-orig="${Math.round(L.computeState(g, state.meeting).funds[src].after)}"></label>`).join('')}
+            ${L.FUND_SOURCES.map((src) => `<label class="field">${esc(tt(src === 'rf' ? 'fund_rf_total' : 'fund_' + src + '_owed'))}<input name="fund_${src}" type="number" min="0" max="999999999" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).funds[src].after)}" data-orig="${Math.round(L.computeState(g, state.meeting).funds[src].after)}"></label>`).join('')}
           </fieldset>
           <div class="full"><button class="btn dark">${icon('check')}${esc(tt('save'))}</button></div>
         </form>
@@ -3585,8 +3585,8 @@
           g.bigAmount = big;
           g.name = String(f.get('name')).trim() || g.name;
           g.village = String(f.get('village')).trim();
-          g.monthlySaving = Math.max(1, Number(f.get('monthlySaving')) || g.monthlySaving);
-          g.interestRatePct = Math.max(0, Number(f.get('interestRatePct')) || 0);
+          g.monthlySaving = Math.min(100000, Math.max(1, Math.round(Number(f.get('monthlySaving')) || g.monthlySaving)));
+          g.interestRatePct = Math.min(10, Math.max(0, Number(f.get('interestRatePct')) || 0));
           if (FREQS.includes(f.get('meetingFrequency'))) g.meetingFrequency = f.get('meetingFrequency');
           g.loanMultiple = Math.min(20, Math.max(0, Number(f.get('loanMultiple')) || 0));
           if (f.get('loanTerm') !== '') g.loanTerm = L.loanTerm({ loanTerm: f.get('loanTerm') }); // blank keeps the term already set
@@ -3680,8 +3680,10 @@
   let obStepShown = null; // the card rises in when a step opens, not again on every name added
   function renderOnboarding() {
     const ob = $('onboard');
-    if (state.onboarded || route().page === 'ngo') { ob.hidden = true; ob.innerHTML = ''; obDrawn = ''; obStepShown = null; return; } // the NGO view needs no group of its own
+    const shell = $('shell');
+    if (state.onboarded || route().page === 'ngo') { ob.hidden = true; ob.innerHTML = ''; obDrawn = ''; obStepShown = null; if (shell) shell.inert = false; return; } // the NGO view needs no group of its own
     ob.hidden = false;
+    if (shell) shell.inert = true; // the app behind setup is out of reach of Tab and screen readers until setup ends
     if (pinJoin) { obDrawn = ''; obStepShown = null; renderJoin(ob); return; }
     const step = state.setupStep || 0;
     const g = state.group;
@@ -3704,12 +3706,12 @@
         <h1>${esc(tt('setup_group_title'))}</h1>
         <p>${esc(tt('setup_group_sub'))}</p>
         <form class="ob-panel ob-form" id="obGroup">
-          <label class="ob-field full">${esc(tt('group_name'))}<input name="name" value="${esc(g.name)}" required autocomplete="off"></label>
-          <label class="ob-field full">${esc(tt('village'))}<input name="village" value="${esc(g.village)}" autocomplete="off"></label>
-          <label class="ob-field">${esc(tt('fixed_saving'))}<input name="monthlySaving" type="number" min="1" value="${g.monthlySaving}" required></label>
-          <label class="ob-field">${esc(tt('interest_rate'))}<input name="interestRatePct" type="number" min="0" step="0.5" value="${g.interestRatePct}" required></label>
+          <label class="ob-field full">${esc(tt('group_name'))}<input name="name" value="${esc(g.name)}" maxlength="80" required autocomplete="off"></label>
+          <label class="ob-field full">${esc(tt('village'))}<input name="village" value="${esc(g.village)}" maxlength="80" autocomplete="off"></label>
+          <label class="ob-field">${esc(tt('fixed_saving'))}<input name="monthlySaving" type="number" min="1" max="100000" inputmode="numeric" value="${g.monthlySaving}" required></label>
+          <label class="ob-field">${esc(tt('interest_rate'))}<input name="interestRatePct" type="number" min="0" max="10" step="0.5" inputmode="decimal" value="${g.interestRatePct}" required></label>
           <label class="ob-field full">${esc(tt('meets_every'))}<select name="meetingFrequency">${freqOptions(g)}</select></label>
-          <label class="ob-field full">${esc(tt('cash_now'))}<input name="openingCash" type="number" min="0" value="${g.openingCash}"></label>
+          <label class="ob-field full">${esc(tt('cash_now'))}<input name="openingCash" type="number" min="0" max="999999999" inputmode="numeric" value="${g.openingCash}"></label>
         </form>
         <div class="ob-foot">${dots}
         <div class="ob-actions"><button class="btn glass lg" id="obBack">${icon('left')}<span class="bk">${esc(tt('back'))}</span></button><button class="btn primary lg" id="obNext">${esc(tt('next'))} ${icon('arrow')}</button></div></div>`;
@@ -3743,10 +3745,10 @@
       const f = new FormData(form);
       g.name = String(f.get('name')).trim();
       g.village = String(f.get('village')).trim();
-      g.monthlySaving = Math.max(1, Math.round(Number(f.get('monthlySaving')) || 100));
-      g.interestRatePct = Math.max(0, Number(f.get('interestRatePct')) || 0);
+      g.monthlySaving = Math.min(100000, Math.max(1, Math.round(Number(f.get('monthlySaving')) || 100)));
+      g.interestRatePct = Math.min(10, Math.max(0, Number(f.get('interestRatePct')) || 0));
       g.meetingFrequency = FREQS.includes(f.get('meetingFrequency')) ? f.get('meetingFrequency') : 'monthly';
-      g.openingCash = Math.max(0, Math.round(Number(f.get('openingCash')) || 0));
+      g.openingCash = Math.min(999999999, Math.max(0, Math.round(Number(f.get('openingCash')) || 0)));
     };
     const back = $('obBack');
     if (back) back.onclick = () => { if (step === 1) keepGroup($('obGroup')); go(step - 1); };

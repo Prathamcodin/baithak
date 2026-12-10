@@ -11,6 +11,20 @@ const { openStore, BadState } = require('./db');
 const L = require('./public/ledger.js');
 const I = require('./public/i18n.js');
 
+// `npm start` reads the settings in a .env file next to this one. Settings already in the real
+// environment (Docker, a cloud host) win. Only when run directly: tests that load this file keep
+// their own settings.
+if (require.main === module && typeof process.loadEnvFile === 'function') {
+  const envFile = path.join(__dirname, '.env');
+  if (fs.existsSync(envFile)) {
+    try { process.loadEnvFile(envFile); } catch (e) { console.error(`Could not read ${envFile}: ${e.message}`); process.exit(1); }
+  }
+} else if (require.main === module && fs.existsSync(path.join(__dirname, '.env'))) {
+  // Without this, the PIN and the speech limits in .env would be quietly left out.
+  console.error(`This Node.js (${process.version}) cannot read .env: use Node 20.12 or newer, or set the settings in the environment.`);
+  process.exit(1);
+}
+
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -143,8 +157,12 @@ function readJson(req, limit) {
 // ---------- who is asking ----------
 // The address limits are counted against. One home or phone is given a whole /64 of IPv6
 // addresses, so IPv6 counts per /64. With TRUST_PROXY the proxy's last X-Forwarded-For entry is used.
+// The header is believed only when the connection itself comes from this machine or a private network
+// (where a reverse proxy or tunnel sits): a phone reaching the port directly cannot make up an address.
+const PROXY_PEER = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd][0-9a-f]{2}:)/i;
 function clientKey(req, trustProxy) {
-  const fwd = trustProxy && req.headers['x-forwarded-for'];
+  const peer = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/i, '');
+  const fwd = trustProxy && PROXY_PEER.test(peer) && req.headers['x-forwarded-for'];
   const last = fwd ? String(fwd).split(',').pop().trim() : '';
   let ip = String(net.isIP(last) ? last : req.socket.remoteAddress || '').trim().toLowerCase().replace(/%.*$/, ''); // junk falls back to the socket
   if (/^::ffff:\d+\.\d+\.\d+\.\d+$/.test(ip)) ip = ip.slice(7); // an IPv4 address written the IPv6 way
@@ -212,7 +230,7 @@ function wavSeconds(buf) {
       fmt = { format: buf.readUInt16LE(at + 8), channels: buf.readUInt16LE(at + 10), rate: buf.readUInt32LE(at + 12), bits: buf.readUInt16LE(at + 22) };
     } else if (id === 'data') {
       if (!fmt || fmt.format !== 1 || fmt.channels !== 1 || fmt.rate !== 16000 || fmt.bits !== 16) return -1;
-      return Math.min(size, buf.length - at - 8) / 32000;
+      return (buf.length - at - 8) / 32000; // every byte sent counts, whatever the header claims
     }
     at += 8 + size + (size % 2);
   }
@@ -289,6 +307,7 @@ async function handleStt(ctx, req, res) {
     });
     let data = null;
     try { data = await r.json(); } catch (e) { /* not JSON */ }
+    if (r.status === 401 || r.status === 403) return keyRefused(res, 'Wispr Flow', r.status);
     if (!r.ok || !data || typeof data.text !== 'string') return sendJson(res, 502, { error: `Wispr Flow error ${r.status}.` });
     return sendJson(res, 200, { text: data.text, language: data.detected_language || lang, ms: data.total_time || null });
   } catch (e) {
@@ -296,6 +315,18 @@ async function handleStt(ctx, req, res) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// The service refused the key (wrong, revoked or expired). 503 tells the app to use the next engine for the
+// rest of the visit instead of asking her to say it again; the server log tells whoever runs it, once an hour.
+const keyWarned = new Map();
+function keyRefused(res, service, status) {
+  const now = Date.now();
+  if (!keyWarned.has(service) || now - keyWarned.get(service) > 3600000) {
+    keyWarned.set(service, now);
+    console.error(`${service} refused the API key (HTTP ${status}). Check the key in .env and restart.`);
+  }
+  return sendJson(res, 503, { error: `${service} key not accepted.`, key: true });
 }
 
 // Sarvam speech-to-text: the same checked WAV, the language, and up to 50 names and money words as key
@@ -316,6 +347,7 @@ async function sarvamStt(ctx, res, wav, lang) {
     try { data = await r.json(); } catch (e) { /* not JSON */ }
     // 402: the Sarvam credit is used up; the app then listens another way for the rest of the visit.
     if (r.status === 402) return sendJson(res, 503, { error: 'Sarvam credit used up.', credit: true });
+    if (r.status === 401 || r.status === 403) return keyRefused(res, 'Sarvam', r.status);
     if (!r.ok || !data || typeof data.transcript !== 'string') return sendJson(res, 502, { error: `Sarvam error ${r.status}.` });
     const said = String(data.language_code || '').split('-')[0];
     return sendJson(res, 200, { text: data.transcript, language: LANG_CODES.includes(said) ? said : lang, engine: 'sarvam' });
@@ -369,6 +401,7 @@ async function handleTts(ctx, req, res) {
     let data = null;
     try { data = await r.json(); } catch (e) { /* not JSON */ }
     if (r.status === 402) return sendJson(res, 503, { error: 'Sarvam credit used up.', credit: true });
+    if (r.status === 401 || r.status === 403) return keyRefused(res, 'Sarvam', r.status);
     const audio = r.ok && data && Array.isArray(data.audios) ? data.audios.join('') : '';
     if (!audio || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return sendJson(res, 502, { error: `Sarvam error ${r.status}.` });
     ctx.ttsCache.set(key, audio);
@@ -413,6 +446,7 @@ async function handleSms(ctx, req, res) {
   try {
     const r = await fetch(sms.url, {
       method: 'POST',
+      signal: AbortSignal.timeout(15000), // a stuck gateway cannot hold the request open
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sms.key}` },
       body: JSON.stringify({ to: '+91' + to, message }),
     });
@@ -636,7 +670,7 @@ function createServer(opts) {
           return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
         }
         if (!samePin(req.headers['x-baithak-pin'], pin)) {
-          if (req.headers['x-baithak-pin']) { note(limits.pinFails, who, 600000); note(limits.pinFailsAll, 'all', 600000); }
+          if (req.headers['x-baithak-pin']) { note(limits.pinFails, who, 600000); note(limits.pinFailsAll, 'all', 600000); console.warn(`[security] wrong PIN from ${who}`); }
           return sendJson(res, 401, { error: 'PIN required.' });
         }
         limits.pinFails.delete(who);
@@ -675,6 +709,12 @@ if (require.main === module) {
   if (ACCESS_PIN && ACCESS_PIN.length < MIN_PIN) {
     console.error(`ACCESS_PIN is too short: use ${MIN_PIN} or more characters. A short PIN can be guessed.`);
     process.exit(1);
+  }
+  if (ACCESS_PIN && (/^\d+$/.test(ACCESS_PIN) || /^(.)\1+$/.test(ACCESS_PIN))) {
+    console.warn('ACCESS_PIN is only digits or one repeated character, which is easy to guess. Mix letters and digits, 10 or more.');
+  }
+  if (ACCESS_PIN && !['127.0.0.1', '::1', 'localhost'].includes(HOST) && !TRUST_PROXY) {
+    console.warn('The ledger is open to the network over plain HTTP: the PIN can be read by anyone on the same Wi-Fi. For real use, put it behind HTTPS (a tunnel or reverse proxy) and set TRUST_PROXY=1.');
   }
   const server = createServer();
   server.on('error', (e) => {

@@ -660,7 +660,8 @@ class JsonStore {
     });
     const next = { rev: this.data.rev + 1, updatedAt: new Date().toISOString(), state: s };
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(next));
+    const fd = fs.openSync(tmp, 'w');
+    try { fs.writeSync(fd, JSON.stringify(next)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); } // on disk before the swap: a power cut cannot leave half a ledger
     fs.renameSync(tmp, this.file); // replace in one step, never a half-written file
     this.data = next;
     for (const h of s.history) if (sigs[h.id]) this.sigMemo.set(h, sigs[h.id]);

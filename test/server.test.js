@@ -80,6 +80,8 @@ test('limits count per phone: IPv4, IPv6 per /64, and the proxy\'s address only 
   assert.equal(clientKey(req('fe80::1%eth0')), 'fe80:0:0:0::/64');
   assert.equal(clientKey(req('10.0.0.2', '1.2.3.4, 198.51.100.9'), true), '198.51.100.9', 'the address the proxy saw');
   assert.equal(clientKey(req('10.0.0.2', '1.2.3.4'), false), '10.0.0.2', 'without TRUST_PROXY the header is ignored');
+  assert.equal(clientKey(req('203.0.113.7', '1.2.3.4'), true), '203.0.113.7', 'a phone reaching the port directly cannot make up an address');
+  assert.equal(clientKey(req('::1', '198.51.100.9'), true), '198.51.100.9', 'a tunnel on this machine is believed');
 });
 
 test('speech: only a real 16 kHz mono WAV is accepted', () => {
@@ -88,6 +90,8 @@ test('speech: only a real 16 kHz mono WAV is accepted', () => {
   assert.equal(wavSeconds(buf(1, 8000)), -1, 'another sample rate');
   assert.equal(wavSeconds(buf(1, 16000, 2)), -1, 'stereo');
   assert.equal(wavSeconds(Buffer.from('RIFF')), -1, 'a 4-byte "WAV"');
+  const padded = Buffer.concat([buf(1), Buffer.alloc(64000)]);
+  assert.equal(wavSeconds(padded), 3, 'audio past the length the header claims still counts: the time limits cannot be dodged');
   assert.equal(wavSeconds(Buffer.from('RIFF0000WAVEdata', 'latin1')), -1, 'no format');
   const eightBit = buf(1);
   eightBit.writeUInt16LE(8, 34);
@@ -391,6 +395,14 @@ test('Sarvam: listening and the voice work only with a key, keep it on the serve
     const broke = await call(t.port, 'POST', '/api/tts', { headers: JSON_TYPE, body: { text: 'Hello', lang: 'hi' } });
     assert.equal(broke.status, 503, 'used-up credit: the app switches to the next voice');
     assert.equal(broke.json.credit, true);
+    for (const refused of [401, 403]) {
+      mode.status = refused;
+      const tts = await call(t.port, 'POST', '/api/tts', { headers: JSON_TYPE, body: { text: `Key ${refused}`, lang: 'hi' } });
+      const stt = await call(t.port, 'POST', '/api/stt', { headers: JSON_TYPE, body: { audio: wav(0.5), engine: 'sarvam' } });
+      assert.equal(tts.status, 503, 'a refused key: the app switches to the next voice instead of retrying');
+      assert.equal(tts.json.key, true);
+      assert.equal(stt.status, 503, 'a refused key: the app listens another way instead of asking her again');
+    }
     mode.status = 500;
     assert.equal((await call(t.port, 'POST', '/api/stt', { headers: JSON_TYPE, body: { audio: wav(0.5), engine: 'sarvam' } })).status, 502);
   } finally { t.close(); sarvam.close(); }
