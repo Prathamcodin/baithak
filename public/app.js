@@ -1558,7 +1558,9 @@
     if (code === 'aborted') return;
     // 'network' means the browser could not reach its speech service. When the device is online that
     // is the browser (Brave, Arc and other Chromium builds without Google's voice service), not the internet.
-    const network = navigator.onLine === false ? 'mic_network' : 'mic_service';
+    // Google's own Chrome has the service, so there it is the connection (Wi-Fi, a VPN or a firewall).
+    const realChrome = Boolean(navigator.userAgentData && navigator.userAgentData.brands.some((x) => x.brand === 'Google Chrome')) && !navigator.brave;
+    const network = navigator.onLine === false ? 'mic_network' : realChrome ? 'mic_service_chrome' : 'mic_service';
     const key = { 'not-allowed': 'mic_blocked', 'service-not-allowed': 'mic_blocked', 'audio-capture': 'mic_nomic', network,
       'language-not-supported': 'lang_unsupported' }[code] || noSpeechKey();
     if (key === 'mic_blocked') {
