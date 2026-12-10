@@ -678,15 +678,19 @@ function createServer(opts) {
         // addresses (or flooding the per-phone list until it forgets a lockout) is stopped too. A phone
         // that gave the right PIN in the last 12 hours is not shut out by other people's guessing.
         const device = ctx.validDevice(req.headers['x-baithak-device']);
+        // A phone with a pass has its own count of wrong PINs (10 in 10 minutes), so a pass copied off a
+        // shared phone cannot be used to guess a new PIN without limit, and others' mistakes never count.
+        const passKey = device ? 'pass:' + req.headers['x-baithak-device'].slice(0, 24) : '';
         const trusted = device || recent(limits.pinGood, who, 43200000).length > 0;
-        if (!device && (recent(limits.pinFails, who, 600000).length >= 5 || (!trusted && recent(limits.pinFailsAll, 'all', 600000).length >= 100))) {
-          return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
-        }
+        const locked = device ? recent(limits.pinFails, passKey, 600000).length >= 10
+          : recent(limits.pinFails, who, 600000).length >= 5 || (!trusted && recent(limits.pinFailsAll, 'all', 600000).length >= 100);
+        if (locked) return sendJson(res, 429, { error: 'Too many wrong PINs. Try again in 10 minutes.' });
         if (!samePin(req.headers['x-baithak-pin'], pin)) {
-          if (req.headers['x-baithak-pin']) { note(limits.pinFails, who, 600000); note(limits.pinFailsAll, 'all', 600000); console.warn(`[security] wrong PIN from ${who}`); }
+          if (req.headers['x-baithak-pin']) { note(limits.pinFails, device ? passKey : who, 600000); note(limits.pinFailsAll, 'all', 600000); console.warn(`[security] wrong PIN from ${who}`); }
           return sendJson(res, 401, { error: 'PIN required.' });
         }
         limits.pinFails.delete(who);
+        if (passKey) limits.pinFails.delete(passKey);
         if (!trusted) note(limits.pinGood, who, 43200000);
         if (!device) res.setHeader('X-Baithak-Device', ctx.newDevice()); // kept by the phone; see the device pass above
       }

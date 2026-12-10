@@ -466,3 +466,14 @@ test('device pass: a new group PIN retires every pass given before', async () =>
     assert.equal((await ask(after.port, '203.0.113.40', 'new-pin-13579', pass)).status, 429, 'the old pass no longer spares it');
   } finally { after.close(); }
 });
+
+test('device pass: a pass still has its own limit of 10 wrong PINs, so a copied pass cannot guess without end', async () => {
+  const s = await start({ pin: 'group-pin-2468', trustProxy: true });
+  const get = (ip, pin, pass) => call(s.port, 'GET', '/api/rev', { headers: { 'X-Forwarded-For': ip, 'X-Baithak-Pin': pin, ...(pass ? { 'X-Baithak-Device': pass } : {}) } });
+  try {
+    const pass = (await get('203.0.113.40', 'group-pin-2468')).headers['x-baithak-device'];
+    for (let i = 0; i < 10; i++) assert.equal((await get(`198.51.100.${i + 1}`, `guess-${i}`, pass)).status, 401, 'each guess from a new address is counted against the pass');
+    assert.equal((await get('198.51.100.99', 'guess-x', pass)).status, 429, 'the 11th guess with that pass waits');
+    assert.equal((await get('203.0.113.41', 'group-pin-2468')).status, 200, 'another phone, never part of the guessing, carries on');
+  } finally { s.close(); }
+});

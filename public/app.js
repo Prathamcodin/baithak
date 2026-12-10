@@ -1072,7 +1072,8 @@
   const b64bytes = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   // The phone's copy of what Sarvam said. Names and amounts are in it, so it stays on this phone only.
   const VOICE_CACHE = 'baithak-voice';
-  const voiceUrl = (lang, text) => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return `${location.origin}/__voice/${lang}/${(h >>> 0).toString(36)}-${text.length}`; };
+  // Keyed by the whole sentence (not a short hash), so two sentences can never share audio and read out a wrong amount.
+  const voiceUrl = (lang, text) => `${location.origin}/__voice/v2/${lang}/${encodeURIComponent(text)}`;
   async function sarvamVoice(text, lang) {
     const url = voiceUrl(lang, text);
     try {
