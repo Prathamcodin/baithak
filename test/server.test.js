@@ -323,3 +323,90 @@ test('review 5: other people\'s wrong PINs do not shut out a phone that already 
     assert.equal((await get('203.0.113.9', '246810')).status, 200, 'the group\'s phone keeps working');
   } finally { s.close(); }
 });
+
+test('Sarvam: listening and the voice work only with a key, keep it on the server and keep to their own daily limits', async () => {
+  const mode = { status: 200 };
+  const sarvam = await fakeService((body, n, path) => {
+    if (mode.status !== 200) return [mode.status, { error: { message: 'no' } }];
+    return path.endsWith('/speech-to-text')
+      ? [200, { request_id: 'r', transcript: 'Sunita 100 bachat', language_code: 'hi-IN' }]
+      : [200, { request_id: 'r', audios: ['SUQz'] }];
+  });
+  const base = sarvam.url.replace(/\/api$/, '');
+  const none = await start({});
+  try {
+    assert.equal((await call(none.port, 'GET', '/api/config')).json.sarvam, false);
+    assert.equal((await call(none.port, 'POST', '/api/tts', { headers: JSON_TYPE, body: { text: 'Hi', lang: 'en' } })).status, 503);
+    assert.equal((await call(none.port, 'POST', '/api/stt', { headers: JSON_TYPE, body: { audio: wav(0.5), engine: 'sarvam' } })).status, 503);
+  } finally { none.close(); }
+
+  const s = await start({ sarvamKey: 'sv-key', sarvamUrl: base, sarvamDailyLimit: 2, sarvamDailyChars: 40 });
+  s.store.write(0, sampleState());
+  const stt = (body) => call(s.port, 'POST', '/api/stt', { headers: JSON_TYPE, body });
+  const tts = (body) => call(s.port, 'POST', '/api/tts', { headers: JSON_TYPE, body });
+  try {
+    const cfg = (await call(s.port, 'GET', '/api/config')).json;
+    assert.equal(cfg.sarvam, true);
+    assert.doesNotMatch(JSON.stringify(cfg), /sv-key/, 'the key itself is never sent to the app');
+    assert.equal((await stt({ audio: wav(0.5), engine: 'shouty' })).status, 400, 'only known engines');
+    assert.equal((await stt({ audio: wav(31), engine: 'sarvam' })).status, 400, 'Sarvam takes at most 30 seconds');
+    assert.equal(sarvam.seen.length, 0);
+
+    const heard = await stt({ audio: wav(0.5), lang: 'ta', engine: 'sarvam' });
+    assert.equal(heard.status, 200);
+    assert.equal(heard.json.text, 'Sunita 100 bachat');
+    assert.equal(heard.json.engine, 'sarvam');
+    const sent = sarvam.seen[0];
+    assert.equal(sent.key, 'sv-key');
+    assert.equal(sent.path, '/speech-to-text');
+    assert.match(sent.raw, /name="language_code"\r\n\r\nta-IN/);
+    assert.match(sent.raw, /name="model"\r\n\r\nsaaras:v4/);
+    assert.match(sent.raw, /name="keyterms"\r\n\r\n\[.*Sunita/, 'member names go along as key terms');
+    assert.equal((await stt({ audio: wav(0.5), engine: 'sarvam' })).status, 200);
+    const capped = await stt({ audio: wav(0.5), engine: 'sarvam' });
+    assert.equal(capped.status, 429);
+    assert.equal(capped.json.daily, true);
+    assert.equal((await stt({ audio: wav(0.5) })).status, 503, 'Wispr Flow still needs its own key');
+
+    const said = await tts({ text: 'Removed the last entry.', lang: 'en' });
+    assert.equal(said.status, 200);
+    assert.equal(said.json.audio, 'SUQz');
+    const asked = sarvam.seen[sarvam.seen.length - 1];
+    assert.equal(asked.path, '/text-to-speech');
+    assert.equal(asked.body.language_code, 'en-IN');
+    assert.equal(asked.body.speaker, 'priya');
+    const again = await tts({ text: 'Removed the last entry.', lang: 'en' });
+    assert.equal(again.json.cached, true, 'the same sentence is not paid for twice');
+    const calls = sarvam.seen.length;
+    assert.equal((await tts({ text: 'x'.repeat(601), lang: 'en' })).status, 400);
+    const over = await tts({ text: 'Sunita, one hundred rupees saved today.', lang: 'en' });
+    assert.equal(over.status, 429, 'the daily character limit holds');
+    assert.equal(over.json.daily, true);
+    assert.equal(sarvam.seen.length, calls, 'nothing over the limit reached Sarvam');
+  } finally { s.close(); }
+
+  const t = await start({ sarvamKey: 'sv-key', sarvamUrl: base });
+  try {
+    mode.status = 402;
+    const broke = await call(t.port, 'POST', '/api/tts', { headers: JSON_TYPE, body: { text: 'Hello', lang: 'hi' } });
+    assert.equal(broke.status, 503, 'used-up credit: the app switches to the next voice');
+    assert.equal(broke.json.credit, true);
+    mode.status = 500;
+    assert.equal((await call(t.port, 'POST', '/api/stt', { headers: JSON_TYPE, body: { audio: wav(0.5), engine: 'sarvam' } })).status, 502);
+  } finally { t.close(); sarvam.close(); }
+});
+
+test('SPEECH_OFF and the orders, set by whoever runs the server, reach every phone; a removed engine is refused', async () => {
+  const sarvam = await fakeService(() => [200, { audios: ['SUQz'], transcript: 'x' }]);
+  const s = await start({ sarvamKey: 'sv-key', sarvamUrl: sarvam.url.replace(/\/api$/, ''), wisprKey: 'w-key', speechOff: ['sarvam', 'wisprbox', 'nonsense'], speechOrder: ['browser', 'wispr'] });
+  try {
+    const cfg = (await call(s.port, 'GET', '/api/config')).json;
+    assert.deepEqual(cfg.speech.off, ['sarvam', 'wisprbox'], 'unknown names are dropped');
+    assert.deepEqual(cfg.speech.order, ['browser', 'wispr']);
+    assert.equal(cfg.sarvam, false, 'phones see Sarvam as not there');
+    assert.equal(cfg.wispr, true);
+    assert.equal((await call(s.port, 'POST', '/api/tts', { headers: JSON_TYPE, body: { text: 'Hi', lang: 'en' } })).status, 503);
+    assert.equal((await call(s.port, 'POST', '/api/stt', { headers: JSON_TYPE, body: { audio: wav(0.5), engine: 'sarvam' } })).status, 503);
+    assert.equal(sarvam.seen.length, 0, 'a removed engine is never called, even with its key set');
+  } finally { s.close(); sarvam.close(); }
+});

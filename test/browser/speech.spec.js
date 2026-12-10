@@ -116,7 +116,7 @@ test('hands-free: one tap, then the mic opens again after each reply, until two 
   });
   await useLanguage(page, 'en');
   await startMeeting(page);
-  await expect(page.locator('.engine-badge')).toContainText('Hands-free on');
+  await expect(page.locator('.engine-badge', { hasText: 'Hands-free' })).toContainText('Hands-free on');
   await page.locator('#orb').click();
   await expect(page.locator('#feed')).toContainText('Sunita · saving ₹100');
   await expect(page.locator('#feed')).toContainText('Confirmed by the member.');

@@ -12,7 +12,8 @@ const APP_FILES = ['./', 'index.html', 'boot.js', 'styles.css', 'parser.js', 'le
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
   'fonts/base.css', 'fonts/deva.css', 'fonts/bn.css', 'fonts/ta.css', 'fonts/te.css', 'fonts/kn.css'];
 const FONTS = 'baithak-fonts';
-const KEEP = new Set([CACHE, FONTS, 'baithak-shared']); // a shared voice note waiting to be written down survives an update
+// A shared voice note waiting to be written down, and the replies Sarvam already said, survive an update.
+const KEEP = new Set([CACHE, FONTS, 'baithak-shared', 'baithak-voice']);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE)

@@ -30,6 +30,28 @@ const PASSBOOK_KEY = process.env.PASSBOOK_KEY || ''; // optional: 64 hex charact
 const WISPR_API_URL = process.env.WISPR_API_URL || 'https://platform-api.wisprflow.ai/api/v1/dash/api';
 const dailyLimit = Number(process.env.WISPR_DAILY_LIMIT);
 const WISPR_DAILY_LIMIT = Number.isFinite(dailyLimit) && dailyLimit > 0 ? Math.floor(dailyLimit) : 1000;
+// Optional. With a Sarvam AI key the app can listen through Sarvam (saaras) and speak replies in a
+// natural Indian voice (bulbul). Both are off without it. The key never leaves the server.
+const SARVAM_API_KEY = process.env.SARVAM_API_KEY || '';
+const SARVAM_URL = process.env.SARVAM_URL || 'https://api.sarvam.ai';
+const posInt = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : d; };
+// Each day at most this many sentences heard and this many characters spoken, so a public link
+// cannot spend the group's credit: about ₹12 and ₹45 a day at Sarvam's pay-as-you-go prices.
+const SARVAM_DAILY_LIMIT = posInt(process.env.SARVAM_DAILY_LIMIT, 300);
+const SARVAM_DAILY_CHARS = posInt(process.env.SARVAM_DAILY_CHARS, 15000);
+const SARVAM_STT_MODEL = process.env.SARVAM_STT_MODEL || 'saaras:v4';
+const SARVAM_STT_MODE = process.env.SARVAM_STT_MODE || 'codemix'; // Hinglish keeps its English words in Latin letters
+const SARVAM_TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3';
+const SARVAM_SPEAKER = process.env.SARVAM_SPEAKER || 'priya';
+// Optional, for whoever runs the server: which speech engines every phone may use, and in which order.
+//   SPEECH_OFF=sarvam,wisprbox     removed for everyone (wispr, sarvam, browser, clips, phone, wisprbox)
+//   SPEECH_ORDER=wispr,sarvam,browser   the listening order;  VOICE_ORDER=sarvam,clips,phone   the speaking order
+// "wispr" and "sarvam" are also refused by the server itself. Unknown names are ignored.
+const SPEECH_NAMES = ['wispr', 'sarvam', 'browser', 'clips', 'phone', 'wisprbox'];
+const nameList = (v, allowed) => [...new Set(String(v || '').toLowerCase().split(/[\s,]+/).filter((n) => allowed.includes(n)))];
+const SPEECH_OFF = nameList(process.env.SPEECH_OFF, SPEECH_NAMES);
+const SPEECH_ORDER = nameList(process.env.SPEECH_ORDER, ['wispr', 'sarvam', 'browser']);
+const VOICE_ORDER = nameList(process.env.VOICE_ORDER, ['sarvam', 'clips', 'phone']);
 // Names the app may be opened at without a PIN, besides localhost and IP addresses, e.g. "baithak.example.org".
 const ALLOWED_HOSTS = String(process.env.ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 // Behind one reverse proxy (nginx, a tunnel, a cloud host), TRUST_PROXY=1 makes the limits count each
@@ -197,39 +219,65 @@ function wavSeconds(buf) {
   return -1;
 }
 
-// POST /api/stt {audio: base64 16 kHz WAV, lang}: speech-to-text through Wispr Flow.
-// The members' names go along as dictionary words, so Flow spells them the way the ledger has them.
+// Members' names (every script and nickname) and the SHG money words: sent as dictionary words, so
+// the recogniser spells them the way the ledger has them.
+function speechWords(store, max) {
+  const live = store.live();
+  const names = [];
+  for (const m of (live && live.group.members) || []) names.push(m.name, ...Object.values(m.names || {}), ...(m.aliases || []));
+  return [...new Set([...names, ...SHG_WORDS].filter((w) => typeof w === 'string' && w))].slice(0, max);
+}
+const bcp47 = (lang) => `${lang}-IN`;
+
+// Sarvam keeps its own daily count, apart from Wispr Flow's, so one running out leaves the other.
+function sarvamDay(limits) {
+  const today = L.localDate();
+  if (limits.sarvamDay !== today) { limits.sarvamDay = today; limits.sarvamHeard = 0; limits.sarvamChars = 0; }
+}
+
+// POST /api/stt {audio: base64 16 kHz WAV, lang, engine}: speech-to-text through Wispr Flow (the
+// default) or Sarvam (engine "sarvam"), whichever the app's speech order picked.
 async function handleStt(ctx, req, res) {
-  const { store, wispr, limits } = ctx;
-  if (!wispr.key) return sendJson(res, 503, { error: 'Wispr Flow key not set.' });
+  const { store, wispr, sarvam, limits } = ctx;
+  let engine = 'wispr';
   let body;
   try {
     body = await readJson(req, 4 * 1024 * 1024); // about a minute and a half of 16 kHz audio
   } catch (e) {
     return sendJson(res, e.status || 400, { error: 'Bad request.' });
   }
+  if (body && body.engine === 'sarvam') engine = 'sarvam';
+  else if (body && body.engine !== undefined && body.engine !== 'wispr') return sendJson(res, 400, { error: 'engine must be wispr or sarvam.' });
+  if (engine === 'wispr' && !wispr.key) return sendJson(res, 503, { error: 'Wispr Flow key not set.' });
+  if (engine === 'sarvam' && !sarvam.key) return sendJson(res, 503, { error: 'Sarvam key not set.' });
   const audio = body && typeof body.audio === 'string' ? body.audio : '';
   if (!audio || audio.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return sendJson(res, 400, { error: 'audio must be base64 WAV.' });
-  const seconds = wavSeconds(Buffer.from(audio, 'base64'));
+  const wav = Buffer.from(audio, 'base64');
+  const seconds = wavSeconds(wav);
   if (seconds < 0) return sendJson(res, 400, { error: 'audio must be 16 kHz mono 16-bit WAV.' });
   if (seconds < 0.25 || seconds > 60) return sendJson(res, 400, { error: 'audio must be between a quarter of a second and a minute long.' });
+  // Sarvam's quick API is for speech under 30 seconds; a longer piece would be refused after being paid for.
+  if (engine === 'sarvam' && seconds > 30) return sendJson(res, 400, { error: 'audio must be at most 30 seconds for Sarvam.' });
   const today = L.localDate();
   if (limits.sttDay !== today) { limits.sttDay = today; limits.sttCount = 0; }
-  if (limits.sttCount >= wispr.daily) return sendJson(res, 429, { error: 'Speech limit for today reached.', daily: true });
+  sarvamDay(limits);
+  if (engine === 'wispr' && limits.sttCount >= wispr.daily) return sendJson(res, 429, { error: 'Speech limit for today reached.', daily: true });
+  if (engine === 'sarvam' && limits.sarvamHeard >= sarvam.daily) return sendJson(res, 429, { error: 'Sarvam speech limit for today reached.', daily: true });
   const who = ctx.client(req);
   if (recent(limits.stt, '*', 60000).length >= 60 || recent(limits.stt, who, 60000).length >= 15) {
     return sendJson(res, 429, { error: 'Too many requests. Try again in a minute.' });
   }
   note(limits.stt, '*', 60000);
   note(limits.stt, who, 60000);
-  limits.sttCount++;
   const lang = LANG_CODES.includes(body.lang) ? body.lang : 'hi';
+  if (engine === 'sarvam') {
+    limits.sarvamHeard++;
+    return sarvamStt(ctx, res, wav, lang);
+  }
+  limits.sttCount++;
   // People mix English into every language here ("Sunita 100 saving"), so English is always allowed.
   const language = lang === 'en' ? ['en', 'hi'] : [lang, 'en'];
-  const live = store.live();
-  const names = [];
-  for (const m of (live && live.group.members) || []) names.push(m.name, ...Object.values(m.names || {}), ...(m.aliases || []));
-  const dictionary = [...new Set([...names, ...SHG_WORDS].filter((w) => typeof w === 'string' && w))].slice(0, 300);
+  const dictionary = speechWords(store, 300);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20000);
   try {
@@ -245,6 +293,89 @@ async function handleStt(ctx, req, res) {
     return sendJson(res, 200, { text: data.text, language: data.detected_language || lang, ms: data.total_time || null });
   } catch (e) {
     return sendJson(res, 502, { error: 'Could not reach Wispr Flow.' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Sarvam speech-to-text: the same checked WAV, the language, and up to 50 names and money words as key
+// terms (Sarvam's limit), so names come back spelled the way the ledger has them.
+async function sarvamStt(ctx, res, wav, lang) {
+  const form = new FormData();
+  form.append('file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
+  form.append('model', ctx.sarvam.sttModel);
+  form.append('mode', ctx.sarvam.sttMode);
+  form.append('language_code', bcp47(lang));
+  const terms = speechWords(ctx.store, 50).filter((w) => w.length <= 64);
+  if (terms.length && /v4/.test(ctx.sarvam.sttModel)) form.append('keyterms', JSON.stringify(terms));
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(`${ctx.sarvam.url}/speech-to-text`, { method: 'POST', signal: ctl.signal, headers: { 'api-subscription-key': ctx.sarvam.key }, body: form });
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* not JSON */ }
+    // 402: the Sarvam credit is used up; the app then listens another way for the rest of the visit.
+    if (r.status === 402) return sendJson(res, 503, { error: 'Sarvam credit used up.', credit: true });
+    if (!r.ok || !data || typeof data.transcript !== 'string') return sendJson(res, 502, { error: `Sarvam error ${r.status}.` });
+    const said = String(data.language_code || '').split('-')[0];
+    return sendJson(res, 200, { text: data.transcript, language: LANG_CODES.includes(said) ? said : lang, engine: 'sarvam' });
+  } catch (e) {
+    return sendJson(res, 502, { error: 'Could not reach Sarvam.' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// POST /api/tts {text, lang}: a reply read aloud by Sarvam's bulbul voice, as base64 MP3. A sentence
+// already spoken today comes from the server's memory and costs nothing; the phone keeps its own copy too.
+const TTS_MAX = 600;
+async function handleTts(ctx, req, res) {
+  const { sarvam, limits } = ctx;
+  if (!sarvam.key) return sendJson(res, 503, { error: 'Sarvam key not set.' });
+  let body;
+  try {
+    body = await readJson(req, 8000);
+  } catch (e) {
+    return sendJson(res, e.status || 400, { error: 'Bad request.' });
+  }
+  const text = body && typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
+  if (!text || text.length > TTS_MAX) return sendJson(res, 400, { error: `text must be 1 to ${TTS_MAX} characters.` });
+  const lang = LANG_CODES.includes(body.lang) ? body.lang : 'hi';
+  const key = `${lang}|${text}`;
+  const kept = ctx.ttsCache.get(key);
+  if (kept) {
+    ctx.ttsCache.delete(key);
+    ctx.ttsCache.set(key, kept); // last used goes last
+    return sendJson(res, 200, { audio: kept, type: 'audio/mpeg', cached: true });
+  }
+  sarvamDay(limits);
+  if (limits.sarvamChars + text.length > sarvam.dailyChars) return sendJson(res, 429, { error: 'Sarvam voice limit for today reached.', daily: true });
+  const who = ctx.client(req);
+  if (recent(limits.tts, '*', 60000).length >= 100 || recent(limits.tts, who, 60000).length >= 30) {
+    return sendJson(res, 429, { error: 'Too many requests. Try again in a minute.' });
+  }
+  note(limits.tts, '*', 60000);
+  note(limits.tts, who, 60000);
+  limits.sarvamChars += text.length;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(`${sarvam.url}/text-to-speech`, {
+      method: 'POST',
+      signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvam.key },
+      body: JSON.stringify({ text, language_code: bcp47(lang), model: sarvam.ttsModel, speaker: sarvam.speaker, pace: 0.95, output_audio_codec: 'mp3' }),
+    });
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* not JSON */ }
+    if (r.status === 402) return sendJson(res, 503, { error: 'Sarvam credit used up.', credit: true });
+    const audio = r.ok && data && Array.isArray(data.audios) ? data.audios.join('') : '';
+    if (!audio || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return sendJson(res, 502, { error: `Sarvam error ${r.status}.` });
+    ctx.ttsCache.set(key, audio);
+    if (ctx.ttsCache.size > 300) ctx.ttsCache.delete(ctx.ttsCache.keys().next().value);
+    return sendJson(res, 200, { audio, type: 'audio/mpeg' });
+  } catch (e) {
+    return sendJson(res, 502, { error: 'Could not reach Sarvam.' });
   } finally {
     clearTimeout(timer);
   }
@@ -437,11 +568,21 @@ function createServer(opts) {
   const pin = o.pin !== undefined ? o.pin : ACCESS_PIN;
   const allowedHosts = o.allowedHosts || ALLOWED_HOSTS;
   const trustProxy = o.trustProxy !== undefined ? o.trustProxy : TRUST_PROXY;
+  const speechOff = o.speechOff ? nameList(o.speechOff.join(','), SPEECH_NAMES) : SPEECH_OFF;
   const ctx = {
     store,
-    wispr: { key: o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
+    speech: { off: speechOff, order: o.speechOrder || SPEECH_ORDER, voiceOrder: o.voiceOrder || VOICE_ORDER },
+    wispr: { key: speechOff.includes('wispr') ? '' : o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
+    sarvam: {
+      key: speechOff.includes('sarvam') ? '' : o.sarvamKey !== undefined ? o.sarvamKey : SARVAM_API_KEY,
+      url: o.sarvamUrl || SARVAM_URL,
+      daily: o.sarvamDailyLimit || SARVAM_DAILY_LIMIT,
+      dailyChars: o.sarvamDailyChars || SARVAM_DAILY_CHARS,
+      sttModel: SARVAM_STT_MODEL, sttMode: SARVAM_STT_MODE, ttsModel: SARVAM_TTS_MODEL, speaker: SARVAM_SPEAKER,
+    },
+    ttsCache: new Map(),
     sms: { key: o.smsKey !== undefined ? o.smsKey : SMS_API_KEY, url: o.smsUrl !== undefined ? o.smsUrl : SMS_API_URL },
-    limits: { pinFails: new Map(), pinFailsAll: new Map(), pinGood: new Map(), stt: new Map(), sttDay: '', sttCount: 0, sms: new Map(), saves: new Map(), checks: new Map() },
+    limits: { pinFails: new Map(), pinFailsAll: new Map(), pinGood: new Map(), stt: new Map(), sttDay: '', sttCount: 0, tts: new Map(), sarvamDay: '', sarvamHeard: 0, sarvamChars: 0, sms: new Map(), saves: new Map(), checks: new Map() },
     passbookKey: o.passbookKey || envKey(PASSBOOK_KEY) || passbookKey(o.store ? o.keyDir : (o.keyDir || DATA_DIR)),
     client: (req) => clientKey(req, trustProxy),
   };
@@ -478,7 +619,7 @@ function createServer(opts) {
       // Asked before the PIN (the app must know whether to ask for one), but after the host check, so a
       // page on another site cannot learn which keys this server has.
       if (pathname === '/api/config') {
-        return sendJson(res, 200, { smsConfigured: Boolean(ctx.sms.key && ctx.sms.url), storage: store.kind, pinRequired: Boolean(pin), wispr: Boolean(ctx.wispr.key) });
+        return sendJson(res, 200, { smsConfigured: Boolean(ctx.sms.key && ctx.sms.url), storage: store.kind, pinRequired: Boolean(pin), wispr: Boolean(ctx.wispr.key), sarvam: Boolean(ctx.sarvam.key), speech: ctx.speech });
       }
       if (m !== 'GET' && m !== 'HEAD') {
         if (!isJson(req)) return sendJson(res, 415, { error: 'Send JSON.' });
@@ -517,6 +658,7 @@ function createServer(opts) {
       if (pathname === '/api/pull' && m === 'POST') return handlePull(store, req, res, signing);
       if (pathname === '/api/sms' && m === 'POST') return handleSms(ctx, req, res);
       if (pathname === '/api/stt' && m === 'POST') return handleStt(ctx, req, res);
+      if (pathname === '/api/tts' && m === 'POST') return handleTts(ctx, req, res);
       return sendJson(res, 404, { error: 'Not found.' });
     }
     if (m !== 'GET' && m !== 'HEAD') return send(res, 405, {}, '');
@@ -546,12 +688,15 @@ if (require.main === module) {
     console.log(`Ledger saved in ${server.store.file} (${server.store.kind === 'sqlite' ? 'SQLite' : 'JSON file: use Node 22.5+ for SQLite'})`);
     console.log(SMS_API_KEY ? 'SMS gateway: configured' : 'SMS gateway: key not set (preview only)');
     console.log(WISPR_API_KEY ? `Speech: Wispr Flow API (at most ${WISPR_DAILY_LIMIT} a day)` : "Speech: the browser's own (set WISPR_API_KEY to use Wispr Flow)");
+    if (SPEECH_OFF.length || SPEECH_ORDER.length || VOICE_ORDER.length) console.log(`Speech engines set on this server: off ${SPEECH_OFF.join(', ') || 'none'}; listening order ${SPEECH_ORDER.join(', ') || 'usual'}; speaking order ${VOICE_ORDER.join(', ') || 'usual'}`);
+    console.log(SARVAM_API_KEY && !SPEECH_OFF.includes('sarvam') ? `Sarvam: on (at most ${SARVAM_DAILY_LIMIT} sentences heard and ${SARVAM_DAILY_CHARS} characters spoken a day)` : 'Sarvam: key not set (set SARVAM_API_KEY for a natural Indian voice)');
     if (!ACCESS_PIN && HOST === '127.0.0.1') {
       console.log(`No ACCESS_PIN, so only this computer can open the ledger. For phones on your network, set ACCESS_PIN (${MIN_PIN}+ characters), or ALLOW_NO_PIN=1 on a network you trust.`);
     } else if (!ACCESS_PIN) {
       console.log('No ACCESS_PIN: anyone on this network who opens the app can read and change the ledger. Set ACCESS_PIN to protect it.');
       console.log(`Without a PIN the ledger answers only at localhost and IP addresses${ALLOWED_HOSTS.length ? ' and ' + ALLOWED_HOSTS.join(', ') : ' (add names with ALLOWED_HOSTS)'}.`);
       if (WISPR_API_KEY) console.log('Wispr Flow is on without ACCESS_PIN: anyone who can open the app can use the Wispr Flow credits.');
+      if (SARVAM_API_KEY) console.log('Sarvam is on without ACCESS_PIN: anyone who can open the app can use the Sarvam credit (up to the daily limits).');
     }
   });
   const stop = () => { server.close(); server.store.close(); process.exit(0); };

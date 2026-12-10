@@ -73,7 +73,7 @@ Without Docker:
 
 ```bash
 npm start      # or: npm run dev   (restarts by itself when server code changes)
-npm test   # 337 tests: every language's money words and numbers, parser, ledger, simulated meetings, the accuracy sets, LokOS sheet, group loans, UPI, backups, NGO grading, translations, database, sync and server security
+npm test   # 341 tests: every language's money words and numbers, parser, ledger, simulated meetings, the accuracy sets, LokOS sheet, group loans, UPI, backups, NGO grading, translations, database, sync and server security
 npm run eval   # the accuracy sets: 128 sentences in seven languages (see "Measured, not claimed"); npm run eval:speech scores speech
 npm run test:browser   # 21 browser tests on a phone-sized Chromium (first: npm ci && npx playwright install chromium)
 ```
@@ -130,7 +130,25 @@ Names only need to be entered once, in any script. Baithak compares names by sou
 
 The same phrases in every other language are in Settings → How to speak. Numbers can be digits (including Devanagari or Bengali digits) or words: `paanch sau pachaas` (550), `dedh hazaar` (1,500), `दोन हजार पाचशे` (2,500), `আড়াই হাজার` (2,500), `இரண்டாயிரம்` (2,000), `రెండు వేల ఐదు వందలు` (2,500).
 
-## Speech: Wispr Flow or the browser
+## Speech engines: Wispr Flow, Sarvam or the browser
+
+**Speech engines** (a Settings card that bookkeepers never see: it opens only when the app is opened with `?speech=settings`, e.g. `http://localhost:3000/?speech=settings#/settings`) sets, on each phone, which engines listen and which voice speaks, in order. The first one that is ready is used; when it fails, the next takes over and the bookkeeper is told. Each engine can be moved up or down or turned off with one tap, and the change applies at once, with no new deploy. Under the mic a badge always says what is running, for example "Wispr Flow · Sarvam voice".
+
+| Listening, in the usual order | Needs | Speaking, in the usual order | Needs |
+|---|---|---|---|
+| 1. Wispr Flow | `WISPR_API_KEY` on the server | 1. Sarvam voice (bulbul) | `SARVAM_API_KEY` on the server |
+| 2. Sarvam (saaras:v4) | `SARVAM_API_KEY` on the server | 2. Recorded voice for fixed lines | recordings in `public/clips/` (below) |
+| 3. The phone's own speech recognition | Chrome or Android | 3. The phone's own voice | a voice for the language on the phone |
+
+- **Set by whoever runs the server, for every phone.** In `.env`: `SPEECH_OFF=sarvam,wisprbox` removes engines for everyone (any of `wispr`, `sarvam`, `browser`, `clips`, `phone`, `wisprbox`; the server also refuses a removed `wispr` or `sarvam`, even with its key set), `SPEECH_ORDER=wispr,sarvam,browser` sets the listening order and `VOICE_ORDER=sarvam,clips,phone` the speaking order. Restart the server and every phone follows on its next open; bookkeepers see nothing of it. A phone whose order was changed on the hidden card keeps its own order until "Back to the usual order".
+- **The Wispr Flow typing box.** Without any key, the box under the captions is where the Wispr Flow app types: tap it, speak with Wispr Flow (hold Fn on a Mac, or the Wispr Flow keyboard on a phone) and press Enter. It is marked on the meeting screen, and Settings can turn the marking off.
+- **`?speech=browser`** opens the app with only the phone's own recogniser and voice, whatever the order says. Useful when nothing else may be used.
+- **Keyed engines need the Baithak server** (Docker or `npm start`). The Vercel link is static, so there only the phone's own engines, the Wispr Flow box and the recordings work.
+- **Sarvam's limits.** At most `SARVAM_DAILY_LIMIT` sentences heard (default 300) and `SARVAM_DAILY_CHARS` characters spoken (default 15,000) a day, about ₹12 and ₹45 at Sarvam's pay-as-you-go prices. A reply already spoken is kept on the server for the day and on the phone, so it is paid for once. When Sarvam's credit is used up (its 402 answer) or a limit is reached, the next engine takes over for the rest of the visit. `SARVAM_TTS_MODEL` (default `bulbul:v3`), `SARVAM_SPEAKER` (default `priya`), `SARVAM_STT_MODEL` (default `saaras:v4`) and `SARVAM_STT_MODE` (default `codemix`) can be changed.
+- **Recorded voice.** `SARVAM_API_KEY=... node scripts/make-clips.js` records the lines Baithak says word for word (the voice sample, "Removed the last entry", "Nothing to undo" and a few more) in all seven languages with Sarvam's voice, once, for a few rupees. They then play with no key and offline, also on phones with no Tamil, Bengali or Kannada voice. Lines with names or amounts are not recorded.
+- **Privacy with Sarvam.** For each sentence Sarvam receives the audio, the language and up to 50 member names and SHG words as key terms; for each reply, its words. Nothing else is sent. Leave `SARVAM_API_KEY` unset to send nothing.
+
+### Wispr Flow
 
 Without a key, Baithak uses the browser's own speech recognition (in Chrome, Google's speech service). Wispr Flow gives API keys only to organisations it approves ([quickstart](https://api-docs.wisprflow.ai/quickstart)), so Baithak works fully without one. With `WISPR_API_KEY` set on the server, the meeting mic uses [Wispr Flow](https://api-docs.wisprflow.ai/quickstart) instead:
 
@@ -142,7 +160,7 @@ If Wispr Flow cannot write a sentence down, Baithak asks for it again. After thr
 
 ### Voice notes from WhatsApp
 
-Bookkeepers often get the meeting's numbers as a WhatsApp voice note. With Wispr Flow set up, **Voice note** on the Meeting page takes a recorded file (WhatsApp's Opus, MP3, M4A, WAV and more). On an Android phone with Baithak installed, a voice note can also be shared straight to Baithak from WhatsApp (Share → Baithak). Baithak turns the note into 16 kHz audio on the phone, cuts a long note into pieces of at most 50 seconds, each at the quietest moment so no word is cut in two, has Wispr Flow write each piece down in order, and records every entry as if it had been said into the mic, with the same checks and read-back. Notes up to about 8 minutes are taken.
+Bookkeepers often get the meeting's numbers as a WhatsApp voice note. With Wispr Flow or Sarvam set up, **Voice note** on the Meeting page takes a recorded file (WhatsApp's Opus, MP3, M4A, WAV and more). On an Android phone with Baithak installed, a voice note can also be shared straight to Baithak from WhatsApp (Share → Baithak). Baithak turns the note into 16 kHz audio on the phone, cuts a long note into pieces of at most 50 seconds (28 for Sarvam), each at the quietest moment so no word is cut in two, has Wispr Flow write each piece down in order, and records every entry as if it had been said into the mic, with the same checks and read-back. Notes up to about 8 minutes are taken.
 
 **Privacy.** For each sentence, Wispr Flow receives the audio, the language and, as dictionary words, every member's name (in each script and spelling saved) plus a few SHG words such as *bachat* and *kist*. No balances, phone numbers, notes or other records are sent. A group that does not want its members' names to leave its own server can leave `WISPR_API_KEY` unset.
 
@@ -202,7 +220,7 @@ So 98% of the time Baithak either got it right or asked. **All four wrong entrie
 
 | Layer | What | Run |
 |---|---|---|
-| Unit tests | 337 tests: every language's money words, numbers, attendance and spoken read-back; parser, ledger, simulated meetings, all three accuracy sets, UPI, backups, phone PIN, statements, voice check scoring, LokOS sheet, group loans, repayment schedule, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, rupee formatting, offline files, install manifest, database, sync, and the same security headers on the server and Vercel | `npm test` |
+| Unit tests | 341 tests: every language's money words, numbers, attendance and spoken read-back; parser, ledger, simulated meetings, all three accuracy sets, UPI, backups, phone PIN, statements, voice check scoring, LokOS sheet, group loans, repayment schedule, interest, register, cash count, seals, loan advice, passbooks, sample group, translations, rupee formatting, offline files, install manifest, database, sync, and the same security headers on the server and Vercel | `npm test` |
 | Accuracy sets | 128 sentences in seven languages, scored entry by entry, and the same sentences as speech (above) | `npm run eval` |
 | Browser tests | 54 tests that use the app the way a bookkeeper does, including accessibility (named controls, keyboard, reduced motion) and text contrast in light and dark, on a phone-sized Chromium, against a test server with its own throwaway data | `npm run test:browser` |
 | CI | GitHub Actions runs all three on every push, and checks that `docker compose up` starts and answers on a fresh clone | [`.github/workflows/test.yml`](.github/workflows/test.yml) |
@@ -308,7 +326,8 @@ Each phone also remembers the hash of every closed meeting the first time it see
 
 | Dependency | Used for | If it is unavailable or too costly |
 |---|---|---|
-| Wispr Flow API (optional; keys by approval from Wispr) | speech to text for the mic and voice notes | Baithak uses the browser's own speech recognition; `WISPR_DAILY_LIMIT` caps daily use. Voice notes need Wispr Flow. |
+| Wispr Flow API (optional; keys by approval from Wispr) | speech to text for the mic and voice notes | the next listening engine takes over; `WISPR_DAILY_LIMIT` caps daily use. The Wispr Flow app can still type into the meeting box with no key. |
+| Sarvam AI (optional, pay as you go) | listening, a natural Indian voice for replies, and the recorded fixed lines | the next engine takes over; `SARVAM_DAILY_LIMIT` and `SARVAM_DAILY_CHARS` cap daily use; recorded lines keep playing with no key |
 | Chrome's speech recognition (Google) | speech without Wispr Flow | everything works by typing and tapping |
 | The phone's voices | spoken replies | replies are shown as text, and Baithak says so |
 | SMS gateway (optional) | balance slips by SMS | slips go by WhatsApp instead (free) |
@@ -364,7 +383,8 @@ More detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - `server.js` serves the app with no dependencies:
   - `GET /api/rev` is the cheap check other devices poll. `POST /api/pull` (`{have}`: the fingerprints of the closed meetings the app already holds) returns the ledger with those meetings as stubs; `GET /api/state` returns all of it.
   - `PUT /api/state` saves the ledger (`{baseRev, state}`, with closed meetings the server has sent as stubs); if someone saved first it answers 409 with the newer ledger.
-  - `POST /api/stt` (`{audio, lang}`) sends a sentence's audio to Wispr Flow when `WISPR_API_KEY` is set.
+  - `POST /api/stt` (`{audio, lang, engine}`) sends a sentence's audio to Wispr Flow (`engine` `wispr`, the default) or Sarvam (`sarvam`) when that service's key is set.
+  - `POST /api/tts` (`{text, lang}`) returns a reply read aloud by Sarvam's voice (base64 MP3) when `SARVAM_API_KEY` is set.
   - `POST /api/sms` (`{memberId, lang}`) sends that member's balance slip by SMS if `SMS_API_KEY` and `SMS_API_URL` are set; otherwise the app shows "SMS key not set" and offers WhatsApp.
 
 - `public/tools.js` holds the pure helpers behind UPI links, sealed backups, the phone PIN, statements, the collection list and the voice check; [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has the diagram.

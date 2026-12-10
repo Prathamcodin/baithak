@@ -77,6 +77,8 @@
     note: '<path d="M5 3h10l4 4v14H5Z"/><path d="M15 3v4h4M8.5 12h7M8.5 16h5"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
     down: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    up: '<path d="M6 15l6-6 6 6"/>',
+    dn: '<path d="M6 9l6 6 6-6"/>',
     x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     register: '<rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M9 9v11.5"/><path d="m12.5 15 1.8 1.8 3.4-3.6"/>',
   };
@@ -852,7 +854,7 @@
   // Installing on a phone: Chrome offers it once the app qualifies; the event lets Settings show a button.
   let installPrompt = null;
   const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  fetch('/api/config').then((r) => r.json()).then((c) => { config = c; if (c.wispr && route().page === 'meeting') render(); }).catch(() => {}).then(takeShared);
+  fetch('/api/config').then((r) => r.json()).then((c) => { config = c; if ((c.wispr || c.sarvam || c.speech) && ['meeting', 'settings'].includes(route().page)) render(); }).catch(() => {}).then(takeShared);
   // A voice note shared to Baithak from WhatsApp (Android: Share → Baithak). The service worker keeps
   // the file and opens the app with ?shared=1; it is written down once, then deleted.
   async function takeShared() {
@@ -952,23 +954,165 @@
     try { localStorage.setItem(VOICE_KEY, JSON.stringify(all)); } catch (e) { /* kept for this visit only */ }
   }
   const voiceFor = (lang) => I.pickVoice(voices, lang, chosenVoices()[lang]);
-  function speak(text, always) { // always: the voice sample in Settings plays even with replies switched off
-    if (!text || (!state.speak && !always) || !('speechSynthesis' in window)) return;
+
+  // ---------- speech order (Settings → Speech) ----------
+  // Which engines listen and speak, in which order, kept on this phone. The first one that is ready is
+  // used and the next takes over when it fails. Changing it needs no new deploy: at a demo the order is
+  // switched in seconds. Opening the app with ?speech=browser uses only the phone's own, free ones.
+  const SPEECH_KEY = 'baithak.speech';
+  const LISTENERS = ['wispr', 'sarvam', 'browser'];
+  const SPEAKERS = ['sarvam', 'clips', 'phone'];
+  const sameSet = (a, b) => Array.isArray(a) && a.length === b.length && b.every((x) => a.includes(x));
+  function loadSpeech() {
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem(SPEECH_KEY)); } catch (e) { /* the usual order */ }
+    v = v && typeof v === 'object' ? v : {};
+    return {
+      // null: this phone follows the server's order (SPEECH_ORDER / VOICE_ORDER), or the usual one
+      listen: sameSet(v.listen, LISTENERS) ? v.listen : null,
+      speak: sameSet(v.speak, SPEAKERS) ? v.speak : null,
+      off: v.off && typeof v.off === 'object' ? v.off : {},
+      box: v.box !== false,
+    };
+  }
+  let speech = loadSpeech();
+  function saveSpeech() { try { localStorage.setItem(SPEECH_KEY, JSON.stringify(speech)); } catch (e) { /* kept for this visit */ } }
+  // What whoever runs the server set in .env: engines removed for every phone, and the usual order.
+  const hostOff = (e) => Boolean(config.speech && Array.isArray(config.speech.off) && config.speech.off.includes(e));
+  const withRest = (first, all) => [...(Array.isArray(first) ? first.filter((e) => all.includes(e)) : []), ...all].filter((e, i, a) => a.indexOf(e) === i);
+  const listenOrder = () => speech.listen || withRest(config.speech && config.speech.order, LISTENERS);
+  const voiceOrder = () => speech.speak || withRest(config.speech && config.speech.voiceOrder, SPEAKERS);
+  const wisprBox = () => speech.box && !freeOnly() && !hostOff('wisprbox');
+  const freeOnly = () => /(^|[?&])speech=browser(&|$)/.test(location.search);
+  // The Speech card is not shown to bookkeepers: it opens only with ?speech=settings (for a demo, when the
+  // organisers say which services may be used). The order works the same either way.
+  const speechAdmin = () => /(^|[?&])speech=settings(&|$)/.test(location.search);
+  // Engines that failed (no key, credit used up, three failures in a row) rest for the rest of this visit.
+  const resting = new Set();
+  const canRecord = () => Boolean(navigator.mediaDevices && window.MediaRecorder);
+  const engineName = (e) => (e === 'wispr' ? 'Wispr Flow' : e === 'sarvam' ? 'Sarvam' : tt('eng_browser'));
+  const voiceName = (e) => tt(e === 'sarvam' ? 'voice_sarvam' : e === 'clips' ? 'voice_clips' : 'voice_phone');
+  // Why an engine cannot be used right now ('' when it can).
+  function listenerState(e) {
+    if (freeOnly() && e !== 'browser') return 'st_off';
+    if (hostOff(e)) return 'st_host_off';
+    if (speech.off[`l_${e}`]) return 'st_off';
+    if (e === 'browser') return SR ? '' : 'st_unsupported';
+    if (hasServer === false) return 'st_noserver';
+    if (!config[e]) return 'st_nokey';
+    if (!canRecord()) return 'st_unsupported';
+    return resting.has(`l_${e}`) ? 'st_paused' : '';
+  }
+  function speakerState(e) {
+    if (freeOnly() && e !== 'phone') return 'st_off';
+    if (hostOff(e)) return 'st_host_off';
+    if (speech.off[`s_${e}`]) return 'st_off';
+    if (e === 'phone') return 'speechSynthesis' in window ? '' : 'st_unsupported';
+    if (!(window.AudioContext || window.webkitAudioContext)) return 'st_unsupported';
+    if (e === 'clips') return clipsFor(state.lang) ? '' : 'st_noclips';
+    if (hasServer === false) return 'st_noserver';
+    if (!config.sarvam) return 'st_nokey';
+    return resting.has('s_sarvam') ? 'st_paused' : '';
+  }
+  const pickListener = () => listenOrder().find((e) => !listenerState(e)) || null;
+  // A recording engine (Wispr Flow or Sarvam) for voice notes, in the chosen order.
+  const pickRecorder = () => listenOrder().find((e) => e !== 'browser' && !listenerState(e)) || null;
+  const useWispr = () => pickListener() === 'wispr';
+  const canListen = () => Boolean(pickListener());
+
+  // ---------- speaking ----------
+  // Replies go through the speaking order: Sarvam's natural voice (kept on the phone after the first
+  // time, so a sentence is paid for once), recordings of the fixed lines that ship with the app, then
+  // the phone's own voice. Each one that cannot say this sentence hands it to the next.
+  let audioCtx = null;
+  let playing = null; // the Sarvam or recorded sentence being played
+  let speakSeq = 0; // a newer sentence, or the mic opening, cancels one still being fetched
+  const isSpeaking = () => Boolean(playing) || ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending));
+  function stopVoice() {
+    speakSeq++;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    if (playing) { const p = playing; playing = null; try { p.stop(); } catch (e) { /* already ended */ } }
+  }
+  function spoke() { if (orbMode === 'speaking') setOrb('idle'); if (wantRelisten) { wantRelisten = false; relisten(); } }
+  async function playAudio(bytes, seq) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try {
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      const buf = await audioCtx.decodeAudioData(bytes.slice(0));
+      if (seq !== speakSeq) return true; // something newer took over: nothing more to say
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.onended = () => { if (playing === src) { playing = null; spoke(); } };
+      playing = src;
+      setOrb('speaking');
+      src.start();
+      return true;
+    } catch (e) { return false; }
+  }
+  const b64bytes = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+  // The phone's copy of what Sarvam said. Names and amounts are in it, so it stays on this phone only.
+  const VOICE_CACHE = 'baithak-voice';
+  const voiceUrl = (lang, text) => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return `${location.origin}/__voice/${lang}/${(h >>> 0).toString(36)}-${text.length}`; };
+  async function sarvamVoice(text, lang) {
+    const url = voiceUrl(lang, text);
+    try {
+      const hit = 'caches' in window && await (await caches.open(VOICE_CACHE)).match(url);
+      if (hit) return await hit.arrayBuffer();
+    } catch (e) { /* no phone cache here: ask the server */ }
+    let res = null;
+    try { res = await api('POST', '/api/tts', { text, lang }, 15000); } catch (e) { res = null; }
+    if (res && res.status === 200 && res.data && typeof res.data.audio === 'string') {
+      const bytes = b64bytes(res.data.audio);
+      try { if ('caches' in window) await (await caches.open(VOICE_CACHE)).put(url, new Response(bytes.slice(0), { headers: { 'Content-Type': 'audio/mpeg' } })); } catch (e) { /* plays without being kept */ }
+      return bytes;
+    }
+    // No key, credit used up, today's limit reached or the PIN missing: Sarvam rests for this visit.
+    const st = res ? res.status : 0;
+    if (st === 503 || st === 401 || (st === 429 && res.data && res.data.daily)) { resting.add('s_sarvam'); if (route().page === 'settings') render(); }
+    return null;
+  }
+  // Recordings of the fixed lines (scripts/make-clips.js), listed in clips/manifest.json by their exact words.
+  let clipList = null;
+  const clipsFor = (lang) => Boolean(clipList && clipList[lang] && Object.keys(clipList[lang]).length);
+  fetch('clips/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((m) => { clipList = m && typeof m === 'object' ? m : {}; });
+  async function clipVoice(text, lang) {
+    const file = clipList && clipList[lang] && clipList[lang][text];
+    if (!file || !/^[\w-]+\.mp3$/.test(file)) return null;
+    try { const r = await fetch(`clips/${lang}/${file}`); return r.ok ? await r.arrayBuffer() : null; } catch (e) { return null; }
+  }
+  function phoneVoice(text) {
     const v = voiceFor(state.lang);
     if (!v && voices.length) {
       if (!warnedVoice.has(state.lang)) toast(tt('voice_missing', { lang: I.langInfo(state.lang).native }));
       warnedVoice.add(state.lang);
-      return;
+      return false;
     }
-    speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = v ? v.lang : I.langInfo(state.lang).tts[0];
     if (v) u.voice = v;
     u.rate = I.voiceTone.rate;
     u.pitch = I.voiceTone.pitch;
     u.onstart = () => setOrb('speaking');
-    u.onend = u.onerror = () => { if (orbMode === 'speaking') setOrb('idle'); if (wantRelisten) { wantRelisten = false; relisten(); } };
+    u.onend = u.onerror = spoke;
     speechSynthesis.speak(u);
+    return true;
+  }
+  let lastVoice = '';
+  async function speak(text, always) { // always: the voice sample in Settings plays even with replies switched off
+    if (!text || (!state.speak && !always)) return;
+    stopVoice();
+    const seq = speakSeq;
+    const lang = state.lang;
+    for (const e of voiceOrder()) {
+      if (seq !== speakSeq) return;
+      if (speakerState(e)) continue;
+      if (e === 'phone') { if (phoneVoice(text)) { lastVoice = e; return; } continue; }
+      const bytes = e === 'sarvam' ? await sarvamVoice(text, lang) : await clipVoice(text, lang);
+      if (seq !== speakSeq) return;
+      if (bytes && await playAudio(bytes, seq)) { lastVoice = e; return; }
+    }
   }
 
   // ---------- hands-free ----------
@@ -990,7 +1134,7 @@
     if (!handsLoop) return;
     if (heard) handsMisses = 0;
     else if (++handsMisses >= 2) { stopHands(); return; }
-    if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) wantRelisten = true;
+    if (isSpeaking()) wantRelisten = true;
     else relisten();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') stopHands(); });
@@ -1046,7 +1190,7 @@
   }
   function startListening() {
     if (!SR) return toast(tt('mic_unsupported'));
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    stopVoice();
     const rec = new SR();
     recognizer = rec;
     rec.lang = I.langInfo(state.lang).speech;
@@ -1099,7 +1243,7 @@
       const text = (live.final || live.interim).trim();
       const alts = live.alts || [];
       live.interim = '';
-      if (text) handleText(text, alts);
+      if (text) { heardBy = 'browser'; handleText(text, alts); }
       afterTurn(Boolean(text));
     };
     try { rec.start(); } catch (e) {
@@ -1114,11 +1258,10 @@
     setOrb('listening');
   }
   // ---------- Wispr Flow speech-to-text ----------
-  // When the server has a Wispr Flow key, the mic records the sentence and Wispr Flow writes it down,
-  // with the members' names as dictionary words. Otherwise, or if Wispr Flow fails, the browser listens.
-  let wisprOff = false; // Wispr Flow is not set up, its daily limit is used, or it failed three times in a row
-  let wisprFails = 0;
-  const useWispr = () => Boolean(config.wispr) && !wisprOff && hasServer !== false && Boolean(navigator.mediaDevices && window.MediaRecorder);
+  // When Wispr Flow or Sarvam is first in the listening order (and its key is on the server), the mic
+  // records the sentence and that service writes it down, with the members' names as dictionary words.
+  // If it fails the next one in the order takes over, down to the phone's own recogniser.
+  const fails = {}; // failures in a row, per engine
   let wisprRec = null;
 
   // Any recorded audio -> base64 16 kHz mono 16-bit WAV, the format Wispr Flow takes.
@@ -1169,8 +1312,9 @@
 
   // A long recording (a forwarded WhatsApp voice note) is cut into pieces of at most 50 s, each at the
   // quietest moment between 30 and 50 s, so no word is cut in two. Pieces with no speech are left out.
-  function splitAtPauses(all) {
-    const rate = 16000, win = rate / 50, max = 50 * rate, min = 30 * rate;
+  // Sarvam's quick API takes under 30 seconds, so its pieces are cut between 15 and 28 seconds.
+  function splitAtPauses(all, engine) {
+    const rate = 16000, win = rate / 50, max = (engine === 'sarvam' ? 28 : 50) * rate, min = (engine === 'sarvam' ? 15 : 30) * rate;
     const loud = (a, b) => { let sum = 0; for (let j = a; j < b; j++) sum += all[j] * all[j]; return Math.sqrt(sum / Math.max(1, b - a)); };
     const parts = [];
     let at = 0;
@@ -1187,7 +1331,8 @@
   // A voice note from WhatsApp or the phone's recorder: Wispr Flow writes it down piece by piece and
   // each piece is recorded as if it had been said into the mic.
   async function importVoiceNote(blob) {
-    if (!config.wispr || hasServer === false) { toast(tt('note_needs_wispr')); return; }
+    const engine = pickRecorder();
+    if (!engine) { toast(tt('note_needs_wispr')); return; }
     if (wisprBusy || orbMode === 'listening') { toast(tt('transcribing')); return; }
     wisprBusy = true;
     setOrb('busy');
@@ -1195,14 +1340,14 @@
     paintCaptions();
     const done = () => { wisprBusy = false; if (orbMode === 'busy') setOrb('idle'); live.interim = ''; paintCaptions(); };
     let parts;
-    try { parts = splitAtPauses(await decode16k(blob)); } catch (e) { done(); toast(tt('note_bad')); return; }
-    if (parts.length > 10) { done(); toast(tt('note_long')); return; }
+    try { parts = splitAtPauses(await decode16k(blob), engine); } catch (e) { done(); toast(tt('note_bad')); return; }
+    if (parts.length > (engine === 'sarvam' ? 18 : 10)) { done(); toast(tt('note_long')); return; }
     const texts = [];
     for (let i = 0; i < parts.length; i++) {
       live.interim = tt('note_part', { n: i + 1, of: parts.length });
       paintCaptions();
       let res = null;
-      try { res = await api('POST', '/api/stt', { audio: wavBase64(parts[i]), lang: state.lang }, 30000); } catch (e) { res = null; }
+      try { res = await api('POST', '/api/stt', { audio: wavBase64(parts[i]), lang: state.lang, engine }, 30000); } catch (e) { res = null; }
       const text = res && res.status === 200 && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : null;
       if (text === null) {
         if (res && res.status === 401) askPin(null);
@@ -1218,7 +1363,7 @@
 
   // True while the mic is being opened (the permission prompt may be up): a second tap must not open a second one.
   let micStarting = false;
-  async function startWispr() {
+  async function startRecorded(engine) {
     if (micStarting || wisprRec) return;
     micStarting = true;
     let stream;
@@ -1229,7 +1374,7 @@
     } finally {
       micStarting = false;
     }
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    stopVoice();
     let recorder;
     let ctx;
     let analyser;
@@ -1283,32 +1428,34 @@
       let res = null;
       try {
         const audio = await toWav16k(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-        res = await api('POST', '/api/stt', { audio, lang: state.lang }, 25000);
+        res = await api('POST', '/api/stt', { audio, lang: state.lang, engine }, 25000);
       } catch (e) { res = null; }
       wisprBusy = false;
       if (orbMode === 'busy') setOrb('idle');
       live.interim = '';
       const text = res && res.status === 200 && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : null;
-      if (text) { wisprFails = 0; handleText(text, []); return afterTurn(true); }
+      if (text) { fails[engine] = 0; heardBy = engine; handleText(text, []); return afterTurn(true); }
       paintCaptions();
       stopHands(); // a failed transcription ends the loop: she decides when to try again
-      if (text === '') { wisprFails = 0; return micError('no-speech', true); }
+      if (text === '') { fails[engine] = 0; return micError('no-speech', true); }
       const status = res ? res.status : 0;
       if (status === 401) {
         askPin(null);
         if (askingPin) return; // the PIN form is open; after it the sentence is said again
       }
-      // A failure now and then (a slow network, a busy server) only asks to say it again. The phone's own
-      // recogniser takes over for the rest of this visit when Wispr Flow is not set up, its daily limit is
-      // used, the PIN is not given, or it failed three times in a row.
-      wisprFails++;
-      if (SR && (status === 503 || status === 401 || (status === 429 && res.data && res.data.daily) || wisprFails >= 3)) {
-        wisprOff = true;
-        toast(tt('wispr_failed'));
+      // A failure now and then (a slow network, a busy server) only asks to say it again. The next engine
+      // in the order takes over for the rest of this visit when this one has no key or credit, its daily
+      // limit is used, the PIN is not given, or it failed three times in a row.
+      fails[engine] = (fails[engine] || 0) + 1;
+      if (status === 503 || status === 401 || (status === 429 && res.data && res.data.daily) || fails[engine] >= 3) {
+        resting.add(`l_${engine}`);
+        const next = pickListener();
+        if (next) toast(tt('listen_switched', { from: engineName(engine), to: engineName(next) }));
+        else toast(tt('listen_none'));
         render();
         return;
       }
-      toast(tt('wispr_retry'));
+      toast(tt('stt_retry', { name: engineName(engine) }));
     };
     try { recorder.start(250); } catch (e) {
       clearInterval(watch);
@@ -1322,7 +1469,14 @@
     setOrb('listening');
   }
   let micAt = 0; // when the mic opened for the sentence being said: the field-test numbers time each spoken entry
-  const startMic = () => { if (wisprBusy) return undefined; micAt = Date.now(); return useWispr() ? startWispr() : startListening(); };
+  let heardBy = ''; // the engine that wrote down the last sentence, shown under the mic
+  const startMic = () => {
+    if (wisprBusy) return undefined;
+    const engine = pickListener();
+    if (!engine) { toast(tt('listen_none')); return undefined; }
+    micAt = Date.now();
+    return engine === 'browser' ? startListening() : startRecorded(engine);
+  };
 
   // Tap to talk (it stops after a pause), or hold and let go when finished. A key press works as a tap.
   function bindHold(btn) {
@@ -1352,7 +1506,7 @@
     if (micStarting) return; // the mic is still opening
     if (orbMode === 'listening' && wisprRec) { stopHands(); wisprRec.stop(); return; }
     if (orbMode === 'listening' && recognizer) { stopHands(); try { recognizer.stop(); } catch (e) { /* ignore */ } return; }
-    if (orbMode === 'speaking' && handsLoop) { stopHands(); if ('speechSynthesis' in window) speechSynthesis.cancel(); setOrb('idle'); return; }
+    if (orbMode === 'speaking' && handsLoop) { stopHands(); stopVoice(); setOrb('idle'); return; }
     handsLoop = handsFree;
     handsMisses = 0;
     if (!state.group.members.length) { location.hash = '#/meeting'; return; }
@@ -1397,7 +1551,7 @@
   function listenOnce(onText, onState) {
     if (!SR) return toast(tt('mic_unsupported'));
     if (onceRec || orbMode === 'listening') return; // already listening
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    stopVoice();
     const rec = new SR();
     onceRec = rec;
     rec.lang = I.langInfo(state.lang).speech;
@@ -2389,6 +2543,14 @@
     </section>`;
   }
 
+  // Under the mic: which engine is listening and which voice answers, so what is running is never a guess.
+  function engineBadge() {
+    const l = pickListener();
+    if (!l) return '';
+    const v = voiceOrder().find((e) => e !== 'clips' && !speakerState(e)) || '';
+    const title = [tt('heard_by', { name: engineName(heardBy || l) }), v ? voiceName(v) : ''].filter(Boolean).join(' · ');
+    return `<div class="engine-badge" title="${esc(title)}">${icon(l === 'browser' ? 'mic' : 'spark')}${esc(engineName(l))}${v ? ` · ${esc(voiceName(v))}` : ''}</div>`;
+  }
   function meetingPage() {
     if (!state.group.members.length) {
       return {
@@ -2435,16 +2597,17 @@
             </div>
             <button class="gpill" id="studioLang">${icon('globe')}${esc(info.native)}</button>
           </div>
-          <button class="mic" id="orb" aria-label="${esc(tt('tap_speak'))}" ${SR || useWispr() ? '' : 'disabled'}>
+          <button class="mic" id="orb" aria-label="${esc(tt('tap_speak'))}" ${canListen() ? '' : 'disabled'}>
             <span class="mic-ring"></span><span class="mic-ring r2"></span><span class="mic-ring r3"></span>
             <span class="mic-core"><span class="ic-mic">${icon('mic')}</span><span class="mic-bars"><i></i><i></i><i></i><i></i><i></i></span></span>
           </button>
           <div class="orb-status" id="orbStatus">${esc(tt('tap_speak'))}</div>
-          <div class="orb-hint" title="${esc(tt('hold_hint'))}">${SR || useWispr() ? esc(tt('speak_prompt')) + (matchMedia('(pointer: fine)').matches ? ' · Ctrl + Space' : '') : esc(tt('mic_unsupported'))}</div>
-          ${useWispr() ? `<div class="engine-badge" title="${esc(tt('wispr_on'))}">${icon('spark')}Wispr Flow</div>` : ''}
-          ${handsFree && (SR || useWispr()) ? `<div class="engine-badge">${icon('mic')}${esc(tt('hands_free_badge'))}</div>` : ''}
+          <div class="orb-hint" title="${esc(tt('hold_hint'))}">${canListen() ? esc(tt('speak_prompt')) + (matchMedia('(pointer: fine)').matches ? ' · Ctrl + Space' : '') : esc(tt(SR ? 'listen_none' : 'mic_unsupported'))}</div>
+          ${engineBadge()}
+          ${handsFree && canListen() ? `<div class="engine-badge">${icon('mic')}${esc(tt('hands_free_badge'))}</div>` : ''}
           <div class="captions" id="captions"></div>
-          <form class="composer" id="composer"><input id="composerInput" autocomplete="off" placeholder="${esc(tt('type_placeholder'))}" aria-label="${esc(tt('type_placeholder'))}"><button aria-label="${esc(tt('add'))}">${icon('send')}</button></form>
+          ${wisprBox() ? `<label class="wispr-label" for="composerInput">${icon('spark')}<span>${esc(tt('wispr_box_hint'))}</span></label>` : ''}
+          <form class="composer${wisprBox() ? ' wispr-box' : ''}" id="composer"><input id="composerInput" autocomplete="off" placeholder="${esc(tt('type_placeholder'))}" aria-label="${esc(tt('type_placeholder'))}"><button aria-label="${esc(tt('add'))}">${icon('send')}</button></form>
           <div class="say-label">${esc(tt('try_saying'))}</div>
           <div class="says">${I.samples(state.lang, state.group, s).filter(Boolean).map((p) => `<button class="say" data-say="${esc(p)}">${esc(p)}</button>`).join('')}</div>
           <div class="studio-actions">
@@ -2452,7 +2615,7 @@
             ${state.meeting.batches.length
     ? `<button class="btn glass" data-cmd="undo">${icon('undo')}<span>${esc(tt('undo'))}</span></button>`
     : `<button class="btn glass" id="cancelMeeting">${icon('x')}<span>${esc(tt('cancel_meeting'))}</span></button>`}
-            ${config.wispr && hasServer !== false ? `<label class="btn glass note-btn" title="${esc(tt('note_hint'))}">${icon('wave')}<span>${esc(tt('note_btn'))}</span><input type="file" id="noteFile" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.amr,.webm" hidden></label>` : ''}
+            ${pickRecorder() ? `<label class="btn glass note-btn" title="${esc(tt('note_hint'))}">${icon('wave')}<span>${esc(tt('note_btn'))}</span><input type="file" id="noteFile" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.amr,.webm" hidden></label>` : ''}
           </div>
         </div>
         <div class="side-col">
@@ -3213,6 +3376,65 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
+  // Settings → Speech: the listening and speaking orders, each engine on or off, and the Wispr Flow box.
+  function speechCardHtml() {
+    const rows = (kind, list, name, why) => list.map((e, i) => {
+      const off = Boolean(speech.off[`${kind}_${e}`]);
+      const st = why(e);
+      return `<li class="order-row${st ? ' dim' : ''}">
+        <span class="order-n" aria-hidden="true">${i + 1}</span>
+        <b class="order-name">${esc(name(e))}</b>
+        <small class="order-st${st ? '' : ' ok'}"><span class="dotc"></span>${esc(tt(st || 'st_ready'))}</small>
+        <span class="order-act">
+          <button type="button" class="icon-btn sm" data-move="${kind}:${e}:-1" aria-label="${esc(tt('move_up', { name: name(e) }))}"${i === 0 ? ' disabled' : ''}>${icon('up')}</button>
+          <button type="button" class="icon-btn sm" data-move="${kind}:${e}:1" aria-label="${esc(tt('move_down', { name: name(e) }))}"${i === list.length - 1 ? ' disabled' : ''}>${icon('dn')}</button>
+          <button type="button" class="switch" role="switch" data-eng="${kind}_${e}" aria-checked="${!off && !hostOff(e)}" aria-label="${esc(tt('use_engine', { name: name(e) }))}"${hostOff(e) ? ' disabled' : ''}></button>
+        </span>
+      </li>`;
+    }).join('');
+    return `<section class="card mt" id="speechCard">
+      <div class="card-head"><div><h3>${esc(tt('speech_title'))}</h3><p class="hint">${esc(tt('speech_sub'))}</p></div>${icon('wave')}</div>
+      ${freeOnly() ? `<div class="status-line off"><span class="dotc"></span>${esc(tt('speech_forced'))}</div>` : ''}
+      <div class="speech-cols">
+        <div><h4 class="order-h">${icon('mic')}${esc(tt('listen_head'))}</h4><ol class="order">${rows('l', listenOrder(), engineName, listenerState)}</ol></div>
+        <div><h4 class="order-h">${icon('sound')}${esc(tt('speak_head'))}</h4><ol class="order">${rows('s', voiceOrder(), voiceName, speakerState)}</ol></div>
+      </div>
+      ${hostOff('wisprbox') ? '' : `<div class="switch-row mt"><span><span style="font-weight:600">${esc(tt('wispr_box'))}</span><small class="hint" style="display:block">${esc(tt('wispr_box_sub'))}</small></span><button class="switch" id="speechBox" role="switch" aria-checked="${speech.box}" aria-label="${esc(tt('wispr_box'))}"></button></div>`}
+      <div class="btn-row mt"><button type="button" class="btn ghost sm" id="speechReset">${icon('undo')}${esc(tt('speech_reset'))}</button></div>
+    </section>`;
+  }
+  function bindSpeechCard(v) {
+    const changed = (focusSel) => {
+      saveSpeech();
+      render();
+      const el = focusSel && document.querySelector(focusSel);
+      if (el) el.focus({ preventScroll: true }); // the keyboard stays on the control that was used
+    };
+    v.querySelectorAll('[data-move]').forEach((b) => {
+      b.onclick = () => {
+        const [kind, e, step] = b.dataset.move.split(':');
+        if (kind === 'l' && !speech.listen) speech.listen = [...listenOrder()]; // this phone now keeps its own order
+        if (kind === 's' && !speech.speak) speech.speak = [...voiceOrder()];
+        const list = kind === 'l' ? speech.listen : speech.speak;
+        const at = list.indexOf(e), to = at + Number(step);
+        if (at < 0 || to < 0 || to >= list.length) return;
+        list.splice(at, 1);
+        list.splice(to, 0, e);
+        changed(`[data-move="${kind}:${e}:${step}"]:not([disabled])`);
+      };
+    });
+    v.querySelectorAll('[data-eng]').forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.eng;
+        if (speech.off[k]) delete speech.off[k]; else speech.off[k] = true;
+        resting.delete(k); // turned back on: try it again
+        if (k.startsWith('l_')) fails[k.slice(2)] = 0;
+        changed(`[data-eng="${k}"]`);
+      };
+    });
+    if ($('speechBox')) $('speechBox').onclick = () => { speech.box = !speech.box; changed('#speechBox'); };
+    $('speechReset').onclick = () => { speech = { listen: null, speak: null, off: {}, box: true }; resting.clear(); changed('#speechReset'); };
+  }
   function settingsPage() {
     const info = I.langInfo(state.lang);
     const voice = voiceFor(state.lang);
@@ -3246,7 +3468,8 @@
             <button type="button" class="btn ghost sm" id="voiceListen">${icon('sound')}${esc(tt('voice_listen'))}</button>
           </div>` : ''}
           <div class="status-line${SR ? '' : ' off'}"><span class="dotc"></span>${esc(tt(SR ? 'mic_ready' : 'mic_unsupported'))}</div>
-          ${useWispr() || SR ? `<p class="hint privacy-note">${esc(tt(useWispr() ? 'privacy_wispr' : 'privacy_browser'))}</p>` : ''}
+          ${canListen() ? `<p class="hint privacy-note">${esc(tt(useWispr() ? 'privacy_wispr' : 'privacy_browser'))}</p>` : ''}
+          ${!listenerState('sarvam') || !speakerState('sarvam') ? `<p class="hint privacy-note">${esc(tt('privacy_sarvam'))}</p>` : ''}
           <div class="mic-test">
             <button class="btn ghost sm" id="testMic" ${SR ? '' : 'disabled'}>${icon('mic')}${esc(tt('test_mic'))}</button>
             <p class="hint">${esc(tt('test_mic_sub'))}</p>
@@ -3258,6 +3481,7 @@
           <div class="seg" id="themeSeg"><button data-t="light" class="${theme === 'light' ? 'on' : ''}">${icon('sun')} ${esc(tt('light'))}</button><button data-t="dark" class="${theme === 'dark' ? 'on' : ''}">${icon('moon')} ${esc(tt('dark'))}</button></div>
         </div>
       </section>
+      ${speechAdmin() ? speechCardHtml() : ''}
       <section class="card mt">
         <div class="card-head"><h3>${esc(tt('group_settings'))}</h3>${icon('users')}</div>
         <form class="form" id="groupForm">
@@ -3306,7 +3530,7 @@
           $('voiceSelect').onchange = () => { chooseVoice(state.lang, $('voiceSelect').value); speak(tt('voice_sample'), true); };
           $('voiceListen').onclick = () => speak(tt('voice_sample'), true);
         }
-        $('speakSwitch').onclick = () => { state.speak = !state.speak; if (!state.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
+        $('speakSwitch').onclick = () => { state.speak = !state.speak; if (!state.speak) stopVoice(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
         $('handsSwitch').onclick = () => {
           handsFree = !handsFree;
           try { localStorage.setItem(HANDS_KEY, handsFree ? 'on' : 'off'); } catch (e) { /* kept for this visit */ }
@@ -3320,6 +3544,7 @@
           save();
           render();
         };
+        if ($('speechCard')) bindSpeechCard(v);
         v.querySelectorAll('#themeSeg [data-t]').forEach((b) => { b.onclick = () => { setTheme(b.dataset.t); render(); }; });
         $('csvBtn2').onclick = downloadCsv;
         if ($('installBtn')) {
@@ -4490,7 +4715,7 @@
 
   // ---------- global controls ----------
   $('langBtn').onclick = openLangPicker;
-  $('speakBtn').onclick = () => { state.speak = !state.speak; if (!state.speak && 'speechSynthesis' in window) speechSynthesis.cancel(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
+  $('speakBtn').onclick = () => { state.speak = !state.speak; if (!state.speak) stopVoice(); save(); render(); toast(tt(state.speak ? 'replies_on' : 'replies_off')); };
   // Theme switch spreads out as a circle from the button (Skiper UI "Theme toggle btn", skiper26), using the
   // browser's View Transitions. Browsers without them, and reduced motion, just switch.
   $('themeBtn').onclick = () => {

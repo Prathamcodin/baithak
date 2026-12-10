@@ -111,8 +111,8 @@ async function fakeService(reply) {
     req.on('end', () => {
       let body = null;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { /* not JSON */ }
-      seen.push({ auth: req.headers.authorization, body });
-      const [status, data] = reply(body, seen.length);
+      seen.push({ auth: req.headers.authorization, key: req.headers['api-subscription-key'], path: req.url, raw: Buffer.concat(chunks).toString('latin1'), body });
+      const [status, data] = reply(body, seen.length, req.url);
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
     });
