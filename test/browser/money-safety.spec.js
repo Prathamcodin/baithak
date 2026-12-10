@@ -27,6 +27,18 @@ test('a large amount waits for a clear yes, and going on without one takes it ou
   await expect.poll(async () => (await serverState(request)).meeting.batches.length).toBe(3);
 });
 
+test('a large amount still waiting for its yes is asked again after the app is reloaded', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await say(page, 'Rekha 6000 bachat');
+  await expect(lastApp(page)).toContainText('large amount');
+  await page.reload(); // the phone restarted the page before anyone answered
+  await expect(lastApp(page)).toContainText('large amount');
+  await expect(lastApp(page).locator('[data-confirm="no"]')).toBeVisible();
+  await say(page, 'nahi');
+  await expectCash(page, 4200);
+});
+
 test('a payment said with "UPI se" is in the bank, not counted in the cash box', async ({ page, request }) => {
   await useLanguage(page, 'en');
   await startMeeting(page);

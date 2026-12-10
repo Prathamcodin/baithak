@@ -276,7 +276,15 @@
   let storedSigs = {}; // closed meetings written on this device: id -> fingerprint of what was written
   let embeddedSync = null;
   const loadedSigs = new Map(); // meeting read from this device -> { sig, id, date } stored with it
-  const loaded = repair(load());
+  const raw = load();
+  // A large amount still waiting for its yes when the app was closed or reloaded: asked again below
+  // (repair() drops the question from the feed, and without this the amount would stand with no yes).
+  const bigWaiting = (() => {
+    const f = raw && Array.isArray(raw.feed) ? raw.feed[raw.feed.length - 1] : null;
+    const n = f && f.batchId && Array.isArray(f.notes) ? f.notes.find((x) => x && x.code === 'big_q') : null;
+    return n ? { id: f.batchId, note: n } : null;
+  })();
+  const loaded = repair(raw);
   // A fingerprint read with a meeting is used only if repair() left the meeting as it was written.
   if (loaded) for (const h of loaded.history) {
     const k = loadedSigs.get(h);
@@ -1632,6 +1640,10 @@
   // yes (it stays) or no (it is removed). Saying the next entry instead counts as a yes.
   let pendingConfirm = null; // id of the sentence waiting for a yes or no
   let pendingBig = null; // the same, when it holds a large amount: going on without a yes takes it out
+  if (bigWaiting && state.meeting.batches.some((b) => b.id === bigWaiting.id)) {
+    const f = state.feed.find((x) => x.batchId === bigWaiting.id);
+    if (f) { f.notes = [...(f.notes || []), bigWaiting.note]; pendingConfirm = bigWaiting.id; pendingBig = bigWaiting.id; }
+  }
   let pendingNick = null; // { id, nick }: a nickname said aloud, waiting for a yes
   let entryMs = null; // how long the sentence took from the mic opening, for the field-test numbers
   function record(text, parsed, ask) {
