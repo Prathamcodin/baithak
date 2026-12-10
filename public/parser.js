@@ -726,6 +726,7 @@
   const AFTER_NUMBER = { so: 'sau', sow: 'sau', saw: 'sau', sao: 'sau', sav: 'sau', soo: 'sau', सो: 'सौ', साव: 'सौ', सव: 'सौ', सौं: 'सौ', सों: 'सौ',
     hajaa: 'hazaar', हजा: 'हजार', हज़ा: 'हजार', হাজা: 'হাজার' };
   let afterNumberN = null;
+  const NAME_MARKERS_N = new Set(['ne', 'ko', 'ka', 'ki', 'ke', 'la', 'ni', 'ji', 'didi', 'bai', 'ने', 'को', 'का', 'की', 'के', 'ला', 'नी', 'ने', 'जी', 'दीदी', 'बाई', 'ची', 'चा', 'चे', 'ಅವರು', 'గారు', 'அவர்கள்'].map((w) => normalizeWord(w)));
   let knownN = null;
   function knownWords() {
     if (knownN) return knownN;
@@ -755,8 +756,14 @@
     }
     // Any word some list already understands is left alone ("परत", paid back, is not "bachat").
     const known = (t) => isNumberToken(t) || matchKeyword(t) || knownWords().has(t) || matchName(t, index);
+    // A woman not yet in the group may have a name that sounds like a money word: Sudha (sood, interest),
+    // Rina (rin, loan), Kanta (kantu, instalment). A word followed by a name marker ("Sudha ne", "रीना को"),
+    // or said first when the sentence already has its money word ("Sudha 500 bachat"), may be her name, and is
+    // left alone so she can be added.
+    const sentenceHasMoney = tokens.some((t) => matchKeyword(t));
+    const maybeName = (i) => NAME_MARKERS_N.has(tokens[i + 1]) || (i === 0 && sentenceHasMoney);
     for (let i = 0; i < tokens.length; i++) {
-      if (known(tokens[i])) continue;
+      if (known(tokens[i]) || maybeName(i)) continue;
       const w = soundWord(tokens[i]);
       if (w) tokens[i] = w;
     }
