@@ -44,9 +44,16 @@ test('no page has an inline script or event handler, which the policy would bloc
   }
 });
 
-test('on Vercel the service worker is always checked for a new version, and there is no ledger API', () => {
+test('on Vercel the service worker is always checked for a new version, and there is no ledger API, only speech', () => {
   const sw = vercel.headers.find((h) => h.source === '/sw.js').headers;
   assert.deepEqual(sw, [{ key: 'Cache-Control', value: 'no-cache' }]);
-  assert.deepEqual(vercel.rewrites, [{ source: '/api/:path*', destination: '/no-server.json' }]);
+  // Speech (Sarvam, Wispr Flow) runs in small functions that keep the keys; every other /api/ path,
+  // the ledger included, answers "no server", so the phone keeps the books.
+  const speech = ['config', 'stt', 'tts'];
+  assert.deepEqual(vercel.rewrites, [
+    ...speech.map((r) => ({ source: `/api/${r}`, destination: `/api/${r}` })),
+    { source: '/api/:path*', destination: '/no-server.json' },
+  ]);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'api')).sort(), speech.map((r) => `${r}.js`), 'no function for the ledger');
   assert.ok(fs.existsSync(path.join(ROOT, 'public', 'no-server.json')));
 });

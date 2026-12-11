@@ -3,6 +3,18 @@
   "outputDirectory": "public",
   "rewrites": [
     {
+      "source": "/api/config",
+      "destination": "/api/config"
+    },
+    {
+      "source": "/api/stt",
+      "destination": "/api/stt"
+    },
+    {
+      "source": "/api/tts",
+      "destination": "/api/tts"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/no-server.json"
     }
@@ -63,5 +75,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 30
+    }
+  }
 }

@@ -2,7 +2,7 @@
 // once the organisers say what may be used), the Wispr Flow typing box, and the speaking chain:
 // Sarvam's voice first, then the phone's own when Sarvam has no key or credit.
 const { test, expect } = require('@playwright/test');
-const { reset, open, useLanguage, startMeeting, say } = require('./helpers.js');
+const { reset, open, useLanguage, startMeeting, say, expectCash, wavNote } = require('./helpers.js');
 const { wav } = require('../helpers.js');
 
 // The server answers as if it had a Sarvam key; /api/tts gives a short sound or, with credit used up, 503.
@@ -136,4 +136,31 @@ test('what the server sets in .env reaches every phone: the order, and engines r
   await expect(wispr).toContainText('Removed on the server');
   await expect(wispr.getByRole('switch')).toBeDisabled();
   await expect(page.locator('#speechBox')).toHaveCount(0);
+});
+
+// The live site on Vercel: no ledger server (the phone keeps the books), but small functions that hold the
+// Sarvam key. Sarvam must still listen there, and get the group's names, since that host has no ledger.
+test('a host with no ledger but a Sarvam key (Vercel): Sarvam listens, with the members\u2019 names sent along', async ({ page }) => {
+  const heard = [];
+  // The group is on this phone already (it came from a server once); from now on the host has no ledger.
+  await useLanguage(page, 'en');
+  await page.route('**/api/config', (route) => route.fulfill({ json: { server: false, smsConfigured: false, storage: 'device', pinRequired: false, wispr: false, sarvam: true, speech: { off: [], order: [], voiceOrder: [] } } }));
+  await page.route(/\/api\/(pull|state|rev)/, (route) => route.fulfill({ status: 405, body: '' }));
+  await page.route('**/api/tts', (route) => route.fulfill({ status: 503, json: { error: 'Sarvam key not set.' } }));
+  await page.route('**/api/stt', (route) => {
+    heard.push(route.request().postDataJSON());
+    return route.fulfill({ json: { text: heard.length === 1 ? 'Sunita 100 bachat' : 'Rekha 500 kist', engine: 'sarvam' } });
+  });
+  await page.reload();
+  await startMeeting(page);
+  await expect(page.locator('#syncPill')).toHaveClass(/s-local/, { timeout: 15000 });
+  await expect(page.locator('.engine-badge').first()).toHaveText(/^Sarvam/);
+  await page.locator('#noteFile').setInputFiles({ name: 'note.wav', mimeType: 'audio/wav', buffer: wavNote(70, 16000, 1) });
+  await expect(page.locator('#feed')).toContainText('Rekha', { timeout: 20000 });
+  expect(heard.length).toBeGreaterThan(0);
+  for (const sent of heard) {
+    expect(sent.engine).toBe('sarvam');
+    expect(sent.words).toEqual(expect.arrayContaining(['Sunita', 'Rekha']));
+  }
+  await expect(page.locator('#syncPill')).toHaveClass(/s-local/);
 });

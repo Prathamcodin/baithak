@@ -164,7 +164,16 @@ function clientKey(req, trustProxy) {
   const peer = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/i, '');
   const fwd = trustProxy && PROXY_PEER.test(peer) && req.headers['x-forwarded-for'];
   const last = fwd ? String(fwd).split(',').pop().trim() : '';
-  let ip = String(net.isIP(last) ? last : req.socket.remoteAddress || '').trim().toLowerCase().replace(/%.*$/, ''); // junk falls back to the socket
+  return ipKey(net.isIP(last) ? last : req.socket.remoteAddress); // junk falls back to the socket
+}
+// On Vercel the platform itself sets X-Real-IP and X-Forwarded-For (a phone cannot put its own there),
+// so the speech limits count each phone, not the platform's proxy.
+function platformClient(req) {
+  const given = String(req.headers['x-real-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0]).trim();
+  return ipKey(net.isIP(given) ? given : req.socket && req.socket.remoteAddress);
+}
+function ipKey(raw) {
+  let ip = String(raw || '').trim().toLowerCase().replace(/%.*$/, '');
   if (/^::ffff:\d+\.\d+\.\d+\.\d+$/.test(ip)) ip = ip.slice(7); // an IPv4 address written the IPv6 way
   if (!ip.includes(':')) return ip || '?';
   const [head, tail] = ip.split('::');
@@ -239,11 +248,13 @@ function wavSeconds(buf) {
 
 // Members' names (every script and nickname) and the SHG money words: sent as dictionary words, so
 // the recogniser spells them the way the ledger has them.
-function speechWords(store, max) {
+// Without a ledger here (speech only, on Vercel) the phone sends its members' names along instead.
+function speechWords(store, max, sent) {
   const live = store.live();
   const names = [];
   for (const m of (live && live.group.members) || []) names.push(m.name, ...Object.values(m.names || {}), ...(m.aliases || []));
-  return [...new Set([...names, ...SHG_WORDS].filter((w) => typeof w === 'string' && w))].slice(0, max);
+  const fromPhone = Array.isArray(sent) ? sent.slice(0, 300).filter((w) => typeof w === 'string').map((w) => w.trim()).filter((w) => w.length <= 64) : [];
+  return [...new Set([...names, ...fromPhone, ...SHG_WORDS].filter((w) => typeof w === 'string' && w))].slice(0, max);
 }
 const bcp47 = (lang) => `${lang}-IN`;
 
@@ -290,12 +301,12 @@ async function handleStt(ctx, req, res) {
   const lang = LANG_CODES.includes(body.lang) ? body.lang : 'hi';
   if (engine === 'sarvam') {
     limits.sarvamHeard++;
-    return sarvamStt(ctx, res, wav, lang);
+    return sarvamStt(ctx, res, wav, lang, body.words);
   }
   limits.sttCount++;
   // People mix English into every language here ("Sunita 100 saving"), so English is always allowed.
   const language = lang === 'en' ? ['en', 'hi'] : [lang, 'en'];
-  const dictionary = speechWords(store, 300);
+  const dictionary = speechWords(store, 300, body.words);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20000);
   try {
@@ -331,13 +342,13 @@ function keyRefused(res, service, status) {
 
 // Sarvam speech-to-text: the same checked WAV, the language, and up to 50 names and money words as key
 // terms (Sarvam's limit), so names come back spelled the way the ledger has them.
-async function sarvamStt(ctx, res, wav, lang) {
+async function sarvamStt(ctx, res, wav, lang, sent) {
   const form = new FormData();
   form.append('file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
   form.append('model', ctx.sarvam.sttModel);
   form.append('mode', ctx.sarvam.sttMode);
   form.append('language_code', bcp47(lang));
-  const terms = speechWords(ctx.store, 50).filter((w) => w.length <= 64);
+  const terms = speechWords(ctx.store, 50, sent).filter((w) => w.length <= 64);
   if (terms.length && /v4/.test(ctx.sarvam.sttModel)) form.append('keyterms', JSON.stringify(terms));
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 20000);
@@ -598,15 +609,10 @@ function lastMeetingDate(ctx) {
   return date;
 }
 
-function createServer(opts) {
-  const o = opts || {};
-  const store = o.store || openStore(DATA_DIR);
-  const pin = o.pin !== undefined ? o.pin : ACCESS_PIN;
-  const allowedHosts = o.allowedHosts || ALLOWED_HOSTS;
-  const trustProxy = o.trustProxy !== undefined ? o.trustProxy : TRUST_PROXY;
+// The speech engines and their keys, limits and order, the same for the full server and the speech-only one.
+function speechSetup(o) {
   const speechOff = o.speechOff ? nameList(o.speechOff.join(','), SPEECH_NAMES) : SPEECH_OFF;
-  const ctx = {
-    store,
+  return {
     speech: { off: speechOff, order: o.speechOrder || SPEECH_ORDER, voiceOrder: o.voiceOrder || VOICE_ORDER },
     wispr: { key: speechOff.includes('wispr') ? '' : o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
     sarvam: {
@@ -617,6 +623,49 @@ function createServer(opts) {
       sttModel: SARVAM_STT_MODEL, sttMode: SARVAM_STT_MODE, ttsModel: SARVAM_TTS_MODEL, speaker: SARVAM_SPEAKER,
     },
     ttsCache: new Map(),
+  };
+}
+
+// Speech alone, with no ledger: for static hosting that runs small functions (api/*.js on Vercel). The
+// phone keeps the books; only Wispr Flow and Sarvam go through here, so their keys stay off the phone.
+// /api/config says "no server" for the ledger (the phone then keeps it) and which engines have a key.
+function speechOnly(opts) {
+  const o = opts || {};
+  const ctx = {
+    store: { live: () => null },
+    ...speechSetup(o),
+    limits: { stt: new Map(), sttDay: '', sttCount: 0, tts: new Map(), sarvamDay: '', sarvamHeard: 0, sarvamChars: 0 },
+    client: o.client || ((req) => clientKey(req, false)),
+  };
+  async function handle(req, res, route) {
+    const m = req.method;
+    if (route === 'config') {
+      if (m !== 'GET' && m !== 'HEAD') return sendJson(res, 405, { error: 'Use GET.' });
+      return sendJson(res, 200, { server: false, smsConfigured: false, storage: 'device', pinRequired: false, wispr: Boolean(ctx.wispr.key), sarvam: Boolean(ctx.sarvam.key), speech: ctx.speech });
+    }
+    if (route !== 'stt' && route !== 'tts') return sendJson(res, 404, { error: 'Not found.' });
+    if (m !== 'POST') return sendJson(res, 405, { error: 'Use POST.' });
+    if (!isJson(req)) return sendJson(res, 415, { error: 'Send JSON.' });
+    // Only the app's own page may spend the credit: another site cannot from a visitor's browser.
+    if (!sameOrigin(req, false)) return sendJson(res, 403, { error: 'Speech must come from the Baithak app itself.' });
+    return route === 'stt' ? handleStt(ctx, req, res) : handleTts(ctx, req, res);
+  }
+  return (req, res, route) => handle(req, res, route).catch((e) => {
+    console.error(e);
+    if (!res.headersSent) sendJson(res, 500, { error: 'Something went wrong.' });
+    else res.destroy();
+  });
+}
+
+function createServer(opts) {
+  const o = opts || {};
+  const store = o.store || openStore(DATA_DIR);
+  const pin = o.pin !== undefined ? o.pin : ACCESS_PIN;
+  const allowedHosts = o.allowedHosts || ALLOWED_HOSTS;
+  const trustProxy = o.trustProxy !== undefined ? o.trustProxy : TRUST_PROXY;
+  const ctx = {
+    store,
+    ...speechSetup(o),
     sms: { key: o.smsKey !== undefined ? o.smsKey : SMS_API_KEY, url: o.smsUrl !== undefined ? o.smsUrl : SMS_API_URL },
     limits: { pinFails: new Map(), pinFailsAll: new Map(), pinGood: new Map(), stt: new Map(), sttDay: '', sttCount: 0, tts: new Map(), sarvamDay: '', sarvamHeard: 0, sarvamChars: 0, sms: new Map(), saves: new Map(), checks: new Map() },
     passbookKey: o.passbookKey || envKey(PASSBOOK_KEY) || passbookKey(o.store ? o.keyDir : (o.keyDir || DATA_DIR)),
@@ -764,4 +813,4 @@ if (require.main === module) {
   process.on('SIGTERM', stop);
 }
 
-module.exports = { createServer, clientKey, hostAllowed, wavSeconds };
+module.exports = { createServer, speechOnly, platformClient, clientKey, hostAllowed, wavSeconds };

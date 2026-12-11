@@ -1040,7 +1040,9 @@
     if (hostOff(e)) return 'st_host_off';
     if (speech.off[`l_${e}`]) return 'st_off';
     if (e === 'browser') return SR ? '' : 'st_unsupported';
-    if (hasServer === false) return 'st_noserver';
+    // A host with no ledger can still run speech (Vercel's small functions, which send config.speech):
+    // then only its key counts. A plain static copy has neither.
+    if (hasServer === false && !config.speech) return 'st_noserver';
     if (!config[e]) return 'st_nokey';
     if (!canRecord()) return 'st_unsupported';
     return resting.has(`l_${e}`) ? 'st_paused' : '';
@@ -1052,7 +1054,7 @@
     if (e === 'phone') return 'speechSynthesis' in window ? '' : 'st_unsupported';
     if (!(window.AudioContext || window.webkitAudioContext)) return 'st_unsupported';
     if (e === 'clips') return clipsFor(state.lang) ? '' : 'st_noclips';
-    if (hasServer === false) return 'st_noserver';
+    if (hasServer === false && !config.speech) return 'st_noserver';
     if (!config.sarvam) return 'st_nokey';
     return resting.has('s_sarvam') ? 'st_paused' : '';
   }
@@ -1061,6 +1063,11 @@
   const pickRecorder = () => listenOrder().find((e) => e !== 'browser' && !listenerState(e)) || null;
   const useWispr = () => pickListener() === 'wispr';
   const canListen = () => Boolean(pickListener());
+  // The members' names in every spelling, sent with each recording so Wispr Flow and Sarvam spell them the
+  // ledger's way. A server with the ledger already has them; a speech-only host (Vercel) has only these.
+  const speechNames = () => [...new Set(((state.group && state.group.members) || [])
+    .flatMap((m) => [m.name, ...Object.values(m.names || {}), ...(m.aliases || [])])
+    .filter((w) => typeof w === 'string' && w.trim() && w.length <= 64))].slice(0, 100);
 
   // ---------- speaking ----------
   // Replies go through the speaking order: Sarvam's natural voice (kept on the phone after the first
@@ -1416,7 +1423,7 @@
       live.interim = tt('note_part', { n: i + 1, of: parts.length });
       paintCaptions();
       let res = null;
-      try { res = await api('POST', '/api/stt', { audio: wavBase64(parts[i]), lang: state.lang, engine }, 30000); } catch (e) { res = null; }
+      try { res = await api('POST', '/api/stt', { audio: wavBase64(parts[i]), lang: state.lang, engine, words: speechNames() }, 30000); } catch (e) { res = null; }
       const text = res && res.status === 200 && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : null;
       if (text === null) {
         if (res && res.status === 401) askPin(null);
@@ -1497,7 +1504,7 @@
       let res = null;
       try {
         const audio = await toWav16k(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-        res = await api('POST', '/api/stt', { audio, lang: state.lang, engine }, 25000);
+        res = await api('POST', '/api/stt', { audio, lang: state.lang, engine, words: speechNames() }, 25000);
       } catch (e) { res = null; }
       wisprBusy = false;
       if (orbMode === 'busy') setOrb('idle');

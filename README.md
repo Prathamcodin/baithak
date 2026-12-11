@@ -148,6 +148,10 @@ The same phrases in every other language are in Settings → How to speak. Numbe
 - **Recorded voice.** `SARVAM_API_KEY=... node scripts/make-clips.js` records the lines Baithak says word for word (the voice sample, "Removed the last entry", "Nothing to undo" and a few more) in all seven languages with Sarvam's voice, once, for a few rupees. They then play with no key and offline, also on phones with no Tamil, Bengali or Kannada voice. Lines with names or amounts are not recorded.
 - **Privacy with Sarvam.** For each sentence Sarvam receives the audio, the language and up to 50 member names and SHG words as key terms; for each reply, its words. Nothing else is sent. Leave `SARVAM_API_KEY` unset to send nothing.
 
+### Speech on Vercel (no ledger server)
+
+The Vercel copy has no ledger server: each phone keeps its own books. Speech still works there through three small functions (`api/config.js`, `api/stt.js`, `api/tts.js`) that keep the keys off the phone. Add `SARVAM_API_KEY` (and, if you have one, `WISPR_API_KEY`) in the Vercel project's **Settings → Environment Variables** and redeploy: the mic then uses Sarvam first and falls back to the browser's own recognition. Since there is no ledger there, the phone sends its members' names with each recording so they come back spelled right. The daily limits are kept per running function, not across all of them, so also set a spending limit in the Sarvam dashboard. To turn Sarvam off for one device, open the app with `?speech=browser`; for everyone, remove the key and redeploy.
+
 ### Wispr Flow
 
 Without a key, Baithak uses the browser's own speech recognition (in Chrome, Google's speech service). Wispr Flow gives API keys only to organisations it approves ([quickstart](https://api-docs.wisprflow.ai/quickstart)), so Baithak works fully without one. With `WISPR_API_KEY` set on the server, the meeting mic uses [Wispr Flow](https://api-docs.wisprflow.ai/quickstart) instead:
