@@ -1630,6 +1630,10 @@
     rec.continuous = false;
     rec.maxAlternatives = 3;
     let got = false;
+    let sound = false; // the mic picked up a voice: an empty answer then means the words were unclear, not that the mic is wrong
+    rec.onsoundstart = () => { sound = true; };
+    rec.onspeechstart = () => { sound = true; };
+    rec.onnomatch = () => { got = true; toast(tt('heard_unclear')); };
     rec.onresult = (ev) => {
       const r = ev.results[ev.results.length - 1];
       const options = Array.from(r).map((a) => a.transcript.trim()).filter((t) => /\p{L}/u.test(t));
@@ -1641,7 +1645,7 @@
     rec.onend = () => {
       const current = onceRec === rec;
       if (current) onceRec = null;
-      if (!got && current) toast(tt(noSpeechKey()));
+      if (!got && current) toast(tt(sound ? 'heard_unclear' : noSpeechKey()));
       if (onState) onState(false);
     };
     try { rec.start(); } catch (e) { onceRec = null; return; }

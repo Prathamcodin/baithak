@@ -100,6 +100,35 @@ test('a name said during setup is checked before it is added, and the mishearing
   await expect(page.locator('#feed')).toContainText('Soumy · saving ₹100');
 });
 
+test('a name the mic heard but could not make out during setup says so, instead of blaming the microphone', async ({ page, request }) => {
+  await reset(request, { empty: true });
+  // 1. a voice was heard but no words came back ("Pratham" on laptop Chrome); 2. nothing reached the mic at all
+  await page.addInitScript(() => {
+    let n = 0;
+    class Rec {
+      start() {
+        const voice = n++ === 0;
+        setTimeout(() => { if (voice) { this.onsoundstart && this.onsoundstart(); this.onspeechstart && this.onspeechstart(); } }, 20);
+        setTimeout(() => this.onend && this.onend(), 200);
+      }
+      stop() {}
+    }
+    window.SpeechRecognition = Rec;
+    window.webkitSpeechRecognition = Rec;
+  });
+  await page.goto('/');
+  await page.locator('.ob-lang[data-lang="en"]').click();
+  await page.locator('#obNext').click();
+  await page.locator('#obGroup input[name="name"]').fill('Voice names SHG');
+  await page.locator('#obNext').click();
+  await page.locator('#obMic').click();
+  await expect(page.locator('#toast')).toContainText('could not make out the words');
+  await expect(page.locator('#toast')).not.toContainText('Heard nothing');
+  await page.waitForTimeout(400);
+  await page.locator('#obMic').click();
+  await expect(page.locator('#toast')).toContainText('Heard nothing');
+});
+
 test('hands-free: one tap, then the mic opens again after each reply, until two silences end it', async ({ page }) => {
   await fakeSpeech(page, ['Sunita 100 bachat'], ['haan'], ['Meena 100 bachat'], [], []);
   await page.addInitScript(() => {
