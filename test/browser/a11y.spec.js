@@ -124,3 +124,14 @@ test('keyboard: after saving a new meeting date in its dialog, the cursor is bac
   await expect(page.locator('#modal')).not.toHaveAttribute('open', '');
   await expect(page.locator('#dateBtn')).toBeFocused();
 });
+
+test('keyboard: ticking a member\'s saving in the register with Enter moves focus to the next member, not to the top of the page', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await open(page, '#/register');
+  const cells = page.locator('.cell-btn');
+  const second = await cells.nth(1).getAttribute('data-tick');
+  await cells.first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`.cell-btn[data-tick="${second}"]`)).toBeFocused();
+});

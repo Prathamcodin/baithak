@@ -4749,7 +4749,16 @@
     // A button with focus that is drawn again (after a dialog's Save, a tap that redraws the page) gets
     // the focus back, so a keyboard or screen-reader user is not thrown to the top of the page.
     const had = document.activeElement;
-    const hadId = had && had !== document.body && had.id && !/^(INPUT|TEXTAREA|SELECT)$/.test(had.tagName) ? had.id : '';
+    const keyOf = (el) => {
+      if (!el || el === document.body || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return '';
+      if (el.id) return '#' + CSS.escape(el.id);
+      const k = ['tick', 'a', 'cmd', 'pick', 'member'].find((x) => el.dataset && el.dataset[x]); // a register cell has no id
+      return k ? `[data-${k}="${CSS.escape(el.dataset[k])}"]` : '';
+    };
+    const hadKey = keyOf(had);
+    // a register cell that becomes a tick is no longer a button: focus goes on down the list to the next one
+    const ticks = had && had.matches && had.matches('.cell-btn') ? [...document.querySelectorAll('.cell-btn')] : [];
+    const nextKey = ticks.length ? keyOf(ticks[ticks.indexOf(had) + 1]) : '';
     const { page, id } = route();
     renderShell(page);
     const view = $('view');
@@ -4782,7 +4791,10 @@
     if (pageData.bind) pageData.bind(view);
     drawCharts(view);
     animateCounts(view, entering);
-    if (hadId && !entering && (document.activeElement === document.body || !document.activeElement) && $(hadId) && !$('modal').open) $(hadId).focus({ preventScroll: true });
+    if (hadKey && !entering && (document.activeElement === document.body || !document.activeElement) && !$('modal').open) {
+      const back = document.querySelector('.main ' + hadKey) || (nextKey && document.querySelector('.main ' + nextKey)) || document.querySelector(hadKey);
+      if (back) back.focus({ preventScroll: true });
+    }
     feedSeen = state.feed.length;
     renderOnboarding();
     if (window.BaithakCrowd) window.BaithakCrowd.scan();
