@@ -176,3 +176,16 @@ test('a one-word page title in Tamil shrinks to fit on a 320px phone instead of 
   const tops = await page.locator('.stat .value').evaluateAll((els) => els.map((v) => { const g = document.createRange(); g.selectNodeContents(v); return new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size; }));
   expect(Math.max(...tops)).toBe(1);
 });
+
+test('the tick on the chosen language sits in the middle of its circle', async ({ page }) => {
+  await page.goto('/#/settings');
+  await page.locator('.tile[data-lang="en"]').click();
+  const off = await page.locator('.tile.on .tick').evaluate((t) => {
+    const a = t.getBoundingClientRect();
+    const s = t.querySelector('svg').getBoundingClientRect();
+    return { x: Math.abs((s.left + s.width / 2) - (a.left + a.width / 2)), y: Math.abs((s.top + s.height / 2) - (a.top + a.height / 2)), border: getComputedStyle(t).borderTopWidth };
+  });
+  expect(off.x).toBeLessThan(1);
+  expect(off.y).toBeLessThan(1);
+  expect(off.border).toBe('0px');
+});

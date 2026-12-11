@@ -480,7 +480,7 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .tile small { color: var(--muted); font-weight: 700; }
 .tile.on { background: var(--marigold); color: #1d1534; }
 .tile.on small { color: #5c4a1c; }
-.tile .tick { position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; border-radius: 50%; background: #1d1534; color: #fff; display: none; place-items: center; }
+.tile .tick { position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; border-radius: 50%; background: #1d1534; color: #fff; display: none; place-items: center; padding: 0; border: 0; box-shadow: none; gap: 0; min-width: 0; } /* the register's .tick card style must not reach the language tick */
 .tile .tick svg.i { width: 15px; height: 15px; stroke-width: 3.2; }
 .tile.on .tick { display: grid; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-family: var(--display); font-size: 16px; }
