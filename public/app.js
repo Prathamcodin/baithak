@@ -2825,7 +2825,7 @@
       <div class="card-head"><div><h3>${esc(tt('savings_record'))}</h3><p class="hint">${esc(tt(state.history.length + (state.meeting.started ? 1 : 0) > reg.columns.length ? 'saved_in_last' : 'saved_in', { n: row.saved, t: row.of }))}</p></div><a class="link" href="#/register">${esc(tt('nav_register'))} ${icon('arrow')}</a></div>
       ${cells.length ? `<div class="trail">${cells.map(({ c, col }) => `<a class="trail-cell ${c.state}${c.absent ? ' away' : ''}" href="${col.live ? '#/meeting' : '#/meetings/' + encodeURIComponent(col.id)}"${c.absent ? ` title="${esc(tt('saved_absent'))}"` : ''}>
           <span class="tk">${c.state === 'saved' ? icon('check') : c.state === 'absent' ? icon('x') : c.state === 'came' ? '•' : ''}</span>
-          <small>${esc(fmtDate(col.date, { day: 'numeric', month: 'short' }))}</small><b>${c.saving ? R(c.saving) : '—'}</b>${c.absent ? `<small class="away-tag">${esc(tt('absent'))}</small>` : ''}</a>`).join('')}</div>`
+          <small>${esc(fmtDate(col.date, reg.columns.length > 12 && String(reg.columns[0].date).slice(0, 4) !== String(reg.columns[reg.columns.length - 1].date).slice(0, 4) ? { day: 'numeric', month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' }))}</small><b>${c.saving ? R(c.saving) : '—'}</b>${c.absent ? `<small class="away-tag">${esc(tt('absent'))}</small>` : ''}</a>`).join('')}</div>`
         : `<div class="empty" style="padding:14px">${esc(tt('register_empty'))}</div>`}
     </div>`;
   }
@@ -3096,8 +3096,11 @@
     }
     const reg = L.registerData(g, state.meeting, state.history, 24);
     const cols = reg.columns;
+    // columns that cover more than a year carry the year, so two "15 Jul" columns can be told apart
+    const yearly = cols.length > 1 && String(cols[0].date).slice(0, 4) !== String(cols[cols.length - 1].date).slice(0, 4) && cols.length > 12;
+    const monthOpt = yearly ? { month: 'short', year: '2-digit' } : { month: 'short' };
     const head = cols.map((c) => `<th scope="col" class="${c.live ? 'live' : ''}"><a href="${c.live ? '#/meeting' : '#/meetings/' + encodeURIComponent(c.id)}" title="${esc(fmtDate(c.date))}">
-        ${c.live ? `<em>${esc(tt('now_col'))}</em>` : ''}<b>${esc(fmtDate(c.date, { day: 'numeric' }))}</b><small>${esc(fmtDate(c.date, { month: 'short' }))}</small>${c.notes ? icon('note') : ''}</a></th>`).join('');
+        ${c.live ? `<em>${esc(tt('now_col'))}</em>` : ''}<b>${esc(fmtDate(c.date, { day: 'numeric' }))}</b><small>${esc(fmtDate(c.date, monthOpt))}</small>${c.notes ? icon('note') : ''}</a></th>`).join('');
     const mark = (c) => (c.state === 'saved' ? `<span class="tk">${icon('check')}</span><small>${esc(k(c.saving))}</small>`
       : c.state === 'absent' ? `<span class="tk">${icon('x')}</span>` : c.state === 'came' ? '<span class="tk">•</span>' : c.state === 'none' ? '' : '<span class="tk"></span>');
     const body = reg.rows.map((r) => {
@@ -4743,6 +4746,10 @@
 
   function render() {
     if (notesFlush) notesFlush();
+    // A button with focus that is drawn again (after a dialog's Save, a tap that redraws the page) gets
+    // the focus back, so a keyboard or screen-reader user is not thrown to the top of the page.
+    const had = document.activeElement;
+    const hadId = had && had !== document.body && had.id && !/^(INPUT|TEXTAREA|SELECT)$/.test(had.tagName) ? had.id : '';
     const { page, id } = route();
     renderShell(page);
     const view = $('view');
@@ -4775,6 +4782,7 @@
     if (pageData.bind) pageData.bind(view);
     drawCharts(view);
     animateCounts(view, entering);
+    if (hadId && !entering && (document.activeElement === document.body || !document.activeElement) && $(hadId) && !$('modal').open) $(hadId).focus({ preventScroll: true });
     feedSeen = state.feed.length;
     renderOnboarding();
     if (window.BaithakCrowd) window.BaithakCrowd.scan();

@@ -113,3 +113,14 @@ test("the phone's Back button with a dialog open: the dialog closes instead of c
   await page.goBack();
   await expect(page.locator('#modal')).not.toHaveAttribute('open', '');
 });
+
+test('keyboard: after saving a new meeting date in its dialog, the cursor is back on the date button, not thrown to the top', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await page.locator('#dateBtn').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#dateInput').fill(await page.locator('#dateInput').getAttribute('max'));
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#modal')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#dateBtn')).toBeFocused();
+});

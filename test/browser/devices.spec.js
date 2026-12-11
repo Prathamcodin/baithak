@@ -73,9 +73,10 @@ test('a meeting closed on one phone while the other still records: the later ent
   await other.setOffline(false);
   await second.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(second.locator('#toast')).toContainText('kept in a new meeting for today', { timeout: 30000 });
+  // the toast comes when the phone takes in the server's copy; its own save of the moved entry follows
+  await expect.poll(async () => (await serverState(request)).meeting.batches.map((b) => b.text), { timeout: 15000 }).toEqual(['Geeta 100 bachat']);
   const st = await serverState(request);
   expect(st.history[0].batches.map((b) => b.text)).toEqual(['Sunita 100 bachat']);
-  expect(st.meeting.batches.map((b) => b.text)).toEqual(['Geeta 100 bachat']);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // the first phone picked up again
   await expect(page.locator('#toast')).toContainText('kept in a new meeting for today', { timeout: 15000 });
   await other.close();
