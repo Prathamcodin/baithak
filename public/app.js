@@ -1658,7 +1658,13 @@
 
   // ---------- actions ----------
   const now = () => new Date().toLocaleTimeString(I.locale(state.lang), { hour: '2-digit', minute: '2-digit' });
-  function pushFeed(item) { state.feed.push({ ...item, time: now() }); }
+  let srPending = false;
+  function pushFeed(item) {
+    state.feed.push({ ...item, time: now() });
+    // A screen reader hears each reply of the app (a question about a name, a refused loan) once, as it comes;
+    // the feed is redrawn often, so it cannot be the live region itself. Read after the next draw.
+    if (item.role === 'app') srPending = true;
+  }
 
   // Starts the meeting on a date (today unless another is chosen). Every entry is kept under it.
   function startMeeting(date) {
@@ -4791,6 +4797,18 @@
     if (pageData.bind) pageData.bind(view);
     drawCharts(view);
     animateCounts(view, entering);
+    if (srPending && $('srSay')) {
+      srPending = false;
+      const last = [...document.querySelectorAll('#feed .msg.app .bubble')].pop();
+      if (last) {
+        const copy = last.cloneNode(true);
+        copy.querySelectorAll('button, .sr-skip').forEach((b) => b.remove());
+        copy.querySelectorAll('*').forEach((el) => el.after(' ')); // "₹100" and "Heard …" are separate lines on screen
+        const said = copy.textContent.replace(/\s+/g, ' ').trim();
+        $('srSay').textContent = '';
+        if (said) setTimeout(() => { $('srSay').textContent = said; }, 60);
+      }
+    }
     if (hadKey && !entering && (document.activeElement === document.body || !document.activeElement) && !$('modal').open) {
       const back = document.querySelector('.main ' + hadKey) || (nextKey && document.querySelector('.main ' + nextKey)) || document.querySelector(hadKey);
       if (back) back.focus({ preventScroll: true });
@@ -4809,6 +4827,7 @@
   // index.html already links some of them, so they are not asked for twice.
   const fontsAsked = new Set([...document.querySelectorAll('link[href^="fonts/"]')].map((l) => l.getAttribute('href').slice(6, -4)));
   function loadFonts(lang) {
+    if (typeof warmFonts === 'function') setTimeout(() => warmFonts(lang), 2000);
     const families = [...FONT_FAMILIES.base, ...(FONT_FAMILIES[lang] || [])].filter((f) => !fontsAsked.has(f));
     if (!families.length) return;
     for (const f of families) {
@@ -4820,6 +4839,22 @@
     }
   }
   loadFonts(state.lang);
+  // The service worker keeps a font file only once a page has used it, so a heavier weight first needed
+  // with no internet would fall back to the phone's own font. While online and idle, the language's few
+  // font files (about 250 KB) are fetched once, and the service worker keeps them.
+  const fontsWarmed = new Set();
+  function warmFonts(lang) {
+    if (!navigator.onLine || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+    for (const f of [...FONT_FAMILIES.base, ...(FONT_FAMILIES[lang] || [])]) {
+      if (fontsWarmed.has(f)) continue;
+      fontsWarmed.add(f);
+      fetch(`fonts/${f}.css`).then((r) => r.text()).then(async (css) => {
+        for (const m of css.matchAll(/url\(([^)]+\.woff2)\)/g)) await fetch('fonts/' + m[1].replace(/^['"]|['"]$/g, '')).catch(() => {});
+      }).catch(() => { fontsWarmed.delete(f); });
+    }
+  }
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 3000));
+  setTimeout(() => idle(() => warmFonts(state.lang)), 4000);
 
   // A new version of the app was saved by the service worker in the background: it is opened when
   // nothing is being said, typed or read out, at most once a minute.

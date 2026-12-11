@@ -135,3 +135,15 @@ test('keyboard: ticking a member\'s saving in the register with Enter moves focu
   await page.keyboard.press('Enter');
   await expect(page.locator(`.cell-btn[data-tick="${second}"]`)).toBeFocused();
 });
+
+test('screen reader: the app\'s reply, with what it recorded and its question, is read out from a live region', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await say(page, 'Sunit 100 bachat');
+  const live = page.locator('#srSay');
+  await expect(live).toHaveAttribute('aria-live', 'polite');
+  await expect(live).toContainText('Sunita');
+  await expect(live).toContainText('₹100 Heard');
+  await expect(live).toContainText('Is this right?');
+  await expect(live).not.toContainText('Yes, right'); // button labels are not read as part of the reply
+});
