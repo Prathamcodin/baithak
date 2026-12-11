@@ -2388,6 +2388,8 @@
     const g = state.group;
     const x = s.totals;
     const started = state.meeting.started;
+    // today's meeting is already closed: "Start today's meeting" would read as if it had not happened
+    const startKey = state.history[0] && state.history[0].date === L.localDate() ? 'start_new_meeting' : 'start_meeting';
     const delta = s.box - g.openingCash;
     const loans = g.members.filter((m) => s.rows[m.id].loanAfter > 0).sort((a, b) => s.rows[b.id].loanAfter - s.rows[a.id].loanAfter);
     const maxLoan = Math.max(1, ...loans.map((m) => s.rows[m.id].loanAfter));
@@ -2407,7 +2409,7 @@
           <h2>${esc(g.name)}</h2>
           <p>${esc(g.village)} · ${g.members.length} ${esc(tt('nav_members'))}</p>
           <div class="actions">
-            <a class="btn primary lg" href="#/meeting">${icon('mic')}${esc(tt(started ? 'continue_meeting' : 'start_meeting'))}</a>
+            <a class="btn primary lg" href="#/meeting">${icon('mic')}${esc(tt(started ? 'continue_meeting' : startKey))}</a>
             <a class="btn glass" href="#/members">${icon('users')}${esc(tt('nav_members'))}</a>
           </div>
         </div>
@@ -2415,7 +2417,7 @@
           <div class="hc-label">${icon('wallet')}${esc(tt('cash_in_hand'))}</div>
           <div class="hc-value">${cnt('h-cash', s.box)}</div>
           <div class="hc-sub"><span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '+' : '−'}${R(Math.abs(delta))}</span>${esc(tt('opened_at', { v: R(g.openingCash) }))}</div>
-          <a class="hc-mic" href="#/meeting" aria-label="${esc(tt('start_meeting'))}">${icon('mic')}</a>
+          <a class="hc-mic" href="#/meeting" aria-label="${esc(tt(started ? 'continue_meeting' : startKey))}">${icon('mic')}</a>
         </div>
       </section>
       <section class="g4 mt">
