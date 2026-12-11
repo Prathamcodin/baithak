@@ -4788,6 +4788,8 @@
   let updateReady = false;
   function applyUpdate() {
     if (!updateReady || isBusy() || notesFlush || orbMode === 'speaking') return;
+    // A sentence or a cash count typed but not yet sent is not thrown away by the reload: it waits.
+    if (['composerInput', 'countIn'].some((id) => $(id) && String($(id).value || '').trim())) return;
     let last = 0;
     try { last = Number(sessionStorage.getItem('baithak.updatedAt')) || 0; } catch (e) { /* ignore */ }
     if (Date.now() - last < 60000) return; // stays ready: the 10-second timer tries again after the minute

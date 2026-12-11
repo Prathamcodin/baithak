@@ -153,3 +153,15 @@ test('review 5: a server error page while the app opens is a short outage, not "
   await expect(page.locator('#syncPill')).toHaveClass(/s-saved/, { timeout: 40000 });
   expect((await serverState(request)).meeting.batches.map((b) => b.text)).toEqual(['Sunita 100 bachat']);
 });
+
+test('a new app version does not reload the page while a sentence is typed but not sent', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await page.fill('#composerInput', 'Meena 100 bachat');
+  await page.locator('#view').click({ position: { x: 5, y: 5 } });
+  await page.evaluate(() => { window.__same = 1; sessionStorage.removeItem('baithak.updatedAt'); });
+  await page.evaluate(() => navigator.serviceWorker && navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'baithak-updated' } })));
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => window.__same)).toBe(1);
+  await expect(page.locator('#composerInput')).toHaveValue('Meena 100 bachat');
+});
