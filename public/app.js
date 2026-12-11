@@ -2634,6 +2634,7 @@
       <div class="blank-icon">${icon('calendar')}</div>
       <h2>${esc(tt('start_new_meeting'))}</h2>
       <p class="hint">${esc(tt('start_meeting_sub'))}</p>
+      ${last && last.date === today ? `<p class="hint warn-hint" role="note">${icon('alert')}${esc(tt('second_today'))}</p>` : ''}
       <form class="start-form" id="startForm">
         <label class="field">${esc(tt('meeting_date'))}<input type="date" id="startDate" value="${today}" max="${today}" min="${last ? esc(last.date) : ''}" required></label>
         <button class="btn primary lg">${icon('mic')}${esc(tt('start_meeting_btn'))}</button>
@@ -4797,6 +4798,7 @@
     $('pageSub').textContent = pageData.sub || '';
     document.title = `${pageData.title} · Baithak`;
     if (pageData.bind) pageData.bind(view);
+    view.querySelectorAll('.trail').forEach((t) => { t.scrollLeft = t.scrollWidth; }); // a member's savings strip opens at the latest meeting, like the register
     drawCharts(view);
     animateCounts(view, entering);
     if (srPending && $('srSay')) {

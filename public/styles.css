@@ -1471,3 +1471,6 @@ body.app-locked .shell, body.app-locked .onboard { visibility: hidden; }
   .topbar { padding-inline: 12px; gap: 8px; }
   .top-actions .chip-btn { padding-inline: 10px; }
 }
+/* start card: today's meeting was already closed */
+.start-card .warn-hint { display: flex; gap: 8px; align-items: flex-start; background: var(--warn-soft); color: var(--ink); border-radius: 12px; padding: 10px 12px; margin-top: 10px; text-align: left; }
+.start-card .warn-hint svg.i { flex: none; width: 18px; height: 18px; margin-top: 2px; }
