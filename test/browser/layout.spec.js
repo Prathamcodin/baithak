@@ -160,3 +160,19 @@ test('setup screens, dialogs and the passbook fit 320px in every language, with 
   }
   expect(problems).toEqual({});
 });
+
+test('a one-word page title in Tamil shrinks to fit on a 320px phone instead of breaking mid-word; ₹10,000 on a tile stays on one line', async ({ page, request }) => {
+  await reset(request);
+  await page.goto('/#/settings');
+  await page.locator('.tile[data-lang="ta"]').first().click();
+  for (const r of ['#/reports', '#/members', '#/settings']) {
+    await page.goto('/' + r);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300);
+    const lines = await page.locator('#pageTitle').evaluate((h) => { const g = document.createRange(); g.selectNodeContents(h); return new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size; });
+    expect(lines, r).toBe(1);
+  }
+  await page.goto('/#/reports');
+  const tops = await page.locator('.stat .value').evaluateAll((els) => els.map((v) => { const g = document.createRange(); g.selectNodeContents(v); return new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size; }));
+  expect(Math.max(...tops)).toBe(1);
+});

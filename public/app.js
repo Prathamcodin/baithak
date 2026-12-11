@@ -2271,9 +2271,24 @@
       return `<div class="msg app${isNew}${f.removed ? ' removed' : ''}"><div class="bubble">${body}${ask}${nickAsk}${pick}</div><div class="meta"><span class="who">बै</span>Baithak · ${esc(f.time)}${rm}</div></div>`;
     }).join('');
   }
+  // On a narrow phone one long word ("அறிக்கைகள்", Reports) must not be split across two lines: the title shrinks until it fits.
+  let fitCanvas;
+  function fitTitle() {
+    const h = $('pageTitle');
+    h.style.fontSize = '';
+    if (innerWidth > 420 || !h.textContent) return;
+    const room = h.clientWidth; // the title's width as laid out, with words allowed to break
+    const words = h.textContent.split(/\s+/).filter(Boolean);
+    const cs = getComputedStyle(h);
+    const ctx = (fitCanvas = fitCanvas || document.createElement('canvas')).getContext('2d');
+    let size = parseFloat(cs.fontSize);
+    const wide = () => { ctx.font = `${cs.fontWeight} ${size}px ${cs.fontFamily}`; return Math.max(...words.map((w) => ctx.measureText(w).width)) > room - 2; };
+    while (size > 12 && wide()) size -= 1;
+    if (size < parseFloat(cs.fontSize)) h.style.fontSize = size + 'px';
+  }
   function statHtml(tone, ico, label, valueHtml, sub, dark) {
     const len = String(valueHtml).replace(/<[^>]*>/g, '').length; // a crore-sized total must shrink to fit a phone tile, not be cut off
-    const fit = len >= 13 ? ' fit-xl' : len >= 10 ? ' fit-l' : '';
+    const fit = len >= 13 ? ' fit-xl' : len >= 10 ? ' fit-l' : len >= 6 ? ' fit-m' : '';
     return `<div class="card stat tone-${tone}${dark ? ' dark' : ''}${fit}"><div class="ico">${icon(ico)}</div><div class="label">${esc(label)}</div><div class="value">${valueHtml}</div><div class="sub">${sub || ''}</div></div>`;
   }
   const statusPill = (att) => att === true ? `<span class="pill yes">${esc(tt('present'))}</span>` : att === false ? `<span class="pill no">${esc(tt('absent'))}</span>` : `<span class="pill">${esc(tt('not_marked'))}</span>`;
@@ -4752,6 +4767,7 @@
     const boot = $('boot');
     if (boot) boot.remove();
     $('pageTitle').textContent = pageData.title;
+    fitTitle();
     $('pageSub').textContent = pageData.sub || '';
     document.title = `${pageData.title} · Baithak`;
     if (pageData.bind) pageData.bind(view);
@@ -4854,8 +4870,9 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (notesFlush) notesFlush(); } else poll(); });
   window.addEventListener('pagehide', () => { if (notesFlush) notesFlush(); });
   let chartTimer;
-  window.addEventListener('resize', () => { clearTimeout(chartTimer); chartTimer = setTimeout(() => drawCharts($('view')), 150); });
+  window.addEventListener('resize', () => { clearTimeout(chartTimer); chartTimer = setTimeout(() => { drawCharts($('view')); fitTitle(); }, 150); });
   window.addEventListener('online', poll);
+  if (document.fonts) document.fonts.addEventListener('loadingdone', fitTitle); // a script's font arrives after the first fit
   window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) setTimeout(poll, 100); });
   $('modal').addEventListener('close', () => { if (pendingRemote) setTimeout(poll, 200); });
 
