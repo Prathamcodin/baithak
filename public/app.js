@@ -2285,6 +2285,8 @@
     const wide = () => { ctx.font = `${cs.fontWeight} ${size}px ${cs.fontFamily}`; return Math.max(...words.map((w) => ctx.measureText(w).width)) > room - 2; };
     while (size > 12 && wide()) size -= 1;
     if (size < parseFloat(cs.fontSize)) h.style.fontSize = size + 'px';
+    // a title that needs a third line is cut with "…": shrink a little so it fits in two
+    while (size > 14 && h.scrollHeight > h.clientHeight + 2) { size -= 1; h.style.fontSize = size + 'px'; }
   }
   function statHtml(tone, ico, label, valueHtml, sub, dark) {
     const len = String(valueHtml).replace(/<[^>]*>/g, '').length; // a crore-sized total must shrink to fit a phone tile, not be cut off
@@ -2820,7 +2822,7 @@
     if (!row) return '';
     const cells = row.cells.map((c, i) => ({ c, col: reg.columns[i] })).filter(({ c, col }) => c.state !== 'none' && (!col.live || col.started));
     return `<div class="card">
-      <div class="card-head"><div><h3>${esc(tt('savings_record'))}</h3><p class="hint">${esc(tt('saved_in', { n: row.saved, t: row.of }))}</p></div><a class="link" href="#/register">${esc(tt('nav_register'))} ${icon('arrow')}</a></div>
+      <div class="card-head"><div><h3>${esc(tt('savings_record'))}</h3><p class="hint">${esc(tt(state.history.length + (state.meeting.started ? 1 : 0) > reg.columns.length ? 'saved_in_last' : 'saved_in', { n: row.saved, t: row.of }))}</p></div><a class="link" href="#/register">${esc(tt('nav_register'))} ${icon('arrow')}</a></div>
       ${cells.length ? `<div class="trail">${cells.map(({ c, col }) => `<a class="trail-cell ${c.state}${c.absent ? ' away' : ''}" href="${col.live ? '#/meeting' : '#/meetings/' + encodeURIComponent(col.id)}"${c.absent ? ` title="${esc(tt('saved_absent'))}"` : ''}>
           <span class="tk">${c.state === 'saved' ? icon('check') : c.state === 'absent' ? icon('x') : c.state === 'came' ? '•' : ''}</span>
           <small>${esc(fmtDate(col.date, { day: 'numeric', month: 'short' }))}</small><b>${c.saving ? R(c.saving) : '—'}</b>${c.absent ? `<small class="away-tag">${esc(tt('absent'))}</small>` : ''}</a>`).join('')}</div>`

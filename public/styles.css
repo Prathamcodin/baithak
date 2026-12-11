@@ -1352,7 +1352,7 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 /* Narrow phones (320–420px) in long-worded languages (Tamil, Telugu, Kannada): nothing may push the page
    sideways. Button labels wrap onto a second line, long amounts wrap under their label, and the page
    title gives way to the buttons beside it. */
-.top-title { min-width: 0; }
+.top-title { min-width: 0; flex: 1 1 0; } /* takes the room the buttons leave, so the title can be measured against it */
 .fund-row { flex-wrap: wrap; }
 .fund-row .grow { flex: 1 1 150px; }
 .fund-row .num { min-width: 0; overflow-wrap: anywhere; text-align: right; margin-left: auto; }
@@ -1360,7 +1360,7 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 @media (max-width: 420px) {
   .btn { white-space: normal; height: auto; min-height: 44px; padding-block: 8px; line-height: 1.2; text-align: center; }
   .btn svg.i { flex: none; }
-  .top-title h1 { font-size: 18px; line-height: 1.12; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; } /* "Today's meeting" on two lines, not "Today's me…" */
+  .top-title h1 { font-size: 18px; line-height: 1.28; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; } /* "Today's meeting" on two lines, not "Today's me…" */
   .count-in { grid-template-columns: minmax(0, 1fr); }
   .count-in .btn { width: 100%; }
   .top-actions { gap: 6px; flex: none; }
