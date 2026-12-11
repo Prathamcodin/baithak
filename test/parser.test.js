@@ -31,6 +31,14 @@ test('speech engines: "so" after a number is hundred, words in the wrong script 
   assert.ok(!parse('Sunita परत 100', group.members).entries.some((e) => e.type === 'saving'));
   // and an everyday word one sound from a number is not a number ("hamara" is not হাজার)
   assert.deepEqual(got('Sunita hamara 100 bachat'), [['m1', 'saving', 100]]);
+  // in a noisy room: a misheard thousand-word after a number is asked about, never saved as ₹1
+  assert.deepEqual(parse('অনিতা এক হাজাক তাকা কিসতি দিয়ছে', group.members).entries, []);
+  assert.ok(parse('অনিতা এক হাজাক তাকা কিসতি দিয়ছে', group.members).issues.some((x) => x.kind === 'unclear_amount'));
+  // and in an amount-first language, money word + amount right after a misheard word is asked about
+  assert.deepEqual(parse('ரேகா ஐனூரு தவணை அறுபது வட்டு', group.members).entries, []);
+  // Hindi and English say the money word first, so these are kept
+  assert.deepEqual(got('Rekha bas kist 500'), [['m2', 'repay', 500]]);
+  assert.deepEqual(got('Sunita ek hajar kist'), [['m1', 'repay', 1000]]);
   // a new woman whose name sounds like a money word keeps her name, so she can be added (Sudha ~ sood)
   for (const t of ['Sudha 500 bachat', 'Rina ne 200 bachat di', 'Kanta ne 300 bachat jama ki', 'सुधा ने 100 बचत दी']) {
     const p = parse(t, group.members);

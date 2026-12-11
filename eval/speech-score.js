@@ -9,7 +9,11 @@ const { parse } = require('../public/parser.js');
 const L = require('../public/ledger.js');
 const DEMO = require('../test/fixtures.js');
 
-const data = require(path.join(__dirname, 'speech-results.json'));
+// --sarvam scores what Sarvam's saaras:v4 heard (eval/speech-results-sarvam.json) instead of Whisper.
+const data = require(path.join(__dirname, process.argv.includes('--sarvam') ? 'speech-results-sarvam.json' : 'speech-results.json'));
+// --file speech-results-noise-10db.json scores another run, e.g. a noisy one (python eval/speech.py --noise 10,5)
+const fileAt = process.argv.indexOf('--file');
+if (fileAt > 0) Object.assign(data, require(path.resolve(__dirname, process.argv[fileAt + 1])));
 const sets = {};
 for (const name of new Set(data.results.map((r) => r.set))) sets[name] = require(path.join(__dirname, name)).sentences;
 
@@ -36,7 +40,7 @@ for (const r of data.results) {
 }
 const pct = (a, b) => (b ? Math.round((1000 * a) / b) / 10 : 100) + '%';
 const line = (t) => `${t.right}/${t.n} fully right (${pct(t.right, t.n)}), entries found ${pct(t.fieldsRight, t.fieldsWant)}, asked again ${t.asked}, WRONG ENTRY SAVED ${t.wrongSaved}`;
-console.log(`Speech: ${data.tts} → ${data.model} (${data.made})`);
+console.log(`Speech: ${data.tts}${data.noise ? ' + ' + data.noise : ''} → ${data.model} (${data.made})`);
 console.log('All: ' + line(all));
 for (const [lang, t] of Object.entries(byLang)) console.log(`  ${lang}: ${line(t)}`);
 if (process.argv.includes('--voices')) for (const [v, t] of Object.entries(byVoice)) console.log(`  ${v}: ${line(t)}`);

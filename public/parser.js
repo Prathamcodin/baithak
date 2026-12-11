@@ -682,6 +682,13 @@
     }
   }
 
+  let multKeysN = null;
+  function nearMultiplier(tok) {
+    if (matchKeyword(tok) || knownWords().has(tok)) return false;
+    multKeysN = multKeysN || [...new Set(Object.keys(MULTIPLIERS).map((w) => soundKey(w)))].filter((k) => k.length >= 3);
+    const k = soundKey(tok);
+    return k.length >= 3 && multKeysN.some((m) => m[0] === k[0] && Math.abs(m.length - k.length) <= 1 && levenshtein(m, k) <= 1);
+  }
   let joiningN = null;
   const joining = () => joiningN || (joiningN = new Set(Object.entries(Object.assign({}, UNITS, MULTIPLIERS))
     .filter(([k, v]) => v >= 100 && /த்து$|ற்று$|ನೂರ$|^ಸಾವಿರದ$|^నూట$/.test(k)).map(([k]) => normalizeWord(k)))); // not "பத்து" (10)
@@ -706,6 +713,13 @@
         // misheard. Asked about, never saved as ₹3,000.
         const joinEnd = readNumber(tokens, i).next;
         if (joining().has(tokens[joinEnd - 1]) && joinEnd < tokens.length && !isNumberToken(tokens[joinEnd])) {
+          out.push({ kind: 'unclear', raw: tokens.slice(i, joinEnd + 1).join(' ') });
+          i = joinEnd;
+          continue;
+        }
+        // "এক হাজাক টাকা" (হাজার misheard): a word that sounds like "hundred" or "thousand" right after a number
+        // is most likely that word misheard. Asked about, never saved as ₹1.
+        if (joinEnd < tokens.length && !isNumberToken(tokens[joinEnd]) && nearMultiplier(tokens[joinEnd]) && !matchName(tokens[joinEnd], index)) {
           out.push({ kind: 'unclear', raw: tokens.slice(i, joinEnd + 1).join(' ') });
           i = joinEnd;
           continue;
@@ -926,6 +940,8 @@
     let step = 0;
     let kwFirst = null;
     let pendingKwAt = -1;
+    let pendingKwAfterUnknown = false;
+    let prevItem = null;
     let emitsBefore = 0;
     for (const item of items) {
       step++;
@@ -1008,6 +1024,16 @@
             corrected = last.type; // "100 bachat, nahi 200 bachat": the repeated word adds nothing
             break;
           }
+          if (pendingKw && pendingKwAfterUnknown) {
+            // "ஐனூரு தவணை அறுபது வட்டு": a money word, then an amount, right after a word nothing understood.
+            // Said amount-first (as in Tamil), the amount belongs to a later money word that may be misheard too.
+            result.issues.push({ kind: 'no_type', memberId: one(), amount: item.value, raw: item.raw });
+            result.issues.push({ kind: 'no_amount', memberId: one(), type: pendingKw });
+            pendingKw = null;
+            pendingKwAfterUnknown = false;
+            used = true;
+            break;
+          }
           if (pendingKw) {
             emitsBefore = result.entries.length;
             kwFirst = { at: step, type: pendingKw, value: item.value, raw: item.raw, targets: targets.slice(), entries: -1 };
@@ -1035,6 +1061,8 @@
           } else {
             pendingKw = item.type;
             pendingKwAt = step;
+            // only where the amount comes first: Bengali, Tamil, Telugu, Kannada (not "Rekha bas kist 500")
+            pendingKwAfterUnknown = prevKind === 'unknown' && prevItem && /[ঀ-৿஀-೿]/.test(prevItem.raw || '');
           }
           break;
         case 'att':
@@ -1046,6 +1074,7 @@
           result.unknown.push(item.raw);
       }
       prevKind = item.kind;
+      prevItem = item;
     }
     flushNumber();
     // "ढाई हज़ार का लोन गीता को", "500 loan Sunita ko": the amounts come first and the one name last.
