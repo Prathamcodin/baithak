@@ -62,6 +62,17 @@ test('the listening order is changed with a tap, kept on the phone, and shown un
   expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'Gnani', 'Google Chirp 3', 'This phone’s speech recognition', 'Gemini Live']);
 });
 
+// A phone that saved its own listening order before Gnani was added: Gnani joins right after Sarvam, not at the
+// end behind the phone's own recogniser (which is always there, so Gnani would never be tried).
+test('an order saved before Gnani existed gets Gnani right after Sarvam, and keeps the rest as it was saved', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await page.addInitScript(() => {
+    localStorage.setItem('baithak.speech', JSON.stringify({ listen: ['sarvam', 'wispr', 'google', 'live', 'browser'], off: {}, box: true }));
+  });
+  await open(page, '?speech=settings#/settings');
+  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Gnani', 'Wispr Flow', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
+});
+
 test('bookkeepers never see the Speech card; ?speech=settings opens it; the privacy note in Voice names no service', async ({ page }) => {
   await withSarvam(page);
   await useLanguage(page, 'en');

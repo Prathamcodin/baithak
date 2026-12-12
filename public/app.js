@@ -1014,9 +1014,19 @@
   const SPEAKERS = ['sarvam', 'google', 'clips', 'phone'];
   // Understanding what was said: Baithak's own parser, and Gemini for what the parser could not read.
   const THINKERS = ['parser', 'gemini'];
-  // An order kept on this phone: engines added since it was saved go at the end, so nothing is lost.
-  const keptOrder = (a, all) => (Array.isArray(a) && a.length && a.every((x) => all.includes(x)) && new Set(a).size === a.length
-    ? [...a, ...all.filter((x) => !a.includes(x))] : null);
+  // An order kept on this phone: an engine added since it was saved goes in right after the one it follows in
+  // the usual order (Gnani after Sarvam), not at the end, behind the phone's own recogniser, which is always
+  // there and would stop it from ever being tried.
+  const keptOrder = (a, all) => {
+    if (!(Array.isArray(a) && a.length && a.every((x) => all.includes(x)) && new Set(a).size === a.length)) return null;
+    const out = [...a];
+    all.forEach((x, i) => {
+      if (out.includes(x)) return;
+      const before = all.slice(0, i).reverse().find((y) => out.includes(y));
+      out.splice(before ? out.indexOf(before) + 1 : 0, 0, x);
+    });
+    return out;
+  };
   function loadSpeech() {
     let v = null;
     try { v = JSON.parse(localStorage.getItem(SPEECH_KEY)); } catch (e) { /* the usual order */ }
