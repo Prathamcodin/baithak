@@ -4,21 +4,21 @@
 // The people are invented; no phone numbers are included.
 (function (root) {
   'use strict';
-  const person = (id, en, hi, bn, ta, te, savings, loan, aliases) => ({
-    id, name: en, names: { en, hi, mr: hi, bn, ta, te }, aliases: aliases || [], phone: '', savings, loan,
+  const person = (id, en, hi, bn, ta, te, savings, loan, aliases, kn) => ({
+    id, name: en, names: { en, hi, mr: hi, bn, ta, te, ...(kn ? { kn } : {}) }, aliases: aliases || [], phone: '', savings, loan,
   });
   // Balances six meetings ago.
   const MEMBERS = [
-    person('s1', 'Sunita', 'सुनीता', 'সুনীতা', 'சுனிதா', 'సునీత', 1800, 0, ['suneeta', 'sunitha']),
-    person('s2', 'Rekha', 'रेखा', 'রেখা', 'ரேகா', 'రేఖ', 1800, 4000),
-    person('s3', 'Meena', 'मीना', 'মীনা', 'மீனா', 'మీనా', 1700, 0, ['mina']),
-    person('s4', 'Geeta', 'गीता', 'গীতা', 'கீதா', 'గీత', 1800, 0, ['gita']),
-    person('s5', 'Kamla', 'कमला', 'কমলা', 'கமலா', 'కమల', 1700, 0, ['kamala']),
-    person('s6', 'Pushpa', 'पुष्पा', 'পুষ্পা', 'புஷ்பா', 'పుష్ప', 1800, 1500),
-    person('s7', 'Savitri', 'सावित्री', 'সাবিত্রী', 'சாவித்திரி', 'సావిత్రి', 1800, 0, ['savitry']),
-    person('s8', 'Anita', 'अनीता', 'অনিতা', 'அனிதா', 'అనిత', 1500, 0, ['aneeta', 'अनिता']),
-    person('s9', 'Lakshmi', 'लक्ष्मी', 'লক্ষ্মী', 'லட்சுமி', 'లక్ష్మి', 1800, 0, ['laxmi', 'லக்ஷ்மி']),
-    person('s10', 'Radha', 'राधा', 'রাধা', 'ராதா', 'రాధ', 1800, 0),
+    person('s1', 'Sunita', 'सुनीता', 'সুনীতা', 'சுனிதா', 'సునీత', 1800, 0, ['suneeta', 'sunitha'], 'ಸುನೀತಾ'),
+    person('s2', 'Rekha', 'रेखा', 'রেখা', 'ரேகா', 'రేఖ', 1800, 4000, undefined, 'ರೇಖಾ'),
+    person('s3', 'Meena', 'मीना', 'মীনা', 'மீனா', 'మీనా', 1700, 0, ['mina'], 'ಮೀನಾ'),
+    person('s4', 'Geeta', 'गीता', 'গীতা', 'கீதா', 'గీత', 1800, 0, ['gita'], 'ಗೀತಾ'),
+    person('s5', 'Kamla', 'कमला', 'কমলা', 'கமலா', 'కమల', 1700, 0, ['kamala'], 'ಕಮಲಾ'),
+    person('s6', 'Pushpa', 'पुष्पा', 'পুষ্পা', 'புஷ்பா', 'పుష్ప', 1800, 1500, undefined, 'ಪುಷ್ಪಾ'),
+    person('s7', 'Savitri', 'सावित्री', 'সাবিত্রী', 'சாவித்திரி', 'సావిత్రి', 1800, 0, ['savitry'], 'ಸಾವಿತ್ರಿ'),
+    person('s8', 'Anita', 'अनीता', 'অনিতা', 'அனிதா', 'అనిత', 1500, 0, ['aneeta', 'अनिता'], 'ಅನಿತಾ'),
+    person('s9', 'Lakshmi', 'लक्ष्मी', 'লক্ষ্মী', 'லட்சுமி', 'లక్ష్మి', 1800, 0, ['laxmi', 'லக்ஷ்மி'], 'ಲಕ್ಷ್ಮಿ'),
+    person('s10', 'Radha', 'राधा', 'রাধা', 'ராதா', 'రాధ', 1800, 0, undefined, 'ರಾಧಾ'),
   ];
   // What the bookkeeper said at each meeting, oldest first. kist(name, amount) adds the interest due.
   const MEETINGS = [

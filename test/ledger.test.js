@@ -267,10 +267,36 @@ test('merge: a phone that closed a meeting wins over one that did not', () => {
   const [a, b] = twoPhones();
   L.closeMeeting(a.group, a.meeting, a.history);
   a.meeting = L.nextMeeting();
-  say(b.group, b.meeting, 'Meena 100 bachat');
   b.updatedAt = 99;
-  assert.equal(L.mergeLedgers(a, b), a);
+  assert.equal(L.mergeLedgers(a, b), a, 'nothing new on the other phone: the closed ledger as it is');
   assert.equal(L.mergeLedgers(b, a), a);
+});
+
+test('merge: a sentence said on the other phone while this one closed the meeting is kept, not lost', () => {
+  const [a, b] = twoPhones();
+  say(b.group, b.meeting, 'Meena 100 bachat'); // phone B, still in the meeting
+  b.updatedAt = 99;
+  L.closeMeeting(a.group, a.meeting, a.history); // phone A closes it without B's sentence
+  a.meeting = L.nextMeeting();
+  for (const m of [L.mergeLedgers(a, b), L.mergeLedgers(b, a)]) {
+    assert.equal(m.history.length, 1, "A's closed meeting stands");
+    assert.deepEqual(m.meeting.batches.map((x) => x.text), ['Meena 100 bachat'], "B's sentence moves to the open meeting");
+    assert.ok(m.meeting.started && m.meeting.date);
+    assert.equal(L.computeState(m.group, m.meeting).totals.saving, 100);
+  }
+});
+
+test('merge: the moved sentence stays on screen with what Baithak said about it', () => {
+  const [a, b] = twoPhones();
+  b.feed = [];
+  say(b.group, b.meeting, 'Meena 100 bachat');
+  const moved = b.meeting.batches[b.meeting.batches.length - 1];
+  b.feed.push({ role: 'user', text: 'Meena 100 bachat' }, { role: 'app', batchId: moved.id, entries: moved.entries, notes: [] });
+  L.closeMeeting(a.group, a.meeting, a.history);
+  a.meeting = L.nextMeeting();
+  a.feed = [];
+  const m = L.mergeLedgers(a, b);
+  assert.deepEqual(m.feed.map((f) => f.batchId), [moved.id]);
 });
 
 test('merge: a meeting started on one phone stays started', () => {
@@ -460,4 +486,177 @@ test('cash count: a saving that was paid but not said, at most 3 causes', () => 
   const mt3 = L.newMeeting();
   say(g3, mt3, 'Sunita 100 bachat');
   assert.equal(L.cashCheck(g3, mt3, 4400).causes.length, 3); // nine could have saved: only three are named
+});
+
+test('a line for a member who left the group never crashes the maths', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-12-06');
+  const id = g.members[0].id;
+  mt.batches.push({ id: 'bx', text: '', notes: [], entries: [{ memberId: 'gone', type: 'saving', amount: 100 }, { memberId: id, type: 'saving', amount: 100 }],
+    attendance: [{ memberId: 'gone', present: true }] });
+  const s = L.computeState(g, mt);
+  assert.equal(s.totals.saving, 100);
+  assert.equal(s.rows[id].saving, 100);
+});
+
+// Two phones in the same meeting, each sentence stamped with the time it was said.
+function twoPhonesAt() {
+  const [a, b] = twoPhones(); // cash ₹4,300 after "Sunita 100 bachat"
+  for (const st of [a, b]) st.meeting.batches[0].at = '2026-11-30T10:00:00.000Z';
+  const sayAt = (st, text, at) => { say(st.group, st.meeting, text); st.meeting.batches[st.meeting.batches.length - 1].at = at; };
+  return [a, b, sayAt];
+}
+const mergeBoth = (a, b) => { a.updatedAt = 2; b.updatedAt = 3; const m = L.mergeLedgers(a, b); return [m, L.mergeChecks(m, a, b)]; };
+
+test('merge check: two loans that each fit the cash, but not together, are flagged on every phone', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  sayAt(a, 'Meena ko 4000 loan', '2026-11-30T10:01:00.000Z');
+  sayAt(b, 'Geeta ko 4000 loan', '2026-11-30T10:02:00.000Z');
+  const [m, warns] = mergeBoth(a, b);
+  assert.deepEqual(warns, [{ level: 'warn', code: 'merge_cash', p: { m: 'm4', type: 'loan', v: 4000, cash: 300 } }]);
+  assert.deepEqual([...L.flaggedMembers(m.meeting)], ['m4'], 'the later loan is the one to check');
+  assert.equal(L.computeState(m.group, m.meeting).cash, -3700, 'nothing is removed: the people at the meeting decide');
+});
+
+test('merge check: the same saving recorded on both phones is flagged, not silently counted twice', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  sayAt(a, 'Rekha 100 bachat', '2026-11-30T10:01:00.000Z');
+  sayAt(b, 'Rekha 100 bachat', '2026-11-30T10:01:05.000Z');
+  const [m, warns] = mergeBoth(a, b);
+  assert.deepEqual(warns.map((n) => [n.code, n.p.m, n.p.v]), [['merge_twice', 'm2', 100]]);
+  assert.equal(L.computeState(m.group, m.meeting).rows.m2.saving, 200);
+});
+
+test('merge check: payouts and repayments that only fit on one phone are flagged', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  sayAt(a, 'Kamla 2000 nikala', '2026-11-30T10:01:00.000Z'); // Kamla has ₹2,200 saved
+  sayAt(b, 'Kamla 1500 nikala', '2026-11-30T10:02:00.000Z');
+  sayAt(a, 'Rekha 3000 kist', '2026-11-30T10:03:00.000Z'); // Rekha owes ₹3,000
+  sayAt(b, 'Rekha 500 kist', '2026-11-30T10:04:00.000Z');
+  const [, warns] = mergeBoth(a, b);
+  assert.deepEqual(warns.map((n) => [n.code, n.p.m]), [['merge_saved', 'm5'], ['merge_due', 'm2']]);
+  assert.equal(warns[0].p.saved, 200);
+  assert.equal(warns[1].p.due, 0);
+});
+
+test('merge check: different entries on two phones raise nothing, and a check is never added twice', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  sayAt(a, 'Rekha 100 bachat', '2026-11-30T10:01:00.000Z');
+  sayAt(b, 'Meena 100 bachat. Geeta ko 1000 loan', '2026-11-30T10:02:00.000Z');
+  assert.deepEqual(mergeBoth(a, b)[1], []);
+  const [c, d, sayAt2] = twoPhonesAt();
+  sayAt2(c, 'Meena ko 4000 loan', '2026-11-30T10:01:00.000Z');
+  sayAt2(d, 'Geeta ko 4000 loan', '2026-11-30T10:02:00.000Z');
+  const [m] = mergeBoth(c, d);
+  assert.deepEqual(L.mergeChecks(m, c, d), [], 'checked again: the warning is already there');
+  assert.equal(m.meeting.batches.flatMap((x) => x.notes).filter((n) => n.code === 'merge_cash').length, 1);
+});
+
+test('merge check: when one phone’s ledger is kept whole, nothing was combined and nothing is flagged', () => {
+  const [a, b, sayAt] = twoPhonesAt();
+  L.closeMeeting(a.group, a.meeting, a.history);
+  a.meeting = L.nextMeeting();
+  sayAt(b, 'Meena ko 4000 loan', '2026-11-30T10:01:00.000Z');
+  const m = L.mergeLedgers(a, b);
+  assert.deepEqual(L.mergeChecks(m, a, b), []);
+});
+
+test('cash count: a combined payment that was not paid is named as one sentence', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-12-08');
+  say(g, mt, 'Rekha ne kist aur byaaj milake 560 diye'); // ₹60 interest and ₹500 repayment
+  const c = L.cashCheck(g, mt, 4200);
+  assert.equal(c.diff, -560);
+  assert.deepEqual(c.causes.map((x) => [x.code, x.p.m, x.p.v]), [['cash_sentence', 'm2', 560]]);
+});
+
+test('an amount that cannot be read is asked about, and nothing is recorded', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-12-08');
+  const b = say(g, mt, 'Sunita xyzzy sau bachat');
+  assert.deepEqual(b.entries, []);
+  assert.deepEqual(codes(b), ['unclear_amount']);
+  assert.equal(mt.batches.length, 0);
+});
+
+test('review 5: a member added on the phone that lost the merge comes along with her entries, and both phones\' notes are kept', () => {
+  const [a, b] = twoPhones();
+  b.group.members.push({ id: 'm11', name: 'Asha', names: {}, aliases: [], savings: 0, loan: 0 });
+  say(b.group, b.meeting, 'Asha 100 bachat');
+  L.closeMeeting(a.group, a.meeting, a.history); // phone A closes the meeting meanwhile
+  a.meeting = L.nextMeeting();
+  for (const m of [L.mergeLedgers(a, b), L.mergeLedgers(b, a)]) {
+    assert.ok(m.group.members.some((x) => x.id === 'm11'), 'Asha is kept');
+    assert.deepEqual(m.meeting.batches.map((x) => x.text), ['Asha 100 bachat']);
+  }
+  const [c, d] = twoPhones();
+  c.meeting.notes = 'Next meeting at the school';
+  c.updatedAt = 2;
+  d.meeting.notes = 'Bank visit on Monday';
+  d.updatedAt = 3;
+  const n = L.mergeLedgers(c, d).meeting.notes;
+  assert.ok(n.includes('Next meeting at the school') && n.includes('Bank visit on Monday'), n);
+  assert.equal(L.mergeLedgers(L.mergeLedgers(c, d), d).meeting.notes, n, 'merging again adds nothing twice');
+});
+
+test('a tiny loan or repayment is kept but asked about: the "hazaar" was probably lost', () => {
+  const b = say(fresh(), L.newMeeting(), 'Geeta ko 2 loan');
+  const n = b.notes.find((x) => x.code === 'tiny_amount');
+  assert.ok(n, 'warned');
+  assert.equal(n.p.real, 2000);
+  assert.equal(b.entries[0].amount, 2, 'what was said is still what is written');
+  assert.ok(!codes(say(fresh(), L.newMeeting(), 'Geeta ko 2000 loan')).includes('tiny_amount'));
+  assert.ok(!codes(say(fresh(), L.newMeeting(), 'Geeta 20 bachat')).includes('tiny_amount'), 'savings have their own check');
+});
+
+test('dotted thousands from a speech engine ("5.000") are read as thousands, not rupees', () => {
+  const g = fresh();
+  const name = g.members[0].name;
+  for (const [said, amount] of [['5.000', 5000], ['12.500', 12500], ['1.50.000', 150000], ['2.5 hazaar', 2500]]) {
+    assert.equal(parse(`${name} ${said} bachat`, g.members).entries[0].amount, amount, said);
+  }
+});
+
+test('a UPI payment never hides a shortage in the cash box, and the spoken summary says the box (Aditya #8, #11)', () => {
+  const P = require('../public/parser.js');
+  const I = require('../public/i18n.js');
+  const D = require('./fixtures.js');
+  const g = JSON.parse(JSON.stringify(D.group));
+  const mt = L.newMeeting('2026-12-12');
+  const say = (t) => L.applyParsed(g, mt, t, P.parse(t, g.members));
+  const cash = say('Sunita 100 bachat');
+  say('Geeta 300 bachat UPI se');
+  say('Meena ko 4300 loan'); // the box: 4200 + 100 = 4300, all lent
+  // Taking out the cash saving would leave the box at -100: refused, even with UPI money in the bank.
+  assert.equal(L.removalBreaks(g, mt, (m) => L.removeBatch(m, cash.id)), true);
+  // A UPI payment is in the bank: the spoken "in hand" is the box, as the screen shows.
+  const g2 = JSON.parse(JSON.stringify(D.group));
+  const m2 = L.newMeeting('2026-12-12');
+  L.applyParsed(g2, m2, 'Rekha 560 kist UPI se', P.parse('Rekha 560 kist UPI se', g2.members));
+  const s = L.computeState(g2, m2);
+  assert.equal(s.box, 4200);
+  assert.match(I.summaryText('en', s), /4200 rupees in hand/);
+});
+
+test('the cash count is of this meeting\'s cash; the whole box is still taken, and the reasons still come', () => {
+  const g = JSON.parse(JSON.stringify(DEMO.group)); // ₹4,200 brought from before
+  const mt = L.newMeeting('2026-12-13');
+  const say = (t) => L.applyParsed(g, mt, t, parse(t, g.members));
+  say('Sunita 100 bachat');
+  say('Rekha 500 kist');
+  say('Geeta 300 bachat UPI se'); // in the bank: counted in neither
+  const c = (n) => L.cashCheck(g, mt, n);
+  assert.deepEqual([c(600).basis, c(600).diff], ['meeting', 0], 'this meeting brought in ₹600 in cash');
+  assert.deepEqual([c(4800).basis, c(4800).diff], ['box', 0], 'the whole box (₹4,200 + ₹600) also matches');
+  assert.deepEqual([c(550).basis, c(550).diff], ['meeting', -50], 'never "₹4,250 short"');
+  assert.deepEqual([c(4750).basis, c(4750).diff], ['box', -50], 'never "₹4,150 extra"');
+  // Rekha's ₹500 never handed over: counted against today's cash, the reason is still found
+  assert.ok(c(100).causes.some((x) => x.code === 'cash_not_paid' && x.p.m === 'm2'));
+  // More paid out today than came in: only the whole box makes sense
+  const g2 = JSON.parse(JSON.stringify(DEMO.group));
+  const m2 = L.newMeeting('2026-12-13');
+  L.applyParsed(g2, m2, 'Sunita 100 bachat', parse('Sunita 100 bachat', g2.members));
+  L.applyParsed(g2, m2, 'Meena ko 2000 loan', parse('Meena ko 2000 loan', g2.members));
+  assert.equal(L.cashCheck(g2, m2, 0).basis, 'box');
+  assert.equal(L.cashCheck(g2, m2, 2300).diff, 0);
 });

@@ -1,0 +1,2311 @@
+{
+ "model": "gnani prisma-v3.0 (codemix, member key terms)",
+ "tts": "Microsoft neural voices (edge-tts)",
+ "made": "2026-12-12",
+ "results": [
+  {
+   "set": "sentences.json",
+   "i": 0,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "सुनीता ने सौ रुपये बचत जमा की",
+   "heard": "Sunita ने सौ रुपये बचत जमा की।",
+   "seconds": 0.73
+  },
+  {
+   "set": "sentences.json",
+   "i": 0,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "सुनीता ने सौ रुपये बचत जमा की",
+   "heard": "Sunita ने सौ रुपये बचत जमा की।",
+   "seconds": 0.39
+  },
+  {
+   "set": "sentences.json",
+   "i": 1,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "रेखा ने पाँच सौ किस्त और साठ रुपये ब्याज दिया",
+   "heard": "Rekha ने पाँच सौ किस्त और साठ रुपये ब्याज दिया।",
+   "seconds": 0.45
+  },
+  {
+   "set": "sentences.json",
+   "i": 1,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "रेखा ने पाँच सौ किस्त और साठ रुपये ब्याज दिया",
+   "heard": "Rekha ने पाँच सौ किस्त और साठ रुपये ब्याज दिया।",
+   "seconds": 0.38
+  },
+  {
+   "set": "sentences.json",
+   "i": 2,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "मीना को दो हज़ार का लोन दिया",
+   "heard": "Meena को दो हज़ार का लोन दिया।",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 2,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "मीना को दो हज़ार का लोन दिया",
+   "heard": "Meena को दो हज़ार का लोन दिया।",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 3,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "गीता पर दस रुपये जुर्माना",
+   "heard": "Geeta पर दस रुपये जुर्माना।",
+   "seconds": 0.3
+  },
+  {
+   "set": "sentences.json",
+   "i": 3,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "गीता पर दस रुपये जुर्माना",
+   "heard": "Geeta पर दस रुपये जुर्माना।",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 4,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "कमला आज नहीं आई",
+   "heard": "Kamla आज नहीं आई।",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 4,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "कमला आज नहीं आई",
+   "heard": "Kamla आज नहीं आई।",
+   "seconds": 0.3
+  },
+  {
+   "set": "sentences.json",
+   "i": 5,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Pushpa ne 300 kist di aur 30 byaaj",
+   "heard": "Pushpa ने three hundred किस्त दी और thirty ब्याज।",
+   "seconds": 0.4
+  },
+  {
+   "set": "sentences.json",
+   "i": 5,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Pushpa ne 300 kist di aur 30 byaaj",
+   "heard": "Pushpa ने three hundred किस्त दी और thirty ब्याज।",
+   "seconds": 0.35
+  },
+  {
+   "set": "sentences.json",
+   "i": 6,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Anita ki bachat 100, kist 1000, byaaj 100",
+   "heard": "Anita की बचत one hundred, किश्त one thousand, ब्याज one hundred।",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 6,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Anita ki bachat 100, kist 1000, byaaj 100",
+   "heard": "Anita की बचत one hundred, किस्त one thousand, ब्याज one hundred।",
+   "seconds": 0.4
+  },
+  {
+   "set": "sentences.json",
+   "i": 7,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Savitri 100 bachat, Lakshmi bhi 100 bachat",
+   "heard": "Savitri one hundred बचत, Lakshmi भी one hundred बचत।",
+   "seconds": 0.43
+  },
+  {
+   "set": "sentences.json",
+   "i": 7,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Savitri 100 bachat, Lakshmi bhi 100 bachat",
+   "heard": "सावित्री one hundred बचत, लक्ष्मी भी one hundred बचत।",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 8,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Radha ko teen hazaar loan de diya",
+   "heard": "Radha को तीन हज़ार लोन दे दिया।",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 8,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Radha ko teen hazaar loan de diya",
+   "heard": "Radha को तीन हज़ार loan दे दिया।",
+   "seconds": 0.4
+  },
+  {
+   "set": "sentences.json",
+   "i": 9,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "रेखा का पाँच सौ किस्त",
+   "heard": "Rekha का पाँच सौ किस्त।",
+   "seconds": 0.35
+  },
+  {
+   "set": "sentences.json",
+   "i": 9,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "रेखा का पाँच सौ किस्त",
+   "heard": "Rekha का पाँच सौ किस्त।",
+   "seconds": 0.37
+  },
+  {
+   "set": "sentences.json",
+   "i": 10,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "ढाई हज़ार का लोन गीता को",
+   "heard": "ढाई हज़ार का लोन Geeta को।",
+   "seconds": 0.35
+  },
+  {
+   "set": "sentences.json",
+   "i": 10,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "ढाई हज़ार का लोन गीता को",
+   "heard": "ढाई हज़ार का loan Geeta को।",
+   "seconds": 0.29
+  },
+  {
+   "set": "sentences.json",
+   "i": 11,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Meena aur Geeta dono ne 100 100 bachat di",
+   "heard": "Meena और Geeta दोनों ने one hundred one hundred बचत दी।",
+   "seconds": 0.39
+  },
+  {
+   "set": "sentences.json",
+   "i": 11,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Meena aur Geeta dono ne 100 100 bachat di",
+   "heard": "Meena और Geeta दोनों ने one hundred one hundred बचत दी।",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 12,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Kamla 2000",
+   "heard": "Kamla दो हज़ार।",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 12,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Kamla 2000",
+   "heard": "Kamla दो हज़ार।",
+   "seconds": 0.24
+  },
+  {
+   "set": "sentences.json",
+   "i": 13,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Lakshmi jurmana bees rupaye, der se aayi",
+   "heard": "Lakshmi, जुर्माना बीस रुपये देर से आई।",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 13,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Lakshmi jurmana bees rupaye, der se aayi",
+   "heard": "Lakshmi, जुर्माना बीस रुपये देर से आई।",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 14,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "सावित्री और राधा अनुपस्थित",
+   "heard": "Savitri और Radha अनुपस्थित।",
+   "seconds": 0.38
+  },
+  {
+   "set": "sentences.json",
+   "i": 14,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "सावित्री और राधा अनुपस्थित",
+   "heard": "Savitri और Radha अनुपस्थित।",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 15,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Anita ne pandrah sau kist jama ki",
+   "heard": "Anita ने पंद्रह सौ किस्त जमा की।",
+   "seconds": 0.27
+  },
+  {
+   "set": "sentences.json",
+   "i": 15,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Anita ne pandrah sau kist jama ki",
+   "heard": "Anita ने पंद्रह सौ किश्त जमा की।",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 16,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Sunita sau rupaye bachat, Rekha sau rupaye bachat, Meena sau rupaye bachat",
+   "heard": "Sunita सौ रुपये बचत, Rekha सौ रुपये बचत, Meena सौ रुपये बचत।",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 16,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Sunita sau rupaye bachat, Rekha sau rupaye bachat, Meena sau rupaye bachat",
+   "heard": "Sunita साव रुपये बचत, Rekha साव रुपये बचत, Meena साव रुपये बचत।",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 17,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Pushpa ka byaaj tees rupaye",
+   "heard": "Pushpa का ब्याज तीस रुपये।",
+   "seconds": 0.34
+  },
+  {
+   "set": "sentences.json",
+   "i": 17,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Pushpa ka byaaj tees rupaye",
+   "heard": "Pushpa का ब्याज तीस रुपये है।",
+   "seconds": 0.47
+  },
+  {
+   "set": "sentences.json",
+   "i": 18,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "पुष्पा ने डेढ़ हज़ार लौटा दिए, पूरा लोन खत्म",
+   "heard": "Pushpa ने डेढ़ हज़ार लौटा दिए, पूरा लोन खत्म।",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 18,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "पुष्पा ने डेढ़ हज़ार लौटा दिए, पूरा लोन खत्म",
+   "heard": "Pushpa ने डेढ़ हज़ार लौटा दिए, पूरा लोन खत्म।",
+   "seconds": 0.47
+  },
+  {
+   "set": "sentences.json",
+   "i": 19,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "umm Sunita ne 200 nahi nahi 100 bachat",
+   "heard": "हम Sunita ने two hundred नहीं नहीं one hundred बचत।",
+   "seconds": 0.28
+  },
+  {
+   "set": "sentences.json",
+   "i": 19,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "umm Sunita ne 200 nahi nahi 100 bachat",
+   "heard": "हम Sunita ने two hundred नहीं नहीं one hundred बचत।",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 20,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "सुनीताने शंभर रुपये बचत भरली",
+   "heard": "Sunita ने शंभर रुपये बचत भरली.",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 20,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "सुनीताने शंभर रुपये बचत भरली",
+   "heard": "Sunita ने शंभर रुपये बचत भरली.",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 21,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "रेखाने पाचशे हप्ता आणि साठ व्याज दिले",
+   "heard": "Rekha ने पाचशे हप्ता आणि साठ व्याज दिले.",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 21,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "रेखाने पाचशे हप्ता आणि साठ व्याज दिले",
+   "heard": "Rekha ने पाचशे हप्ता आणि साठ व्याज दिले.",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 22,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "मीनाला दोन हजार कर्ज दिले",
+   "heard": "Meena ला दोन हजार कर्ज दिले.",
+   "seconds": 0.27
+  },
+  {
+   "set": "sentences.json",
+   "i": 22,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "मीनाला दोन हजार कर्ज दिले",
+   "heard": "Meena ला दोन हजार कर्ज दिले.",
+   "seconds": 0.31
+  },
+  {
+   "set": "sentences.json",
+   "i": 23,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "गीताला दहा रुपये दंड",
+   "heard": "Geeta ला दहा रुपये दंड.",
+   "seconds": 0.37
+  },
+  {
+   "set": "sentences.json",
+   "i": 23,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "गीताला दहा रुपये दंड",
+   "heard": "Geeta ला दहा रुपये दंड.",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 24,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "कमला आज आली नाही",
+   "heard": "Kamla आज आली नाही.",
+   "seconds": 0.3
+  },
+  {
+   "set": "sentences.json",
+   "i": 24,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "कमला आज आली नाही",
+   "heard": "Kamla आज आली नाही.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 25,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "पुष्पाने तीनशे हप्ता भरला",
+   "heard": "Pushpa ने तीनशे हफ्ता भरला.",
+   "seconds": 0.37
+  },
+  {
+   "set": "sentences.json",
+   "i": 25,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "पुष्पाने तीनशे हप्ता भरला",
+   "heard": "Pushpa ने तीनशे हफ्ता भरला.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 26,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "अनिताची बचत शंभर",
+   "heard": "Anitaची बचत शंभर.",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 26,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "अनिताची बचत शंभर",
+   "heard": "Anita ची बचत शंभर.",
+   "seconds": 0.43
+  },
+  {
+   "set": "sentences.json",
+   "i": 27,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "लक्ष्मीला अडीच हजार कर्ज",
+   "heard": "लक्ष्मीला अडीच हजार कर्ज.",
+   "seconds": 0.35
+  },
+  {
+   "set": "sentences.json",
+   "i": 27,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "लक्ष्मीला अडीच हजार कर्ज",
+   "heard": "लक्ष्मीला अडीच हजार कर्ज.",
+   "seconds": 0.29
+  },
+  {
+   "set": "sentences.json",
+   "i": 28,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "सावित्री शंभर बचत, राधा शंभर बचत",
+   "heard": "सावित्री शंभर बचत, राधा शंभर बचत।",
+   "seconds": 0.49
+  },
+  {
+   "set": "sentences.json",
+   "i": 28,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "सावित्री शंभर बचत, राधा शंभर बचत",
+   "heard": "Savitri शंभर बचत, Radha शंभर बचत.",
+   "seconds": 0.29
+  },
+  {
+   "set": "sentences.json",
+   "i": 29,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "रेखाचे व्याज साठ रुपये",
+   "heard": "Rekha चे व्याज साठ रुपये.",
+   "seconds": 0.37
+  },
+  {
+   "set": "sentences.json",
+   "i": 29,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "रेखाचे व्याज साठ रुपये",
+   "heard": "Rekha चे व्याज साठ रुपये आहे.",
+   "seconds": 0.5
+  },
+  {
+   "set": "sentences.json",
+   "i": 30,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "अनिताने एक हजार हप्ता दिला",
+   "heard": "Anita ने एक हजार हफ्ता दिला.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 30,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "अनिताने एक हजार हप्ता दिला",
+   "heard": "Anita ने एक हजार हफ्ता दिला.",
+   "seconds": 0.48
+  },
+  {
+   "set": "sentences.json",
+   "i": 31,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "गीता गैरहजर",
+   "heard": "Geeta गैरहजर.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 31,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "गीता गैरहजर",
+   "heard": "Geeta गैरहजर आहे.",
+   "seconds": 0.34
+  },
+  {
+   "set": "sentences.json",
+   "i": 32,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "সুনীতা একশো টাকা সঞ্চয়",
+   "heard": "Sunita একশো টাকা সঞ্চয়।",
+   "seconds": 0.37
+  },
+  {
+   "set": "sentences.json",
+   "i": 32,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "সুনীতা একশো টাকা সঞ্চয়",
+   "heard": "Sunita একশো টাকা সঞ্চয়।",
+   "seconds": 0.3
+  },
+  {
+   "set": "sentences.json",
+   "i": 33,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "রেখা পাঁচশো কিস্তি, ষাট টাকা সুদ",
+   "heard": "Rekha পাঁচশ কিস্তি ষাট টাকা সুদ।",
+   "seconds": 0.35
+  },
+  {
+   "set": "sentences.json",
+   "i": 33,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "রেখা পাঁচশো কিস্তি, ষাট টাকা সুদ",
+   "heard": "Rekha পাঁচশ কিস্তি সাত টাকা সুদ।",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 34,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "মীনাকে দুই হাজার টাকা ঋণ",
+   "heard": "Meena-কে দুই হাজার টাকা ঋণ।",
+   "seconds": 0.45
+  },
+  {
+   "set": "sentences.json",
+   "i": 34,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "মীনাকে দুই হাজার টাকা ঋণ",
+   "heard": "Meena-কে দুই হাজার টাকা ঋণ।",
+   "seconds": 0.39
+  },
+  {
+   "set": "sentences.json",
+   "i": 35,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "গীতার দশ টাকা জরিমানা",
+   "heard": "Geeta-র দশ টাকা জরিমানা।",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 35,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "গীতার দশ টাকা জরিমানা",
+   "heard": "Geeta-র দশ টাকা জরিমানা।",
+   "seconds": 0.4
+  },
+  {
+   "set": "sentences.json",
+   "i": 36,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "কমলা আজ আসেনি",
+   "heard": "Kamla আজ আসেনি।",
+   "seconds": 0.45
+  },
+  {
+   "set": "sentences.json",
+   "i": 36,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "কমলা আজ আসেনি",
+   "heard": "Kamla আজ আসেনি।",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 37,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "পুষ্পা তিনশো টাকা কিস্তি দিল",
+   "heard": "Pushpa তিনশো টাকা কিস্তি দিল।",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 37,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "পুষ্পা তিনশো টাকা কিস্তি দিল",
+   "heard": "Pushpa তিনশো টাকা কিস্তি দিল।",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 38,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "অনিতার সঞ্চয় একশো টাকা",
+   "heard": "Anita-র সঞ্চয় একশো টাকা।",
+   "seconds": 0.37
+  },
+  {
+   "set": "sentences.json",
+   "i": 38,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "অনিতার সঞ্চয় একশো টাকা",
+   "heard": "Anita-র সঞ্চয় একশো টাকা।",
+   "seconds": 0.46
+  },
+  {
+   "set": "sentences.json",
+   "i": 39,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "লক্ষ্মীকে আড়াই হাজার ঋণ দেওয়া হলো",
+   "heard": "লক্ষ্মীকে আড়াই হাজার ঋণ দেওয়া হলো।",
+   "seconds": 0.31
+  },
+  {
+   "set": "sentences.json",
+   "i": 39,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "লক্ষ্মীকে আড়াই হাজার ঋণ দেওয়া হলো",
+   "heard": "লক্ষ্মী কে আড়াই হাজার ঋণ দেওয়া হলো।",
+   "seconds": 0.4
+  },
+  {
+   "set": "sentences.json",
+   "i": 40,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "সাবিত্রী একশো টাকা সঞ্চয়, রাধা একশো টাকা সঞ্চয়",
+   "heard": "Savitri একশো টাকা সঞ্চয়, Radha একশো টাকা সঞ্চয়।",
+   "seconds": 0.45
+  },
+  {
+   "set": "sentences.json",
+   "i": 40,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "সাবিত্রী একশো টাকা সঞ্চয়, রাধা একশো টাকা সঞ্চয়",
+   "heard": "Savitri একশো টাকা সঞ্চয়, Radha একশো টাকা সঞ্চয়।",
+   "seconds": 0.3
+  },
+  {
+   "set": "sentences.json",
+   "i": 41,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "অনিতা এক হাজার টাকা কিস্তি দিয়েছে",
+   "heard": "Anita এক হাজার টাকা কিস্তি দিয়েছে।",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 41,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "অনিতা এক হাজার টাকা কিস্তি দিয়েছে",
+   "heard": "Anita এক হাজার টাকা কিস্তি দিয়েছে।",
+   "seconds": 0.37
+  },
+  {
+   "set": "sentences.json",
+   "i": 42,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "சுனிதா நூறு ரூபாய் சேமிப்பு",
+   "heard": "Sunita, நூறு ரூபாய் சேமிப்பு.",
+   "seconds": 0.39
+  },
+  {
+   "set": "sentences.json",
+   "i": 42,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "சுனிதா நூறு ரூபாய் சேமிப்பு",
+   "heard": "Sunita, நூறு ரூபாய் சேமிப்பு.",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 43,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "ரேகா ஐநூறு தவணை, அறுபது வட்டி",
+   "heard": "Rekha ஐநூறு தவணை அறுபது வட்டி.",
+   "seconds": 0.49
+  },
+  {
+   "set": "sentences.json",
+   "i": 43,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "ரேகா ஐநூறு தவணை, அறுபது வட்டி",
+   "heard": "Rekha ஐந்நூறு தவணை அறுபது வட்டி",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 44,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "மீனாவுக்கு இரண்டாயிரம் கடன்",
+   "heard": "Meena-வுக்கு இரண்டாயிரம் கடன்.",
+   "seconds": 0.39
+  },
+  {
+   "set": "sentences.json",
+   "i": 44,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "மீனாவுக்கு இரண்டாயிரம் கடன்",
+   "heard": "Meenaவுக்கு இரண்டாயிரம் கடன்.",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 45,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "கீதாவுக்கு பத்து ரூபாய் அபராதம்",
+   "heard": "Geeta-வுக்கு பத்து ரூபாய் அபராதம்.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 45,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "கீதாவுக்கு பத்து ரூபாய் அபராதம்",
+   "heard": "Geeta-வுக்கு பத்து ரூபாய் அபராதம்.",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 46,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "கமலா இன்று வரவில்லை",
+   "heard": "Kamla இன்று வரவில்லை.",
+   "seconds": 0.29
+  },
+  {
+   "set": "sentences.json",
+   "i": 46,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "கமலா இன்று வரவில்லை",
+   "heard": "Kamla இன்று வரவில்லை.",
+   "seconds": 0.29
+  },
+  {
+   "set": "sentences.json",
+   "i": 47,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "புஷ்பா முந்நூறு தவணை கட்டினார்",
+   "heard": "Pushpa முன்னூறு தவணை கட்டினார்.",
+   "seconds": 0.49
+  },
+  {
+   "set": "sentences.json",
+   "i": 47,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "புஷ்பா முந்நூறு தவணை கட்டினார்",
+   "heard": "Pushpa முன்னூறு தவணை கட்டினார்.",
+   "seconds": 0.45
+  },
+  {
+   "set": "sentences.json",
+   "i": 48,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "அனிதா சேமிப்பு நூறு",
+   "heard": "Anita சேமிப்பு நூறு.",
+   "seconds": 0.28
+  },
+  {
+   "set": "sentences.json",
+   "i": 48,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "அனிதா சேமிப்பு நூறு",
+   "heard": "Anita சேமிப்பு நூறு.",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 49,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "லட்சுமிக்கு இரண்டாயிரத்து ஐநூறு கடன்",
+   "heard": "Lakshmi-க்கு இரண்டாயிரத்து ஐநூறு கடன்.",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 49,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "லட்சுமிக்கு இரண்டாயிரத்து ஐநூறு கடன்",
+   "heard": "Lakshmi-க்கு இரண்டாயிரத்து ஐநூறு கடன்.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 50,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "சாவித்திரி நூறு சேமிப்பு, ராதா நூறு சேமிப்பு",
+   "heard": "சாவிரித்திரி நூறு சேமிப்பு, Radha நூறு சேமிப்பு.",
+   "seconds": 0.29
+  },
+  {
+   "set": "sentences.json",
+   "i": 50,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "சாவித்திரி நூறு சேமிப்பு, ராதா நூறு சேமிப்பு",
+   "heard": "சாவிரி நூறு சேமிப்பு, Radha நூறு சேமிப்பு.",
+   "seconds": 0.4
+  },
+  {
+   "set": "sentences.json",
+   "i": 51,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "அனிதா ஆயிரம் ரூபாய் தவணை",
+   "heard": "Anita, ஆயிரம் ரூபாய் தவணை.",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 51,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "அனிதா ஆயிரம் ரூபாய் தவணை",
+   "heard": "Anita ஆயிரம் ரூபாய் தவணை.",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 52,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "సునీత వంద రూపాయలు పొదుపు",
+   "heard": "Sunita వంద రూపాయలు పొదుపు.",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 52,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "సునీత వంద రూపాయలు పొదుపు",
+   "heard": "Sunita, వంద రూపాయలు పొదుపు.",
+   "seconds": 0.43
+  },
+  {
+   "set": "sentences.json",
+   "i": 53,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "రేఖ ఐదు వందలు వాయిదా, అరవై వడ్డీ",
+   "heard": "Rekha ఐదు వందలు వాయిదా అరవై వడ్డీ.",
+   "seconds": 0.52
+  },
+  {
+   "set": "sentences.json",
+   "i": 53,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "రేఖ ఐదు వందలు వాయిదా, అరవై వడ్డీ",
+   "heard": "Rekha ఐదు వందలు వాయిదా అరవై వడ్డీ.",
+   "seconds": 0.5
+  },
+  {
+   "set": "sentences.json",
+   "i": 54,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "మీనాకు రెండు వేలు అప్పు",
+   "heard": "Meena కు రెండు వేలు అప్పు.",
+   "seconds": 0.31
+  },
+  {
+   "set": "sentences.json",
+   "i": 54,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "మీనాకు రెండు వేలు అప్పు",
+   "heard": "Meena కు రెండు వేలు అప్పు.",
+   "seconds": 0.39
+  },
+  {
+   "set": "sentences.json",
+   "i": 55,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "గీతకు పది రూపాయలు జరిమానా",
+   "heard": "Geeta కు పది రూపాయలు జరిమానా.",
+   "seconds": 0.33
+  },
+  {
+   "set": "sentences.json",
+   "i": 55,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "గీతకు పది రూపాయలు జరిమానా",
+   "heard": "Geeta కు పది రూపాయలు జరిమానా.",
+   "seconds": 0.38
+  },
+  {
+   "set": "sentences.json",
+   "i": 56,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "కమల ఈరోజు రాలేదు",
+   "heard": "Kamla ఈరోజు రాలేదు.",
+   "seconds": 0.25
+  },
+  {
+   "set": "sentences.json",
+   "i": 56,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "కమల ఈరోజు రాలేదు",
+   "heard": "Kamla ఈరోజు రాలేదు.",
+   "seconds": 0.23
+  },
+  {
+   "set": "sentences.json",
+   "i": 57,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "పుష్ప మూడు వందలు వాయిదా కట్టింది",
+   "heard": "Pushpa మూడు వందలు వాయిదా కట్టింది.",
+   "seconds": 0.38
+  },
+  {
+   "set": "sentences.json",
+   "i": 57,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "పుష్ప మూడు వందలు వాయిదా కట్టింది",
+   "heard": "Pushpa మూడు వందలు వాయిదా కట్టింది.",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 58,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "అనిత పొదుపు వంద",
+   "heard": "Anita పొదుకు వందా?",
+   "seconds": 0.3
+  },
+  {
+   "set": "sentences.json",
+   "i": 58,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "అనిత పొదుపు వంద",
+   "heard": "Anita పొదుపు వందా?",
+   "seconds": 0.25
+  },
+  {
+   "set": "sentences.json",
+   "i": 59,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "లక్ష్మికి రెండు వేల ఐదు వందలు అప్పు",
+   "heard": "Lakshmi కి రెండు వేల ఐదు వందలు అప్పు.",
+   "seconds": 0.38
+  },
+  {
+   "set": "sentences.json",
+   "i": 59,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "లక్ష్మికి రెండు వేల ఐదు వందలు అప్పు",
+   "heard": "Lakshmi కి రెండు వేల ఐదు వందలు అప్పు.",
+   "seconds": 0.45
+  },
+  {
+   "set": "sentences.json",
+   "i": 60,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "సావిత్రి వంద పొదుపు, రాధ వంద పొదుపు",
+   "heard": "సావిత్రి వంద పొదుపు, రాధ వంద పొదుపు.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 60,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "సావిత్రి వంద పొదుపు, రాధ వంద పొదుపు",
+   "heard": "Savitri వంద పొదుపు, Radha వంద పొదుపు.",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 61,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "అనిత వెయ్యి రూపాయలు వాయిదా",
+   "heard": "Anita, వెయ్యి రూపాయలు వాయిదా.",
+   "seconds": 0.35
+  },
+  {
+   "set": "sentences.json",
+   "i": 61,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "అనిత వెయ్యి రూపాయలు వాయిదా",
+   "heard": "Anita, వెయ్యి రూపాయలు వాయిదా.",
+   "seconds": 0.22
+  },
+  {
+   "set": "sentences.json",
+   "i": 62,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Sunita deposited 100 rupees savings",
+   "heard": "Sunita deposited 100 rupees savings.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 62,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Sunita deposited 100 rupees savings",
+   "heard": "Sunita deposited one hundred rupees savings.",
+   "seconds": 0.44
+  },
+  {
+   "set": "sentences.json",
+   "i": 63,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Rekha paid 500 installment and 60 interest",
+   "heard": "Rekha paid five hundred installment and sixty interest.",
+   "seconds": 0.43
+  },
+  {
+   "set": "sentences.json",
+   "i": 63,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Rekha paid 500 installment and 60 interest",
+   "heard": "Rekha paid five hundred installment and sixty interest.",
+   "seconds": 0.26
+  },
+  {
+   "set": "sentences.json",
+   "i": 64,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Give Meena a loan of 2000",
+   "heard": "Give Meena a loan of 2,000.",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 64,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Give Meena a loan of 2000",
+   "heard": "Give Meena a loan of 2,000.",
+   "seconds": 0.34
+  },
+  {
+   "set": "sentences.json",
+   "i": 65,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Geeta fine 10 rupees",
+   "heard": "Geeta fined ten rupees.",
+   "seconds": 0.41
+  },
+  {
+   "set": "sentences.json",
+   "i": 65,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Geeta fine 10 rupees",
+   "heard": "Geeta, fine ten rupees.",
+   "seconds": 0.39
+  },
+  {
+   "set": "sentences.json",
+   "i": 66,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Kamla is absent today",
+   "heard": "Kamla is absent today.",
+   "seconds": 0.29
+  },
+  {
+   "set": "sentences.json",
+   "i": 66,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Kamla is absent today",
+   "heard": "Kamla is absent today.",
+   "seconds": 0.42
+  },
+  {
+   "set": "sentences.json",
+   "i": 67,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Pushpa repaid three hundred",
+   "heard": "Pushpa repaid three hundred.",
+   "seconds": 0.3
+  },
+  {
+   "set": "sentences.json",
+   "i": 67,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Pushpa repaid three hundred",
+   "heard": "Pushpa repaid 300.",
+   "seconds": 0.38
+  },
+  {
+   "set": "sentences.json",
+   "i": 68,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Anita savings one hundred",
+   "heard": "Anita savings one hundred",
+   "seconds": 0.32
+  },
+  {
+   "set": "sentences.json",
+   "i": 68,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Anita savings one hundred",
+   "heard": "Anita, savings one hundred.",
+   "seconds": 0.36
+  },
+  {
+   "set": "sentences.json",
+   "i": 69,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Lakshmi took a loan of two thousand five hundred",
+   "heard": "Lakshmi took a loan of 2,500.",
+   "seconds": 0.31
+  },
+  {
+   "set": "sentences.json",
+   "i": 69,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Lakshmi took a loan of two thousand five hundred",
+   "heard": "Lakshmi took a loan of two thousand five hundred.",
+   "seconds": 0.23
+  },
+  {
+   "set": "holdout.json",
+   "i": 0,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Geeta ne aaj do sau rupaye bachat ke diye",
+   "heard": "Geeta ने आज दो सौ रुपये बचत के दिए।",
+   "seconds": 0.27
+  },
+  {
+   "set": "holdout.json",
+   "i": 0,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Geeta ne aaj do sau rupaye bachat ke diye",
+   "heard": "Geeta ने आज दो सौ रुपये बचत के दिए।",
+   "seconds": 0.35
+  },
+  {
+   "set": "holdout.json",
+   "i": 1,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Rekha ka byaaj saath rupaye aur kist ek hazaar",
+   "heard": "Rekha का ब्याज सात रुपये और किस्त एक हज़ार।",
+   "seconds": 0.44
+  },
+  {
+   "set": "holdout.json",
+   "i": 1,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Rekha ka byaaj saath rupaye aur kist ek hazaar",
+   "heard": "Rekha का ब्याज सात रुपये और किस्त एक हज़ार।",
+   "seconds": 0.34
+  },
+  {
+   "set": "holdout.json",
+   "i": 2,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Lakshmi ko paanch hazaar ka karza",
+   "heard": "Lakshmi को पाँच हज़ार का कर्ज़ा।",
+   "seconds": 0.43
+  },
+  {
+   "set": "holdout.json",
+   "i": 2,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Lakshmi ko paanch hazaar ka karza",
+   "heard": "",
+   "seconds": 0.06
+  },
+  {
+   "set": "holdout.json",
+   "i": 3,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "राधा ने तीन सौ रुपये की किस्त भरी",
+   "heard": "Radha ने तीन सौ रुपये की किस्त भरी।",
+   "seconds": 0.37
+  },
+  {
+   "set": "holdout.json",
+   "i": 3,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "राधा ने तीन सौ रुपये की किस्त भरी",
+   "heard": "Radha ने तीन सौ रुपये की किस्त भरी।",
+   "seconds": 0.4
+  },
+  {
+   "set": "holdout.json",
+   "i": 4,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Savitri aaj absent hai",
+   "heard": "Savitri आज absent है।",
+   "seconds": 0.44
+  },
+  {
+   "set": "holdout.json",
+   "i": 4,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Savitri aaj absent hai",
+   "heard": "Savitri आज एब्सेंट है।",
+   "seconds": 0.29
+  },
+  {
+   "set": "holdout.json",
+   "i": 5,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "सुनीता पचास रुपये जुर्माना",
+   "heard": "Sunita, पचास रुपये जुर्माना।",
+   "seconds": 0.3
+  },
+  {
+   "set": "holdout.json",
+   "i": 5,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "सुनीता पचास रुपये जुर्माना",
+   "heard": "Sunita, पचास रुपये जुर्माना।",
+   "seconds": 0.4
+  },
+  {
+   "set": "holdout.json",
+   "i": 6,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Anita 100 bachat aur 1000 kist",
+   "heard": "Anita, one hundred बचत और one thousand किस्त।",
+   "seconds": 0.44
+  },
+  {
+   "set": "holdout.json",
+   "i": 6,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Anita 100 bachat aur 1000 kist",
+   "heard": "Anita, one hundred बचत और one thousand किस्त।",
+   "seconds": 0.38
+  },
+  {
+   "set": "holdout.json",
+   "i": 7,
+   "lang": "hi",
+   "voice": "hi-IN-SwaraNeural",
+   "said": "Meena 500",
+   "heard": "Meena पाँच सौ।",
+   "seconds": 0.39
+  },
+  {
+   "set": "holdout.json",
+   "i": 7,
+   "lang": "hi",
+   "voice": "hi-IN-MadhurNeural",
+   "said": "Meena 500",
+   "heard": "Meena पाँच सौ।",
+   "seconds": 0.3
+  },
+  {
+   "set": "holdout.json",
+   "i": 8,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "राधाने दोनशे रुपये बचत केली",
+   "heard": "Radha ने दोनशे रुपये बचत केली.",
+   "seconds": 0.4
+  },
+  {
+   "set": "holdout.json",
+   "i": 8,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "राधाने दोनशे रुपये बचत केली",
+   "heard": "Radha ने दोनशे रुपये बचत केली.",
+   "seconds": 0.26
+  },
+  {
+   "set": "holdout.json",
+   "i": 9,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "पुष्पाला पाच हजार कर्ज मंजूर",
+   "heard": "पुष्पाला पाच हजार कर्ज मंजूर.",
+   "seconds": 0.4
+  },
+  {
+   "set": "holdout.json",
+   "i": 9,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "पुष्पाला पाच हजार कर्ज मंजूर",
+   "heard": "पुष्पा ला पाच हजार कर्ज मंजूर.",
+   "seconds": 0.33
+  },
+  {
+   "set": "holdout.json",
+   "i": 10,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "अनिताने शंभर व्याज भरले",
+   "heard": "Anita ने शंभर व्याज भरले.",
+   "seconds": 0.45
+  },
+  {
+   "set": "holdout.json",
+   "i": 10,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "अनिताने शंभर व्याज भरले",
+   "heard": "Anita ने शंभर व्याज भरले.",
+   "seconds": 0.26
+  },
+  {
+   "set": "holdout.json",
+   "i": 11,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "सुनीता आज गैरहजर आहे",
+   "heard": "Sunita आज गैरहजर आहे.",
+   "seconds": 0.39
+  },
+  {
+   "set": "holdout.json",
+   "i": 11,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "सुनीता आज गैरहजर आहे",
+   "heard": "Sunita आज गैरहजर आहे.",
+   "seconds": 0.43
+  },
+  {
+   "set": "holdout.json",
+   "i": 12,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "गीताने पन्नास रुपये दंड भरला",
+   "heard": "Geeta ने पन्नास रुपये दंड भरला.",
+   "seconds": 0.28
+  },
+  {
+   "set": "holdout.json",
+   "i": 12,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "गीताने पन्नास रुपये दंड भरला",
+   "heard": "Geeta ने पन्नास रुपये दंड भरला.",
+   "seconds": 0.32
+  },
+  {
+   "set": "holdout.json",
+   "i": 13,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "रेखाने एक हजार हप्ता आणि साठ रुपये व्याज भरले",
+   "heard": "रेखा ने एक हजार हप्ता आणि साठ रुपये व्याज भरले.",
+   "seconds": 0.42
+  },
+  {
+   "set": "holdout.json",
+   "i": 13,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "रेखाने एक हजार हप्ता आणि साठ रुपये व्याज भरले",
+   "heard": "Rekha ने एक हजार हप्ता आणि साठ रुपये व्याज भरले.",
+   "seconds": 0.36
+  },
+  {
+   "set": "holdout.json",
+   "i": 14,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "कमला शंभर बचत",
+   "heard": "Kamla शंभर बचत",
+   "seconds": 0.47
+  },
+  {
+   "set": "holdout.json",
+   "i": 14,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "कमला शंभर बचत",
+   "heard": "Kamla Shambhar बचत.",
+   "seconds": 0.4
+  },
+  {
+   "set": "holdout.json",
+   "i": 15,
+   "lang": "mr",
+   "voice": "mr-IN-AarohiNeural",
+   "said": "मीना शंभर बचत आणि लक्ष्मी शंभर बचत",
+   "heard": "Meena शंभर बचत आणि Lakshmi शंभर बचत.",
+   "seconds": 0.37
+  },
+  {
+   "set": "holdout.json",
+   "i": 15,
+   "lang": "mr",
+   "voice": "mr-IN-ManoharNeural",
+   "said": "मीना शंभर बचत आणि लक्ष्मी शंभर बचत",
+   "heard": "Meena शंभर बचत आणि Lakshmi शंभर बचत.",
+   "seconds": 0.35
+  },
+  {
+   "set": "holdout.json",
+   "i": 16,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "রাধা দুশো টাকা সঞ্চয় করেছে",
+   "heard": "Radha দুশো টাকা সঞ্চয় করেছে।",
+   "seconds": 0.35
+  },
+  {
+   "set": "holdout.json",
+   "i": 16,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "রাধা দুশো টাকা সঞ্চয় করেছে",
+   "heard": "Radha দুশো টাকা সঞ্চয় করেছে।",
+   "seconds": 0.3
+  },
+  {
+   "set": "holdout.json",
+   "i": 17,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "পুষ্পাকে পাঁচ হাজার টাকা ঋণ",
+   "heard": "Pushpa-কে পাঁচ হাজার টাকা দিন।",
+   "seconds": 0.35
+  },
+  {
+   "set": "holdout.json",
+   "i": 17,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "পুষ্পাকে পাঁচ হাজার টাকা ঋণ",
+   "heard": "Pushpa-কে পাঁচ হাজার টাকা ঋণ।",
+   "seconds": 0.3
+  },
+  {
+   "set": "holdout.json",
+   "i": 18,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "অনিতা একশো টাকা সুদ দিল",
+   "heard": "Anita একশো টাকা সুদ দিল।",
+   "seconds": 0.34
+  },
+  {
+   "set": "holdout.json",
+   "i": 18,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "অনিতা একশো টাকা সুদ দিল",
+   "heard": "Anita একশো টাকা সুদ দিল।",
+   "seconds": 0.35
+  },
+  {
+   "set": "holdout.json",
+   "i": 19,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "সুনীতা আজ অনুপস্থিত",
+   "heard": "Sunita আজ অনুপস্থিত।",
+   "seconds": 0.36
+  },
+  {
+   "set": "holdout.json",
+   "i": 19,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "সুনীতা আজ অনুপস্থিত",
+   "heard": "Sunita আজ অনুপস্থিত।",
+   "seconds": 0.43
+  },
+  {
+   "set": "holdout.json",
+   "i": 20,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "গীতা পঞ্চাশ টাকা জরিমানা দিল",
+   "heard": "Geeta পঞ্চাশ টাকা জরিমানা দিল।",
+   "seconds": 0.31
+  },
+  {
+   "set": "holdout.json",
+   "i": 20,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "গীতা পঞ্চাশ টাকা জরিমানা দিল",
+   "heard": "Geeta পঞ্চাশ টাকা জরিমানা দিল।",
+   "seconds": 0.32
+  },
+  {
+   "set": "holdout.json",
+   "i": 21,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "রেখা এক হাজার কিস্তি আর ষাট টাকা সুদ",
+   "heard": "Rekha এক হাজার কিস্তি আর সাত টাকা সুদ।",
+   "seconds": 0.41
+  },
+  {
+   "set": "holdout.json",
+   "i": 21,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "রেখা এক হাজার কিস্তি আর ষাট টাকা সুদ",
+   "heard": "Rekha এক হাজার কিস্তি আর সাত টাকা সুদ।",
+   "seconds": 0.35
+  },
+  {
+   "set": "holdout.json",
+   "i": 22,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "কমলা একশো সঞ্চয়",
+   "heard": "Kamla একশো সঞ্চয়।",
+   "seconds": 0.31
+  },
+  {
+   "set": "holdout.json",
+   "i": 22,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "কমলা একশো সঞ্চয়",
+   "heard": "কমলা একশো সঞ্চয়।",
+   "seconds": 0.34
+  },
+  {
+   "set": "holdout.json",
+   "i": 23,
+   "lang": "bn",
+   "voice": "bn-IN-TanishaaNeural",
+   "said": "মীনা দেড় হাজার ঋণ নিল",
+   "heard": "Meena দেড় হাজার ঋণ নিল।",
+   "seconds": 0.49
+  },
+  {
+   "set": "holdout.json",
+   "i": 23,
+   "lang": "bn",
+   "voice": "bn-IN-BashkarNeural",
+   "said": "মীনা দেড় হাজার ঋণ নিল",
+   "heard": "Meena দেড় হাজার ঋণ নিল।",
+   "seconds": 0.38
+  },
+  {
+   "set": "holdout.json",
+   "i": 24,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "ராதா இருநூறு ரூபாய் சேமிப்பு",
+   "heard": "ராதா, இருநூறு ரூபாய் சேமிப்பு.",
+   "seconds": 0.38
+  },
+  {
+   "set": "holdout.json",
+   "i": 24,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "ராதா இருநூறு ரூபாய் சேமிப்பு",
+   "heard": "ராதா, இருநூறு ரூபாய் சேமிப்பு.",
+   "seconds": 0.37
+  },
+  {
+   "set": "holdout.json",
+   "i": 25,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "புஷ்பாவுக்கு ஐயாயிரம் கடன் கொடுத்தோம்",
+   "heard": "Pushpa-வுக்கு ஐயாயிரம் கடன் கொடுத்தோம்.",
+   "seconds": 0.33
+  },
+  {
+   "set": "holdout.json",
+   "i": 25,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "புஷ்பாவுக்கு ஐயாயிரம் கடன் கொடுத்தோம்",
+   "heard": "Pushpa-வுக்கு ஐயாயிரம் கடன் கொடுத்தோம்.",
+   "seconds": 0.46
+  },
+  {
+   "set": "holdout.json",
+   "i": 26,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "அனிதா நூறு ரூபாய் வட்டி கட்டினார்",
+   "heard": "Anita நூறு ரூபாய் வட்டி கட்டினார்.",
+   "seconds": 0.41
+  },
+  {
+   "set": "holdout.json",
+   "i": 26,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "அனிதா நூறு ரூபாய் வட்டி கட்டினார்",
+   "heard": "Anita நூறு ரூபாய் வட்டி கட்டினார்.",
+   "seconds": 0.45
+  },
+  {
+   "set": "holdout.json",
+   "i": 27,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "சுனிதா இன்று வரவில்லை",
+   "heard": "Sunita இன்று வரவில்லை.",
+   "seconds": 0.27
+  },
+  {
+   "set": "holdout.json",
+   "i": 27,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "சுனிதா இன்று வரவில்லை",
+   "heard": "Sunita இன்று வரவில்லை.",
+   "seconds": 0.23
+  },
+  {
+   "set": "holdout.json",
+   "i": 28,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "கீதா ஐம்பது ரூபாய் அபராதம்",
+   "heard": "Geeta ஐம்பது ரூபாய் அபராதம்.",
+   "seconds": 0.42
+  },
+  {
+   "set": "holdout.json",
+   "i": 28,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "கீதா ஐம்பது ரூபாய் அபராதம்",
+   "heard": "Geeta, ஐம்பது ரூபாய் அபராதம்.",
+   "seconds": 0.36
+  },
+  {
+   "set": "holdout.json",
+   "i": 29,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "ரேகா ஆயிரம் தவணை அறுபது வட்டி",
+   "heard": "Rekha ஆயிரம் தவணை அறுபது வட்டி.",
+   "seconds": 0.45
+  },
+  {
+   "set": "holdout.json",
+   "i": 29,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "ரேகா ஆயிரம் தவணை அறுபது வட்டி",
+   "heard": "Rekha ஆயிரம் தவணை அறுபது வட்டி",
+   "seconds": 0.43
+  },
+  {
+   "set": "holdout.json",
+   "i": 30,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "கமலா நூறு சேமிப்பு",
+   "heard": "Kamla நூறு சேமிப்பு.",
+   "seconds": 0.31
+  },
+  {
+   "set": "holdout.json",
+   "i": 30,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "கமலா நூறு சேமிப்பு",
+   "heard": "Kamla நூறு சேமிப்பு.",
+   "seconds": 0.24
+  },
+  {
+   "set": "holdout.json",
+   "i": 31,
+   "lang": "ta",
+   "voice": "ta-IN-PallaviNeural",
+   "said": "மீனாவுக்கு மூவாயிரத்து ஐநூறு கடன்",
+   "heard": "Meena-வுக்கு மூவாயிரத்து ஐநூறு கடன்.",
+   "seconds": 0.44
+  },
+  {
+   "set": "holdout.json",
+   "i": 31,
+   "lang": "ta",
+   "voice": "ta-IN-ValluvarNeural",
+   "said": "மீனாவுக்கு மூவாயிரத்து ஐநூறு கடன்",
+   "heard": "Meena-வுக்கு மூவாயிரத்து ஐநூறு கடன்.",
+   "seconds": 0.36
+  },
+  {
+   "set": "holdout.json",
+   "i": 32,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "రాధ రెండు వందలు పొదుపు చేసింది",
+   "heard": "Radha రెండు వందలు పొదుపు చేసింది.",
+   "seconds": 0.4
+  },
+  {
+   "set": "holdout.json",
+   "i": 32,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "రాధ రెండు వందలు పొదుపు చేసింది",
+   "heard": "Radha రెండు వందలు పొదుపు చేసింది.",
+   "seconds": 0.38
+  },
+  {
+   "set": "holdout.json",
+   "i": 33,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "పుష్పకు ఐదు వేలు అప్పు ఇచ్చాము",
+   "heard": "Pushpa కు ఐదు వేలు అప్పు ఇచ్చాము.",
+   "seconds": 0.38
+  },
+  {
+   "set": "holdout.json",
+   "i": 33,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "పుష్పకు ఐదు వేలు అప్పు ఇచ్చాము",
+   "heard": "Pushpa కు ఐదు వేలు అప్పు ఇచ్చాము.",
+   "seconds": 0.42
+  },
+  {
+   "set": "holdout.json",
+   "i": 34,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "అనిత వంద రూపాయలు వడ్డీ కట్టింది",
+   "heard": "Anita వంద రూపాయలు వడ్డీ కట్టింది.",
+   "seconds": 0.38
+  },
+  {
+   "set": "holdout.json",
+   "i": 34,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "అనిత వంద రూపాయలు వడ్డీ కట్టింది",
+   "heard": "Anita వంద రూపాయలు వడ్డీ కట్టింది.",
+   "seconds": 0.41
+  },
+  {
+   "set": "holdout.json",
+   "i": 35,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "సునీత ఈరోజు రాలేదు",
+   "heard": "Sunita ఈరోజు రాలేదు.",
+   "seconds": 0.38
+  },
+  {
+   "set": "holdout.json",
+   "i": 35,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "సునీత ఈరోజు రాలేదు",
+   "heard": "Sunita ఈరోజు రాలేదు.",
+   "seconds": 0.34
+  },
+  {
+   "set": "holdout.json",
+   "i": 36,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "గీతకు యాభై రూపాయలు జరిమానా",
+   "heard": "Geeta కు యాభై రూపాయలు జరిమానా.",
+   "seconds": 0.37
+  },
+  {
+   "set": "holdout.json",
+   "i": 36,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "గీతకు యాభై రూపాయలు జరిమానా",
+   "heard": "Geeta కు యాభై రూపాయలు జరిమానా.",
+   "seconds": 0.33
+  },
+  {
+   "set": "holdout.json",
+   "i": 37,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "రేఖ వెయ్యి వాయిదా అరవై వడ్డీ",
+   "heard": "Rekha వెయ్యి వాయిదా అరవై వడ్డీ.",
+   "seconds": 0.41
+  },
+  {
+   "set": "holdout.json",
+   "i": 37,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "రేఖ వెయ్యి వాయిదా అరవై వడ్డీ",
+   "heard": "Rekha వెయ్యి వాయిదా అరవై వడ్డీ.",
+   "seconds": 0.48
+  },
+  {
+   "set": "holdout.json",
+   "i": 38,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "కమల వంద పొదుపు",
+   "heard": "Kamla వంద పొదుపు.",
+   "seconds": 0.28
+  },
+  {
+   "set": "holdout.json",
+   "i": 38,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "కమల వంద పొదుపు",
+   "heard": "Kamla వంద పొదుపు.",
+   "seconds": 0.29
+  },
+  {
+   "set": "holdout.json",
+   "i": 39,
+   "lang": "te",
+   "voice": "te-IN-ShrutiNeural",
+   "said": "మీనాకు మూడు వేల ఐదు వందలు అప్పు",
+   "heard": "Meena కు మూడు వేల ఐదు వందలు అప్పు.",
+   "seconds": 0.37
+  },
+  {
+   "set": "holdout.json",
+   "i": 39,
+   "lang": "te",
+   "voice": "te-IN-MohanNeural",
+   "said": "మీనాకు మూడు వేల ఐదు వందలు అప్పు",
+   "heard": "Meena కు మూడు వేల ఐదు వందలు అప్పు.",
+   "seconds": 0.41
+  },
+  {
+   "set": "holdout.json",
+   "i": 40,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Radha saved two hundred rupees",
+   "heard": "Radha saved two hundred rupees.",
+   "seconds": 0.26
+  },
+  {
+   "set": "holdout.json",
+   "i": 40,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Radha saved two hundred rupees",
+   "heard": "Radha saved two hundred rupees.",
+   "seconds": 0.27
+  },
+  {
+   "set": "holdout.json",
+   "i": 41,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Pushpa gets a loan of five thousand",
+   "heard": "Pushpa gets a loan of 5,000.",
+   "seconds": 0.28
+  },
+  {
+   "set": "holdout.json",
+   "i": 41,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Pushpa gets a loan of five thousand",
+   "heard": "Pushpa gets a loan of 5,000.",
+   "seconds": 0.34
+  },
+  {
+   "set": "holdout.json",
+   "i": 42,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Anita paid 100 interest",
+   "heard": "Anita paid one hundred interest.",
+   "seconds": 0.36
+  },
+  {
+   "set": "holdout.json",
+   "i": 42,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Anita paid 100 interest",
+   "heard": "Anita paid one hundred interest.",
+   "seconds": 0.31
+  },
+  {
+   "set": "holdout.json",
+   "i": 43,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Sunita didn't come today",
+   "heard": "Sunita didn't come today.",
+   "seconds": 0.3
+  },
+  {
+   "set": "holdout.json",
+   "i": 43,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Sunita didn't come today",
+   "heard": "Sunita didn't come today.",
+   "seconds": 0.33
+  },
+  {
+   "set": "holdout.json",
+   "i": 44,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Fine of 50 for Geeta",
+   "heard": "Fine of 50 for Geeta.",
+   "seconds": 0.44
+  },
+  {
+   "set": "holdout.json",
+   "i": 44,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Fine of 50 for Geeta",
+   "heard": "Fine of 54 Geeta.",
+   "seconds": 0.3
+  },
+  {
+   "set": "holdout.json",
+   "i": 45,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Rekha repaid 1000 and paid 60 interest",
+   "heard": "Rekha repaid one thousand and paid sixty interest.",
+   "seconds": 0.42
+  },
+  {
+   "set": "holdout.json",
+   "i": 45,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Rekha repaid 1000 and paid 60 interest",
+   "heard": "Rekha repaid one thousand and paid sixty interest.",
+   "seconds": 0.51
+  },
+  {
+   "set": "holdout.json",
+   "i": 46,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Kamla saving 100",
+   "heard": "Kamla saving 100.",
+   "seconds": 0.4
+  },
+  {
+   "set": "holdout.json",
+   "i": 46,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Kamla saving 100",
+   "heard": "Kamla saving one hundred.",
+   "seconds": 0.4
+  },
+  {
+   "set": "holdout.json",
+   "i": 47,
+   "lang": "en",
+   "voice": "en-IN-NeerjaNeural",
+   "said": "Meena 500",
+   "heard": "Meena five hundred",
+   "seconds": 0.28
+  },
+  {
+   "set": "holdout.json",
+   "i": 47,
+   "lang": "en",
+   "voice": "en-IN-PrabhatNeural",
+   "said": "Meena 500",
+   "heard": "Meena five hundred.",
+   "seconds": 0.2
+  },
+  {
+   "set": "kannada.json",
+   "i": 0,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಸುನೀತಾ ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ ಕಟ್ಟಿದರು",
+   "heard": "Sunita ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ ಕಟ್ಟಿದರು.",
+   "seconds": 0.35
+  },
+  {
+   "set": "kannada.json",
+   "i": 0,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಸುನೀತಾ ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ ಕಟ್ಟಿದರು",
+   "heard": "Sunita ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ ಕಟ್ಟಿದರು.",
+   "seconds": 0.27
+  },
+  {
+   "set": "kannada.json",
+   "i": 1,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ರೇಖಾ ಐನೂರು ಕಂತು ಅರವತ್ತು ಬಡ್ಡಿ",
+   "heard": "Rekha ಐನೂರು ಕಂತು ಅರವತ್ತು ಬಡ್ಡಿ.",
+   "seconds": 0.44
+  },
+  {
+   "set": "kannada.json",
+   "i": 1,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ರೇಖಾ ಐನೂರು ಕಂತು ಅರವತ್ತು ಬಡ್ಡಿ",
+   "heard": "Rekha ಐನೂರು ಕಂತು ಅರವತ್ತು ಬಡ್ಡಿ.",
+   "seconds": 0.43
+  },
+  {
+   "set": "kannada.json",
+   "i": 2,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಮೀನಾಗೆ ಎರಡು ಸಾವಿರ ಸಾಲ",
+   "heard": "Meena ಗೆ ಎರಡು ಸಾವಿರ ಸಾಲ.",
+   "seconds": 0.42
+  },
+  {
+   "set": "kannada.json",
+   "i": 2,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಮೀನಾಗೆ ಎರಡು ಸಾವಿರ ಸಾಲ",
+   "heard": "Meena ಗೆ ಎರಡು ಸಾವಿರ ಸಾಲ.",
+   "seconds": 0.37
+  },
+  {
+   "set": "kannada.json",
+   "i": 3,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಕಮಲಾ ಬಂದಿಲ್ಲ",
+   "heard": "Kamla ಬಂದಿಲ್ಲ.",
+   "seconds": 0.23
+  },
+  {
+   "set": "kannada.json",
+   "i": 3,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಕಮಲಾ ಬಂದಿಲ್ಲ",
+   "heard": "Kamla ಬಂದಿಲ್ಲ.",
+   "seconds": 0.28
+  },
+  {
+   "set": "kannada.json",
+   "i": 4,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಗೀತಾ ನೂರು ಉಳಿತಾಯ, ರಾಧಾ ನೂರು ಉಳಿತಾಯ",
+   "heard": "Geeta ನೂರು ಉಳಿತಾಯ, Radha ನೂರು ಉಳಿತಾಯ.",
+   "seconds": 0.44
+  },
+  {
+   "set": "kannada.json",
+   "i": 4,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಗೀತಾ ನೂರು ಉಳಿತಾಯ, ರಾಧಾ ನೂರು ಉಳಿತಾಯ",
+   "heard": "Geeta ನೂರು ಉಳಿತಾಯ, Radha ನೂರು ಉಳಿತಾಯ.",
+   "seconds": 0.38
+  },
+  {
+   "set": "kannada.json",
+   "i": 5,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಅನಿತಾ ಸಾವಿರ ರೂಪಾಯಿ ಕಂತು ನೂರು ಬಡ್ಡಿ",
+   "heard": "Anita, ಸಾವಿರ ರೂಪಾಯಿ ಕಂತು ನೂರು ಬಡ್ಡಿ.",
+   "seconds": 0.46
+  },
+  {
+   "set": "kannada.json",
+   "i": 5,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಅನಿತಾ ಸಾವಿರ ರೂಪಾಯಿ ಕಂತು ನೂರು ಬಡ್ಡಿ",
+   "heard": "Anita, ಸಾವಿರ ರೂಪಾಯಿ ಕಂತು ನೂರು ಬಡ್ಡಿ.",
+   "seconds": 0.43
+  },
+  {
+   "set": "kannada.json",
+   "i": 6,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಪುಷ್ಪಾ ಐವತ್ತು ರೂಪಾಯಿ ದಂಡ",
+   "heard": "Pushpa, ಐವತ್ತು ರೂಪಾಯಿ ದಂಡ.",
+   "seconds": 0.33
+  },
+  {
+   "set": "kannada.json",
+   "i": 6,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಪುಷ್ಪಾ ಐವತ್ತು ರೂಪಾಯಿ ದಂಡ",
+   "heard": "Pushpa, ಐವತ್ತು ರೂಪಾಯಿ ದಂಡ.",
+   "seconds": 0.36
+  },
+  {
+   "set": "kannada.json",
+   "i": 7,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಲಕ್ಷ್ಮಿ ಇನ್ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ",
+   "heard": "Lakshmi, ಇನ್ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ.",
+   "seconds": 0.39
+  },
+  {
+   "set": "kannada.json",
+   "i": 7,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಲಕ್ಷ್ಮಿ ಇನ್ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ",
+   "heard": "Lakshmi ಇನ್ನೂರು ರೂಪಾಯಿ ಉಳಿತಾಯ.",
+   "seconds": 0.41
+  },
+  {
+   "set": "kannada.json",
+   "i": 8,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಸಾವಿತ್ರಿಗೆ ಒಂದೂವರೆ ಸಾವಿರ ಸಾಲ",
+   "heard": "ಸಾವಿತ್ರಿಗೆ ಒಂದುವರೆ ಸಾವಿರ ಸಾಲ",
+   "seconds": 0.45
+  },
+  {
+   "set": "kannada.json",
+   "i": 8,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಸಾವಿತ್ರಿಗೆ ಒಂದೂವರೆ ಸಾವಿರ ಸಾಲ",
+   "heard": "ಸಾವಿತ್ರಿಗೆ ಒಂದುವರೆ ಸಾವಿರ ಸಾಲ.",
+   "seconds": 0.4
+  },
+  {
+   "set": "kannada.json",
+   "i": 9,
+   "lang": "kn",
+   "voice": "kn-IN-SapnaNeural",
+   "said": "ಎರಡು ಸಾವಿರ ಸಾಲ",
+   "heard": "ಎರಡು ಸಾವಿರ ಸಾಲ",
+   "seconds": 0.35
+  },
+  {
+   "set": "kannada.json",
+   "i": 9,
+   "lang": "kn",
+   "voice": "kn-IN-GaganNeural",
+   "said": "ಎರಡು ಸಾವಿರ ಸಾಲ",
+   "heard": "ಎರಡು ಸಾವಿರ ಸಾಲ",
+   "seconds": 0.34
+  }
+ ]
+}

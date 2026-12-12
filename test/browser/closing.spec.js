@@ -1,6 +1,6 @@
 // Closing a meeting: the cash count, the note it leaves, and the seal that shows a later change.
 const { test, expect } = require('@playwright/test');
-const { reset, saved, open, useLanguage, startMeeting, say, expectCash } = require('./helpers.js');
+const { reset, saved, open, useLanguage, startMeeting, say, expectCash, serverState } = require('./helpers.js');
 
 test.beforeEach(async ({ request, page }) => {
   await reset(request);
@@ -52,4 +52,31 @@ test('a closed meeting changed later is caught by the phone that saw it', async 
   await expect(page.locator('.seal-card.bad')).toHaveCount(0);
   await page.goto('/#/home');
   await expect(page.locator('.seal-home')).toHaveCount(0);
+});
+
+test('a sentence undone before closing stays undone: its id is kept after the meeting closes', async ({ page, request }) => {
+  // So a phone that was offline with the old sentence cannot bring it back into the next meeting.
+  await say(page, 'Meena 100 bachat');
+  await page.locator('[data-cmd="undo"]').click();
+  await expect(page.locator('#feed')).toContainText('Removed');
+  await saved(page);
+  const undone = (await serverState(request)).removed.batches;
+  expect(undone).toHaveLength(1);
+  await say(page, 'baithak band');
+  await page.locator('#countIn').fill('4860');
+  await page.locator('#countIn').press('Enter');
+  await expect(page.locator('#countOut')).toContainText('matches');
+  await page.locator('#countActs [data-a="close"]').click();
+  await expect(page).toHaveURL(/#\/meetings\//);
+  await saved(page);
+  expect((await serverState(request)).removed.batches).toEqual(undone);
+});
+
+test('a combined payment that was not paid is named at the cash count as one sentence', async ({ page }) => {
+  await say(page, 'Anita ne kist aur byaaj milake 600 diye'); // Anita owes ₹5,000: ₹100 interest and ₹500 repayment
+  await say(page, 'baithak band');
+  await page.locator('#countIn').fill('4860');
+  await page.locator('#countIn').press('Enter');
+  await expect(page.locator('#countOut')).toContainText('₹600 less than the books');
+  await expect(page.locator('#countOut')).toContainText('Anita ne kist aur byaaj milake 600 diye');
 });

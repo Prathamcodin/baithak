@@ -20,7 +20,16 @@
     .pb-small { color: var(--muted); font-size: 14px; }
     #pbListen { width: 100%; margin-top: 16px; min-height: 64px; font-size: 22px; font-weight: 700; color: var(--ink); background: var(--marigold); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 4px 4px 0 var(--ink); cursor: pointer; }
     #pbListen:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+    #pbWrong { display: block; margin-top: 12px; padding: 12px 14px; min-height: 48px; box-sizing: border-box; text-align: center; font-size: 17px; font-weight: 700; color: #8f1d14; background: #fff; border: 2px solid currentColor; border-radius: 14px; text-decoration: none; }
+    #pbWrong[hidden] { display: none; }
+    #pbWrong:focus-visible, #pbListen:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
     #pbVoice { color: var(--muted); font-size: 14px; min-height: 1em; }
+    .pb-check { margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 2px solid currentColor; }
+    .pb-check.wait, .pb-check.none { color: var(--muted); border-style: dashed; }
+    .pb-check.ok { color: #0a5c51; background: #e3f6f1; }
+    .pb-check.old { color: #6b4a00; background: #fff1cc; }
+    .pb-check.bad { color: #8f1d14; background: #fde6e3; font-size: 17px; }
+    .pb-card.forged #pbBody { text-decoration: line-through; opacity: .7; }
     #pbLangs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
     #pbLangs button { font: inherit; font-size: 15px; padding: 6px 12px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer; }
     #pbLangs button.on { background: var(--teal); color: #fff; }
@@ -29,11 +38,13 @@
 <body>
   <main>
     <div class="pb-brand"><b>बै</b><span>Baithak · <span id="pbGroup"></span></span></div>
-    <section class="pb-card" aria-live="polite">
+    <section class="pb-card" id="pbCard" aria-live="polite">
+      <p id="pbCheck" class="pb-check"></p>
       <h1 id="pbName"></h1>
       <div id="pbBody"></div>
       <button type="button" id="pbListen"></button>
       <p id="pbVoice"></p>
+      <a id="pbWrong" target="_blank" rel="noopener"></a>
     </section>
     <div id="pbLangs" aria-label="Language"></div>
   </main>
