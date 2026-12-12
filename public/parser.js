@@ -657,7 +657,18 @@
   const RUPEE_N = new Set(['rupaye', 'rupay', 'rupaiya', 'rupees', 'rupee', 'rs', 'रुपये', 'रुपए', 'रुपया', 'रुपे', 'रूपये', 'रूपए', 'টাকা', 'ரூபாய்', 'రూపాయలు', 'ರೂಪಾಯಿ'].map((w) => normalizeWord(w)));
   const BEFORE_RUPEE_N = Object.fromEntries(Object.entries({ साव: 'सौ', सो: 'सौ', sav: 'sau', so: 'sau', साथ: 'साठ', saath: 'saath60' })
     .filter(([, v]) => v !== 'saath60').map(([k, v]) => [normalizeWord(k), normalizeWord(v)]));
+  // "Did not pay" is one word in several languages: দেয়নি (bn), கட்டவில்லை (ta), కట్టలేదు (te), ಕಟ್ಟಿಲ್ಲ (kn).
+  // Such a word, or a lone "no" (না, இல்லை, లేదు, కాదు), is a "not": the sentence is asked about, never booked.
+  const NEG_WORDS_N = new Set(['না', 'নয়', 'নেই', 'இல்லை', 'இல்ல', 'లేదు', 'కాదు'].map((w) => normalizeWord(w)));
+  const negWord = (t) => NEG_WORDS_N.has(t)
+    || (/নি$/.test(t) && [...t].length >= 5) || /(வில்லை|வில்ல)$/.test(t) || /లేదు$/.test(t) || /(ಿಲ್ಲ|ಲಿಲ್ಲ)$/.test(t);
   function soundFix(tokens, index) {
+    for (let i = 0; i < tokens.length; i++) {
+      if (!NOT_SET.has(tokens[i]) && negWord(tokens[i]) && !knownWords().has(tokens[i])) {
+        const who = matchName(tokens[i], index); // an exact member name stays a name; a sound-alike does not
+        if (!who || who.fuzzy) tokens[i] = 'nahi';
+      }
+    }
     afterNumberN = afterNumberN || Object.fromEntries(Object.entries(AFTER_NUMBER).map(([k, v]) => [normalizeWord(k), normalizeWord(v)]));
     for (let i = 1; i < tokens.length; i++) {
       if (afterNumberN[tokens[i]] && isNumberToken(tokens[i - 1]) && !(tokens[i - 1] in MULT_N) && !matchName(tokens[i], index)) tokens[i] = afterNumberN[tokens[i]];
@@ -814,6 +825,23 @@
   // ---------- main ----------
   // members: [{ id, name, names, aliases }]
   // Returns { command, memberId (for 'balance'), entries, attendance, issues, fuzzy, unknown }
+  // A question ("Did Rekha repay 500?", "kya Rekha ne 500 kist di?") or a plan ("Rekha will save 100 next week",
+  // "agle hafte 100 bachat karegi") is not money given today: nothing is booked, and it is said so.
+  const Q_START = new Set(['did', 'does', 'do', 'has', 'have', 'had', 'is', 'was', 'will', 'can', 'kya', 'क्या', 'काय']);
+  const PLAN_WORDS = new Set(['will', 'shall', 'tomorrow', 'next', 'agle', 'agla', 'agli', 'अगले', 'अगला', 'अगली', 'पुढच्या', 'पुढील', 'उद्या',
+    'পরের', 'আগামী', 'অடுத்த', 'அடுத்த', 'நாளை', 'వచ్చే', 'రేపు', 'ಮುಂದಿನ', 'ನಾಳೆ'].map((w) => normalizeWord(w)));
+  const PLAN_ENDINGS = /(egi|ega|enge|ungi|unga|ेगी|ेगा|ेंगे|ूंगी|ूँगी|ूंगा|ूँगा|ेल|ईल|তুবে|বেন|வார்|வாள்|வேன்|తుంది|తాడు|తారు|ತ್ತಾಳೆ|ತ್ತಾರೆ|ತ್ತಾನೆ)$/;
+  function notToday(text) {
+    const raw = String(text || '');
+    const toks = normalizeText(raw).split(' ').filter(Boolean);
+    if (!toks.length) return null;
+    // English "Sunita saved 100 not 200" means 100; Hinglish "100 nahi 200" means 200: asked, never guessed
+    const pair = raw.match(/(\d[\d,]*)\s*,?\s+(?:not|no)\s+(\d[\d,]*)/i);
+    if (pair) return { kind: 'unclear_amount', raw: pair[0].trim() };
+    if (Q_START.has(toks[0]) || (raw.includes('?') && toks.some((t) => t === 'kya' || t === 'क्या'))) return { kind: 'not_now' };
+    if (toks.some((t) => PLAN_WORDS.has(t) || (PLAN_ENDINGS.test(t) && !knownWords().has(t) && t.length >= 4))) return { kind: 'not_now' };
+    return null;
+  }
   function parse(text, members) {
     const result = { command: null, entries: [], attendance: [], issues: [], fuzzy: [], unknown: [], exclude: [] };
     if (!text || !String(text).trim()) {
@@ -1101,6 +1129,14 @@
       result.issues.push({ kind: 'name_unused', memberId: targets[0] });
     }
     if (asked && (result.entries.length || result.attendance.length)) result.issues.push({ kind: 'ask_alone', memberId: asked });
+    // A question, a plan for later, or "100 not 200": nothing is booked, and she is told why
+    const later = !result.command && (result.entries.length || result.attendance.length) ? notToday(text) : null;
+    if (later) {
+      result.entries = [];
+      result.attendance = [];
+      result.issues.push(later);
+      result.negated = false;
+    }
     // "Sunita 100 bachat nahi": a "not" the parser cannot place cancels the sentence instead of guessing
     if (result.negated && (result.entries.length || result.attendance.length)) {
       result.entries = [];

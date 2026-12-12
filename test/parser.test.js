@@ -6,6 +6,35 @@ const { group } = require('./fixtures.js');
 
 const M = group.members;
 
+test('"did not pay" in Bengali, Tamil, Telugu and Kannada is asked about, never booked (Aditya #4)', () => {
+  for (const t of ['রেখা ৫০০ টাকা কিস্তি দেয়নি', 'রেখা পাঁচশো টাকা কিস্তি দিল না', 'ரேகா ஐநூறு தவணை கட்டவில்லை', 'రేఖ ఐదు వందలు వాయిదా కట్టలేదు', 'ರೇಖಾ 500 ಕಂತು ಕಟ್ಟಿಲ್ಲ']) {
+    const p = parse(t, group.members);
+    assert.deepEqual(p.entries, [], t);
+    assert.ok(p.issues.some((x) => x.kind === 'negated'), t);
+  }
+  // paid: still booked
+  for (const t of ['রেখা ৫০০ টাকা কিস্তি দিয়েছে', 'ரேகா ஐநூறு தவணை கட்டினார்', 'రేఖ 500 వాయిదా కట్టింది', 'ರೇಖಾ 500 ಕಂತು ಕಟ್ಟಿದಳು']) {
+    assert.deepEqual(parse(t, group.members).entries.map((e) => [e.memberId, e.type, e.amount]), [['m2', 'repay', 500]], t);
+  }
+});
+
+test('a question or a plan for later books nothing (Aditya #6), and English "100 not 200" is asked about (#7)', () => {
+  for (const t of ['Did Rekha repay 500?', 'kya Rekha ne 500 kist di?', 'Rekha will save 100 next week', 'Rekha agle hafte 100 bachat karegi']) {
+    const p = parse(t, group.members);
+    assert.deepEqual(p.entries, [], t);
+    assert.ok(p.issues.some((x) => x.kind === 'not_now'), t);
+  }
+  for (const t of ['Sunita saved 100 not 200', 'Sunita saved 100, not 200']) {
+    const p = parse(t, group.members);
+    assert.deepEqual(p.entries, [], t);
+    assert.ok(p.issues.some((x) => x.kind === 'unclear_amount'), t);
+  }
+  // the Hinglish correction keeps working, and so do questions that are commands
+  assert.deepEqual(parse('Sunita 200 nahi 100 bachat', group.members).entries.map((e) => e.amount), [100]);
+  assert.equal(parse('Rekha ka hisaab batao', group.members).command, 'balance');
+  assert.deepEqual(parse('Rekha 500 kist', group.members).entries.map((e) => e.amount), [500]);
+});
+
 test('speech engines: "so" after a number is hundred, words in the wrong script are matched by sound', () => {
   const got = (t) => parse(t, group.members).entries.map((e) => [e.memberId, e.type, e.amount]);
   assert.deepEqual(got('रेखा का पांच सो किस्त'), [['m2', 'repay', 500]]);

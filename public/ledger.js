@@ -251,6 +251,7 @@
       if (issue.kind === 'negated') note('ask', 'negated', {});
       if (issue.kind === 'negative') note('ask', 'negative', {});
       if (issue.kind === 'ask_alone') note('ask', 'ask_alone', { m });
+      if (issue.kind === 'not_now') note('ask', 'not_now', {}); // a question or a plan, not money given today
       if (issue.kind === 'name_unused') note('ask', 'name_unused', { m });
       if (issue.kind === 'multi_out') note('ask', 'multi_out', { names: issue.ids.map((id) => (group.members.find((x) => x.id === id) || {}).name).join(', '), type: issue.type, v: issue.amount });
     }
