@@ -148,8 +148,10 @@
       show();
       input.focus();
     }, (on) => {
-      mic.classList.toggle('on', on);
-      input.placeholder = on ? tt('say_name') : tt('member_name');
+      mic.classList.toggle('on', on === true);
+      mic.classList.toggle('busy', on === 'busy');
+      mic.setAttribute('aria-busy', on === 'busy' ? 'true' : 'false');
+      input.placeholder = on === 'busy' ? tt('transcribing') : on ? tt('say_name') : tt('member_name');
     });
     return { heard: () => heard, clear: () => { heard = []; show(); } };
   }
@@ -1558,6 +1560,14 @@ ${lines.join('\n') || '(no members yet)'}`;
   // A recorded sentence (base64 16 kHz WAV) -> {status, data: {text}}, like the server's /api/stt answer.
   // Gemini Live is reached from the phone itself, with a one-session token from the server; the others
   // go through /api/stt so their keys stay on the server.
+  // While she is still speaking, the speech function is woken with a request that costs nothing (it is
+  // refused before any service is called), so a cold start on the host is not added to the wait.
+  let warmedAt = 0;
+  function warmStt(engine) {
+    if (engine === 'live' || Date.now() - warmedAt < 60000) return;
+    warmedAt = Date.now();
+    fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine }) }).catch(() => {});
+  }
   async function transcribe(engine, audio, ms) {
     if (engine !== 'live') return api('POST', '/api/stt', { audio, lang: state.lang, engine, words: speechNames() }, ms);
     const tok = await api('POST', '/api/live', {}, 10000);
@@ -1577,6 +1587,7 @@ ${lines.join('\n') || '(no members yet)'}`;
     micStarting = true;
     let stream;
     try {
+      warmStt(engine);
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
       return micError(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'not-allowed' : 'audio-capture', true);
@@ -1773,6 +1784,7 @@ ${lines.join('\n') || '(no members yet)'}`;
     const finish = () => { if (onceRec === handle) onceRec = null; if (onState) onState(false); };
     let stream;
     try {
+      warmStt(engine);
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
       finish();
@@ -1799,7 +1811,7 @@ ${lines.join('\n') || '(no members yet)'}`;
     const begun = Date.now();
     let spoke = false, quietSince = begun, floor = null;
     stopRec = () => { if (recorder.state !== 'inactive') recorder.stop(); };
-    // A name is short: it stops 1.2 s after the voice ends, after 7 s of nothing, or at 10 s.
+    // A name is short: it stops 0.9 s after the voice ends, after 7 s of nothing, or at 10 s.
     const watch = setInterval(() => {
       analyser.getFloatTimeDomainData(buf);
       let sum = 0;
@@ -1809,7 +1821,7 @@ ${lines.join('\n') || '(no members yet)'}`;
       if (floor === null) floor = Math.min(rms, 0.03);
       const loud = Math.min(0.08, Math.max(0.015, floor * 3));
       if (rms > loud) { spoke = true; quietSince = t; } else floor = floor * 0.9 + Math.min(rms, 0.03) * 0.1;
-      if ((spoke && t - quietSince > 1200) || (!spoke && t - begun > 7000) || t - begun > 10000) stopRec();
+      if ((spoke && t - quietSince > 900) || (!spoke && t - begun > 7000) || t - begun > 10000) stopRec();
     }, 100);
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = async () => {
@@ -1818,10 +1830,12 @@ ${lines.join('\n') || '(no members yet)'}`;
       ctx.close().catch(() => {});
       if (cancelled) return finish();
       if (!spoke || !chunks.length) { finish(); return toast(tt(noSpeechKey())); }
+      if (onState) onState('busy'); // the mic has stopped: say that it is being written down
       let res = null;
       try {
         const audio = await toWav16k(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-        res = await transcribe(engine, audio, 20000);
+        // A name waits at most 10 s: past that the phone's own recogniser is quicker to try again with.
+        res = await transcribe(engine, audio, 10000);
       } catch (e) { res = null; }
       const still = onceRec === handle && !cancelled;
       finish();

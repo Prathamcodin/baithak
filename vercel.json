@@ -1,6 +1,9 @@
 {
   "framework": null,
   "outputDirectory": "public",
+  "regions": [
+    "bom1"
+  ],
   "rewrites": [
     {
       "source": "/api/config",
