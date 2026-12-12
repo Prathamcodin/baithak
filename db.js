@@ -23,6 +23,13 @@ const lenient = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? N
 const plain = (v) => JSON.parse(JSON.stringify(v)); // the exact form a JSON column gives back
 // Closed meetings may be removed only by Start over, which sends an empty history and says so.
 const allowsDrop = (opts, s) => Boolean(opts && opts.allowDrop) && s.history.length === 0;
+// A copy from an older generation (an offline phone's books from before a Start over or a restore) is never
+// saved over the newer one: the sender is told the server's books instead and takes them. A newer generation
+// replaces the books whole, even if this server saved since the sender last read it (Aditya's #1, #3, #10).
+function generationRule(stored, incoming) {
+  if (L.epochNewer(stored, incoming)) return 'older';
+  return L.epochNewer(incoming, stored) ? 'newer' : 'same';
+}
 // Copies kept before a Start over, beside the ledger. Kept: the very first copy (the group's books before
 // anyone ever started over), the ten newest, and every copy from the last 30 days up to 100 of them. So
 // starting over again and again cannot push the good copies out, and cannot fill the disk either.
@@ -168,6 +175,8 @@ function normalize(s) {
   });
   return {
     v: 5,
+    // the ledger's generation (Start over and restore begin a new one): see generationRule
+    epoch: /^\d{10,16}-[a-z0-9]{1,12}$/.test(String(s.epoch || '')) ? String(s.epoch) : '',
     updatedAt: lenient(s.updatedAt),
     onboarded: s.onboarded === true,
     setupStep: Math.min(2, Math.max(0, Math.round(lenient(s.setupStep)))),
@@ -498,6 +507,7 @@ class SqliteStore {
     }
     const state = {
       v: app.v || 5,
+      epoch: app.epoch || '',
       updatedAt: app.updatedAt || 0,
       onboarded: app.onboarded === true,
       setupStep: app.setupStep || 0,
@@ -527,10 +537,12 @@ class SqliteStore {
     db.exec('BEGIN IMMEDIATE');
     try {
       const rev = this.rev();
+      const gen = generationRule(col(this.meta('app', '{}'), {}, 'meta app').epoch || '', s.epoch);
+      if (gen === 'older') { db.exec('ROLLBACK'); return { ok: false, ...this.read(haveOf(s)) }; }
       const stored = new Map(q.closed.all().map((r) => [r.id, r]));
       // A stub must name a meeting stored here with that very fingerprint; otherwise the sender is out of date.
       const stale = s.history.some((h) => h.stub && (!stored.has(h.id) || stored.get(h.id).sig !== h.sig));
-      if (baseRev !== rev || stale) {
+      if ((baseRev !== rev && gen !== 'newer') || stale) {
         db.exec('ROLLBACK');
         return { ok: false, ...this.read(haveOf(s)) };
       }
@@ -538,7 +550,7 @@ class SqliteStore {
       const dropped = [...stored.keys()].filter((id) => !keep.has(id));
       if (dropped.length) {
         // Closed meetings are removed only by Start over, which says so; a copy is kept aside first.
-        if (!allowsDrop(opts, s)) { db.exec('ROLLBACK'); throw new BadState('Refusing to delete closed meetings.'); }
+        if (!allowsDrop(opts, s) && gen !== 'newer') { db.exec('ROLLBACK'); throw new BadState('Refusing to delete closed meetings.'); }
         db.exec('COMMIT');
         this.backup(rev);
         db.exec('BEGIN IMMEDIATE');
@@ -581,7 +593,7 @@ class SqliteStore {
       const updatedAt = new Date().toISOString();
       q.setMeta.run('rev', String(next));
       q.setMeta.run('updated_at', updatedAt);
-      q.setMeta.run('app', JSON.stringify({ v: s.v, updatedAt: s.updatedAt, onboarded: s.onboarded, setupStep: s.setupStep, removed: s.removed }));
+      q.setMeta.run('app', JSON.stringify({ v: s.v, epoch: s.epoch, updatedAt: s.updatedAt, onboarded: s.onboarded, setupStep: s.setupStep, removed: s.removed }));
       q.setMeta.run('feed', JSON.stringify(s.feed));
       db.exec('COMMIT');
       return { ok: true, rev: next, updatedAt, sigs };
@@ -656,12 +668,14 @@ class JsonStore {
 
   write(baseRev, input, opts) {
     const s = normalize(keepStored(input, this.live()));
+    const gen = generationRule((this.data.state && this.data.state.epoch) || '', s.epoch);
+    if (gen === 'older') return { ok: false, ...this.read(haveOf(s)) };
     const before = new Map(((this.data.state && this.data.state.history) || []).map((h) => [h.id, h]));
     const stale = s.history.some((h) => h.stub && (!before.has(h.id) || this.sigOf(before.get(h.id)) !== h.sig));
-    if (baseRev !== this.data.rev || stale) return { ok: false, ...this.read(haveOf(s)) };
+    if ((baseRev !== this.data.rev && gen !== 'newer') || stale) return { ok: false, ...this.read(haveOf(s)) };
     const keep = new Set(s.history.map((h) => h.id));
     if ([...before.keys()].some((id) => !keep.has(id))) {
-      if (!allowsDrop(opts, s)) throw new BadState('Refusing to delete closed meetings.');
+      if (!allowsDrop(opts, s) && gen !== 'newer') throw new BadState('Refusing to delete closed meetings.');
       if (fs.existsSync(this.file)) { fs.mkdirSync(backupDir(this.file), { recursive: true }); fs.copyFileSync(this.file, path.join(backupDir(this.file), `before-reset-${this.data.rev}-${Date.now()}.json`)); pruneBackups(backupDir(this.file)); }
     }
     const sigs = {};

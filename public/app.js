@@ -665,6 +665,9 @@
       remote = full.data;
     }
     const theirs = remote.state ? repair(clone({ ...remote.state, lang: state.lang, speak: state.speak, confirm: state.confirm })) : null;
+    // The group's books were started over or restored on another phone: this copy is older, so it is
+    // replaced (and kept aside), never merged in, even when the new books are still empty.
+    if (theirs && L.epochNewer(theirs.epoch, state.epoch)) { adopt(remote, true); return; }
     if (!hasData(theirs)) { sync.rev = remote.rev; sync.sigs = remote.sigs || {}; schedulePush(0); return; } // an empty ledger never replaces real records
     if (!hasData(state)) { adopt(remote, true); return; }
     const merged = L.mergeLedgers(state, theirs);
@@ -1932,7 +1935,9 @@ ${lines.join('\n') || '(no members yet)'}`;
     const notes = batch.notes.slice();
     const limit = bigLimit(state.group);
     const bigOne = limit > 0 ? batch.entries.filter((e) => e.amount >= limit).sort((a, b) => b.amount - a.amount)[0] : null;
-    const asking = Boolean(ask && stored && (state.confirm || bigOne || force));
+    // A voice note's sentences skip the everyday "is this right?", but never the yes a large amount needs:
+    // unanswered, it is taken out when the next sentence comes (Aditya's #5: ₹20,000 booked from a voice note).
+    const asking = Boolean(stored && (ask ? (state.confirm || bigOne || force) : (bigOne || force)));
     pendingConfirm = asking ? batch.id : null;
     pendingBig = asking && (bigOne || force) ? batch.id : null; // Gemini's reading also goes if it is not answered
     if (batch.mode === 'upi') notes.push({ level: 'info', code: 'upi_paid', p: {} });
@@ -2374,7 +2379,7 @@ ${lines.join('\n') || '(no members yet)'}`;
     } else if (cmd === 'summary') {
       if (!fromVoice) pushFeed({ role: 'user', text: tt('read_summary') });
       const snap = L.computeState(state.group, state.meeting);
-      pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'summary', p: { ...snap.totals, cash: Math.round(snap.cash) } }] });
+      pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'summary', p: { ...snap.totals, cash: Math.round(snap.box) } }] });
       save();
       render();
       openSummary();
@@ -2453,6 +2458,8 @@ ${lines.join('\n') || '(no members yet)'}`;
     clearPick();
     const s = L.computeState(state.group, state.meeting);
     if (L.FUND_SOURCES.some((src) => s.funds[src].over)) { toast(tt('fund_over_close')); return; } // the books would show a repayment of nothing
+    // More cash went out than the box ever held: closed books would show a minus box (Aditya's #8)
+    if (s.box < -0.5) { toast(tt('close_negative', { v: R(-s.box) })); return; }
     const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
     openModal(`
       <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('count_sub', { v: R(s.box) }))}</p>
@@ -4048,7 +4055,9 @@ ${lines.join('\n') || '(no members yet)'}`;
           <div class="modal-actions"><button class="btn ghost" data-a="no">${esc(tt('cancel'))}</button><button class="btn primary" data-a="yes">${icon('trash')}${esc(tt('start_over'))}</button></div>`, (b) => {
           b.querySelector('[data-a=no]').onclick = closeModal;
           b.querySelector('[data-a=yes]').onclick = () => {
-            state = fresh(state.lang);
+            // A new generation: an old phone's copy can never merge back into it (only Start over and a
+            // restore begin one; a new phone's empty ledger keeps none, so it always takes the group's books).
+            state = { ...fresh(state.lang), epoch: L.newEpoch() };
             resetPending = true;
             location.hash = '#/home';
             lastTouched = new Set();
@@ -4292,7 +4301,7 @@ ${lines.join('\n') || '(no members yet)'}`;
       grade: NG.grade(L, group, meeting, history, today),
       alerts: NG.alerts(L, group, meeting, history, today),
       last,
-      fig: { members: group.members.length, savings: Math.round(s.savingsTotal), loans: Math.round(s.loansTotal || 0), cash: Math.round(Math.max(0, s.cash)) },
+      fig: { members: group.members.length, savings: Math.round(s.savingsTotal), loans: Math.round(s.loansTotal || 0), cash: Math.round(Math.max(0, s.box)) },
     };
   }
   function ngoList() {
@@ -4773,7 +4782,7 @@ ${lines.join('\n') || '(no members yet)'}`;
       b.querySelector('[data-a=yes]').onclick = () => {
         // The phone's copy before the restore is kept aside, like any copy that is replaced.
         try { localStorage.setItem('baithak.before-restore', JSON.stringify(state)); } catch (e) { /* no room */ }
-        state = { ...fixed, feed: [], lang: state.lang };
+        state = { ...fixed, feed: [], lang: state.lang, epoch: L.newEpoch() }; // a new generation: sync cannot bring back what the backup did not have
         if (ngoOk) { ngoStore = ngoOk; ngoSave(); ngoDemo = null; }
         lastTouched = new Set();
         feedSeen = 0;

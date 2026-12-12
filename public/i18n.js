@@ -1441,6 +1441,13 @@
     'இது கேள்வி அல்லது பின்னர் செய்யும் திட்டம் போல் உள்ளது, எனவே எதுவும் பதிவு செய்யப்படவில்லை. பதிவு செய்ய, இன்று என்ன கட்டப்பட்டது என்று சொல்லுங்கள், உதா. “ரேகா 500 தவணை”.',
     'ఇది ప్రశ్న లేదా తర్వాతి ప్రణాళికలా ఉంది, కాబట్టి ఏదీ నమోదు కాలేదు. నమోదు చేయాలంటే ఈరోజు ఏమి కట్టారో చెప్పండి, ఉదా. “రేఖ 500 వాయిదా”.');
   S.n_not_now.kn = 'ಇದು ಪ್ರಶ್ನೆ ಅಥವಾ ಮುಂದಿನ ಯೋಜನೆಯಂತೆ ಕಾಣುತ್ತದೆ, ಆದ್ದರಿಂದ ಏನೂ ಬರೆದಿಲ್ಲ. ಬರೆಯಲು, ಇಂದು ಏನು ಕಟ್ಟಿದರು ಎಂದು ಹೇಳಿ, ಉದಾ. “ರೇಖಾ 500 ಕಂತು”.';
+  S.close_negative = T('The cash box would be {v} short: more went out than came in. Check the entries before closing.',
+    'नकद डिब्बे में {v} कम पड़ेंगे: जितना आया उससे ज़्यादा गया। बंद करने से पहले एंट्री देख लें।',
+    'रोख डब्यात {v} कमी पडतील: आले त्यापेक्षा जास्त गेले. बंद करण्यापूर्वी नोंदी तपासा.',
+    'নগদ বাক্সে {v} কম পড়বে: যা এসেছে তার চেয়ে বেশি গেছে। বন্ধ করার আগে এন্ট্রি দেখে নিন।',
+    'பணப்பெட்டியில் {v} குறையும்: வந்ததை விட அதிகம் போனது. மூடும் முன் பதிவுகளைச் சரிபாருங்கள்.',
+    'నగదు పెట్టెలో {v} తక్కువ అవుతుంది: వచ్చినదానికంటే ఎక్కువ పోయింది. మూసే ముందు నమోదులు చూడండి.');
+  S.close_negative.kn = 'ನಗದು ಪೆಟ್ಟಿಗೆಯಲ್ಲಿ {v} ಕಡಿಮೆ ಆಗುತ್ತದೆ: ಬಂದದ್ದಕ್ಕಿಂತ ಹೆಚ್ಚು ಹೋಗಿದೆ. ಮುಚ್ಚುವ ಮೊದಲು ನಮೂದುಗಳನ್ನು ನೋಡಿ.';
   for (const [k, v] of Object.entries(KN)) if (S[k]) S[k].kn = v;
   // Nicknames, large amounts, UPI, statements, the phone lock, backups, field-test numbers, the voice check.
   const more = typeof module !== 'undefined' && module.exports ? require('./i18n-more.js') : root.BaithakI18nMore;
@@ -1561,7 +1568,8 @@
   function summaryText(lang, state) {
     const x = state.totals;
     return t(lang, 'sp_summary', { present: x.present, absent: x.absent, saving: x.saving, repay: x.repay,
-      interest: x.interest, fine: x.fine, loan: x.loan, cash: Math.round(state.cash) }) + (x.withdraw ? ' ' + t(lang, 'sp_withdrawn', { v: x.withdraw }) : '');
+      // cash in hand is the box: money paid by UPI is in the bank (Aditya's #11: ₹4,760 said, ₹4,200 in the box)
+      interest: x.interest, fine: x.fine, loan: x.loan, cash: Math.round(state.box !== undefined ? state.box : state.cash) }) + (x.withdraw ? ' ' + t(lang, 'sp_withdrawn', { v: x.withdraw }) : '');
   }
 
   function slipSpeech(lang, member, row) {

@@ -205,3 +205,48 @@ test('seals: the same after saving and reading back (sqlite and json), blind to 
   assert.ok(after.every((s, i) => s !== before[i]), 'changing the oldest meeting changes every seal after it');
   assert.match(L.sealCode(before[0]), /^[0-9A-F]{4}-[0-9A-F]{4}$/);
 });
+
+// Aditya's #1, #3, #10: after Start over or a restore, an old copy must never come back through sync.
+test('generations: an older copy never saves over a Start over or a restore, and a newer one replaces the books', () => {
+  const L = require('../public/ledger.js');
+  for (const kind of ['sqlite', 'json']) {
+    const store = openStore(tempDir(), { kind });
+    // Both phones have the group's books (an old ledger has no generation: '').
+    const first = store.write(0, sampleState(), {});
+    assert.ok(first.ok, kind);
+    const oldCopy = store.read().state; // the offline phone's copy
+    oldCopy.group.upi = 'oldgroup@sbi';
+    // Phone A: Start over. A new group, a new generation, no closed meetings.
+    const neu = sampleState();
+    neu.epoch = L.newEpoch();
+    neu.group.name = 'New SHG';
+    neu.group.members = neu.group.members.slice(0, 1);
+    neu.group.upi = 'newgroup@hdfc';
+    neu.meeting.batches = [];
+    neu.history = [];
+    const reset = store.write(first.rev, neu, { allowDrop: true });
+    assert.ok(reset.ok, kind + ': Start over is saved');
+    // Phone B comes back online with its old copy, even with the newest revision number: refused, told the new books.
+    const back = store.write(reset.rev, oldCopy, {});
+    assert.equal(back.ok, false, kind + ': the old copy is not saved');
+    assert.equal(back.state.group.name, 'New SHG', kind);
+    assert.equal(back.state.group.upi, 'newgroup@hdfc', kind + ': payments still go to the new group');
+    assert.equal(back.state.group.members.length, 1, kind + ': the old members do not come back');
+    // The ledger's own merge never mixes the two generations either.
+    assert.equal(L.mergeLedgers(oldCopy, back.state), back.state, kind);
+    assert.equal(L.mergeLedgers(back.state, oldCopy), back.state, kind);
+    // A restore on another phone: an older backup, a newer generation. It replaces the books even though
+    // that phone last read an older revision, and closed meetings it does not have are dropped (a copy is kept).
+    const restored = sampleState();
+    restored.epoch = L.newEpoch().replace(/^\d+/, (t) => String(Number(t) + 1000));
+    restored.history = [];
+    const r = store.write(first.rev, restored, {});
+    assert.ok(r.ok, kind + ': the restore is saved');
+    assert.equal(store.read().state.epoch, restored.epoch, kind);
+    // Phone A, still on the Start over generation, cannot bring its books back over the restore.
+    const stale = store.write(r.rev, neu, {});
+    assert.equal(stale.ok, false, kind);
+    assert.equal(stale.state.epoch, restored.epoch, kind);
+    store.close();
+  }
+});

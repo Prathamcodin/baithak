@@ -349,7 +349,8 @@
   // Would this change leave the books impossible? Removing a saving that a later withdrawal used,
   // or a repayment whose cash a later loan was paid from, makes savings or cash go below zero.
   function removalBreaks(group, meeting, change) {
-    const sound = (s) => s.cash >= -0.5 && group.members.every((m) => s.rows[m.id].savingsAfter >= -0.5 && s.rows[m.id].loanAfter >= -0.5)
+    // the box, not cash plus UPI money: a UPI saving must not hide a shortage in the box (Aditya's #8)
+    const sound = (s) => (s.box !== undefined ? s.box : s.cash) >= -0.5 && group.members.every((m) => s.rows[m.id].savingsAfter >= -0.5 && s.rows[m.id].loanAfter >= -0.5)
       && FUND_SOURCES.every((src) => { // never repay more than was owed, nor pay interest on nothing owed
         const f = s.funds[src];
         return src === 'rf' || (!f.over && !(f.interest > 0 && f.before + f.in <= 0));
@@ -913,7 +914,15 @@
   // Two devices changed the ledger at the same time. With the same closed meetings on both, every
   // sentence and member from both is kept (minus anything removed on either). Otherwise the device that
   // closed more meetings wins whole, because balances carry forward from each closed meeting.
+  // A ledger's generation. Start over and restoring a backup begin a new one (time first, so a later one
+  // sorts higher). Two copies of different generations are never merged: the newer is the group's books
+  // and the older is kept aside whole. Merging them brought back the old members, the old group's UPI ID
+  // and its entries after a Start over or a restore (Aditya's #1, #3, #10). A ledger from before this has ''.
+  const newEpoch = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const epochTime = (e) => { const t = /^(\d{10,16})-[a-z0-9]{1,12}$/.test(String(e || '')) ? Number(String(e).split('-')[0]) : 0; return t; };
+  const epochNewer = (a, b) => epochTime(a) > epochTime(b) || (epochTime(a) === epochTime(b) && String(a || '') > String(b || ''));
   function mergeLedgers(mine, theirs) {
+    if (String(mine.epoch || '') !== String(theirs.epoch || '')) return epochNewer(mine.epoch, theirs.epoch) ? mine : theirs;
     const closedIds = (st) => st.history.map((h) => h.id).join();
     if (closedIds(mine) !== closedIds(theirs)) {
       // One device closed meetings the other had not seen: its ledger wins. Sentences the other device
@@ -1030,7 +1039,7 @@
     return found;
   }
 
-  const api = { TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
+  const api = { newEpoch, epochTime, epochNewer, TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
     closeMeeting, recordRows, registerData, mergeLedgers, mergeChecks, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
     sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet, fundState, FUND_SOURCES, FUND_KINDS, repaySchedule, loanTerm, hmacHex };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

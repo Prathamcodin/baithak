@@ -616,3 +616,24 @@ test('dotted thousands from a speech engine ("5.000") are read as thousands, not
     assert.equal(parse(`${name} ${said} bachat`, g.members).entries[0].amount, amount, said);
   }
 });
+
+test('a UPI payment never hides a shortage in the cash box, and the spoken summary says the box (Aditya #8, #11)', () => {
+  const P = require('../public/parser.js');
+  const I = require('../public/i18n.js');
+  const D = require('./fixtures.js');
+  const g = JSON.parse(JSON.stringify(D.group));
+  const mt = L.newMeeting('2026-12-12');
+  const say = (t) => L.applyParsed(g, mt, t, P.parse(t, g.members));
+  const cash = say('Sunita 100 bachat');
+  say('Geeta 300 bachat UPI se');
+  say('Meena ko 4300 loan'); // the box: 4200 + 100 = 4300, all lent
+  // Taking out the cash saving would leave the box at -100: refused, even with UPI money in the bank.
+  assert.equal(L.removalBreaks(g, mt, (m) => L.removeBatch(m, cash.id)), true);
+  // A UPI payment is in the bank: the spoken "in hand" is the box, as the screen shows.
+  const g2 = JSON.parse(JSON.stringify(D.group));
+  const m2 = L.newMeeting('2026-12-12');
+  L.applyParsed(g2, m2, 'Rekha 560 kist UPI se', P.parse('Rekha 560 kist UPI se', g2.members));
+  const s = L.computeState(g2, m2);
+  assert.equal(s.box, 4200);
+  assert.match(I.summaryText('en', s), /4200 rupees in hand/);
+});
