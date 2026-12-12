@@ -1,6 +1,7 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY package.json server.js db.js ./
+# Every server file at the top level (server.js, db.js and any it loads, such as google.js); the app is in public/.
+COPY package.json *.js ./
 COPY public ./public
 # The ledger database lives here; docker-compose keeps it in a named volume.
 RUN mkdir -p /app/data && chown node:node /app/data
