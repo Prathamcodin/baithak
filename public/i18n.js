@@ -1458,6 +1458,14 @@
   S.sms_app_hint.kn = 'ಫೋನ್‌ನ SMS ಆಪ್ ತೆರೆಯುತ್ತದೆ, ಅವರ ನಂಬರ್ ಮತ್ತು ಚೀಟಿ ತುಂಬಿರುತ್ತದೆ. ನೋಡಿ ಕಳುಹಿಸಿ ಒತ್ತಿ.';
   S.sms_app_opened = T('SMS app opened. Tap Send there.', 'SMS ऐप खुल गया। वहाँ भेजें दबाएँ।', 'SMS ॲप उघडले. तिथे पाठवा दाबा.', 'SMS অ্যাপ খুলেছে। সেখানে পাঠান চাপুন।', 'SMS செயலி திறந்தது. அங்கே அனுப்பு அழுத்துங்கள்.', 'SMS యాప్ తెరుచుకుంది. అక్కడ పంపు నొక్కండి.');
   S.sms_app_opened.kn = 'SMS ಆಪ್ ತೆರೆಯಿತು. ಅಲ್ಲಿ ಕಳುಹಿಸಿ ಒತ್ತಿ.';
+  // Closing: this meeting's cash is counted; the whole box is still taken (ledger.cashCheck picks the nearer)
+  S.count_sub_meeting = T('This meeting brought in {v} in cash (after money paid out). Count that, then say or type it. With {open} from before, the whole box holds {box}: counting the whole box works too.',
+    'इस बैठक में नकद {v} आए (दिए गए पैसे घटाकर)। वही गिनकर बोलिए या लिखिए। पहले के {open} मिलाकर पूरे बक्से में {box} हैं: पूरा बक्सा गिनें तो भी चलेगा।',
+    'या बैठकीत रोख {v} आले (दिलेले पैसे वजा करून). तेवढे मोजून सांगा किंवा लिहा. आधीचे {open} धरून पूर्ण पेटीत {box} आहेत: पूर्ण पेटी मोजली तरी चालेल.',
+    'এই বৈঠকে নগদ {v} এসেছে (দেওয়া টাকা বাদ দিয়ে)। সেটাই গুনে বলুন বা লিখুন। আগের {open} মিলিয়ে পুরো বাক্সে {box} আছে: পুরো বাক্স গুনলেও চলবে।',
+    'இந்தக் கூட்டத்தில் ரொக்கமாக {v} வந்தது (கொடுத்த பணம் கழித்து). அதை எண்ணிச் சொல்லுங்கள் அல்லது எழுதுங்கள். முன்பிருந்த {open} சேர்த்து முழுப் பெட்டியில் {box} உள்ளது: முழுப் பெட்டியை எண்ணினாலும் சரி.',
+    'ఈ సమావేశంలో నగదుగా {v} వచ్చింది (ఇచ్చిన డబ్బు తీసేసి). అదే లెక్కించి చెప్పండి లేదా రాయండి. ముందున్న {open} కలిపి మొత్తం పెట్టెలో {box} ఉంది: మొత్తం పెట్టె లెక్కించినా సరే.');
+  S.count_sub_meeting.kn = 'ಈ ಸಭೆಯಲ್ಲಿ ನಗದಾಗಿ {v} ಬಂತು (ಕೊಟ್ಟ ಹಣ ಕಳೆದು). ಅದನ್ನೇ ಎಣಿಸಿ ಹೇಳಿ ಅಥವಾ ಬರೆಯಿರಿ. ಹಿಂದಿನ {open} ಸೇರಿಸಿ ಇಡೀ ಪೆಟ್ಟಿಗೆಯಲ್ಲಿ {box} ಇದೆ: ಇಡೀ ಪೆಟ್ಟಿಗೆ ಎಣಿಸಿದರೂ ಸರಿ.';
   for (const [k, v] of Object.entries(KN)) if (S[k]) S[k].kn = v;
   // Nicknames, large amounts, UPI, statements, the phone lock, backups, field-test numbers, the voice check.
   const more = typeof module !== 'undefined' && module.exports ? require('./i18n-more.js') : root.BaithakI18nMore;

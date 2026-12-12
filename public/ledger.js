@@ -113,12 +113,23 @@
   // payout written but not given), an entry written twice, a zero too many or too few, or a fixed
   // saving paid but never said. A cause is a note: { code, p }.
   const CASH_IN = ['saving', 'repay', 'interest', 'fine'];
+  // The count at closing is of this meeting's cash: what came in in cash, less what was paid out (most groups
+  // count the day's collection; the older cash is in the bank or kept apart). Counting the whole box still
+  // works: the count is checked against whichever of the two it is nearer, so the whole box never reads as
+  // "₹4,200 short" and today's cash never as "₹4,200 extra". When more went out today than came in, only the
+  // whole box makes sense. basis: 'meeting' or 'box'.
   function cashCheck(group, meeting, counted) {
     const s = computeState(group, meeting);
-    const expected = Math.round(s.cash - s.upiNet); // UPI payments are in the bank, not the box
-    const diff = Math.round(counted) - expected; // above 0: more cash than the books say
+    const box = Math.round(s.cash - s.upiNet); // UPI payments are in the bank, not the box
+    const opening = Math.round(group.openingCash || 0);
+    const today = box - opening;
+    const c = Math.round(counted);
+    const basis = today > 0 && Math.abs(c - today) < Math.abs(c - box) ? 'meeting' : 'box';
+    const expected = basis === 'meeting' ? today : box;
+    const diff = c - expected; // above 0: more cash than the books say
     const causes = [];
-    if (!diff) return { expected, counted: Math.round(counted), diff, causes, upi: Math.round(s.upiNet) };
+    const out = { expected, counted: c, diff, causes, upi: Math.round(s.upiNet), basis, box, today, opening };
+    if (!diff) return out;
     const seen = new Set();
     const add = (code, p) => {
       const key = code + JSON.stringify(p);
@@ -149,7 +160,7 @@
         if (r.attendance !== false && r.saving === 0) add('cash_unsaid', { m: m.id, v: diff });
       }
     }
-    return { expected, counted: Math.round(counted), diff, causes, upi: Math.round(s.upiNet) };
+    return out;
   }
 
   // Applies one parsed sentence. Expands "everyone", checks every entry against

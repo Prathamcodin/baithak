@@ -637,3 +637,26 @@ test('a UPI payment never hides a shortage in the cash box, and the spoken summa
   assert.equal(s.box, 4200);
   assert.match(I.summaryText('en', s), /4200 rupees in hand/);
 });
+
+test('the cash count is of this meeting\'s cash; the whole box is still taken, and the reasons still come', () => {
+  const g = JSON.parse(JSON.stringify(DEMO.group)); // ₹4,200 brought from before
+  const mt = L.newMeeting('2026-12-13');
+  const say = (t) => L.applyParsed(g, mt, t, parse(t, g.members));
+  say('Sunita 100 bachat');
+  say('Rekha 500 kist');
+  say('Geeta 300 bachat UPI se'); // in the bank: counted in neither
+  const c = (n) => L.cashCheck(g, mt, n);
+  assert.deepEqual([c(600).basis, c(600).diff], ['meeting', 0], 'this meeting brought in ₹600 in cash');
+  assert.deepEqual([c(4800).basis, c(4800).diff], ['box', 0], 'the whole box (₹4,200 + ₹600) also matches');
+  assert.deepEqual([c(550).basis, c(550).diff], ['meeting', -50], 'never "₹4,250 short"');
+  assert.deepEqual([c(4750).basis, c(4750).diff], ['box', -50], 'never "₹4,150 extra"');
+  // Rekha's ₹500 never handed over: counted against today's cash, the reason is still found
+  assert.ok(c(100).causes.some((x) => x.code === 'cash_not_paid' && x.p.m === 'm2'));
+  // More paid out today than came in: only the whole box makes sense
+  const g2 = JSON.parse(JSON.stringify(DEMO.group));
+  const m2 = L.newMeeting('2026-12-13');
+  L.applyParsed(g2, m2, 'Sunita 100 bachat', parse('Sunita 100 bachat', g2.members));
+  L.applyParsed(g2, m2, 'Meena ko 2000 loan', parse('Meena ko 2000 loan', g2.members));
+  assert.equal(L.cashCheck(g2, m2, 0).basis, 'box');
+  assert.equal(L.cashCheck(g2, m2, 2300).diff, 0);
+});

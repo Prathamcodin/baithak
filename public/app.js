@@ -2479,7 +2479,9 @@ ${lines.join('\n') || '(no members yet)'}`;
     if (s.box < -0.5) { toast(tt('close_negative', { v: R(-s.box) })); return; }
     const day = fmtDate(state.meeting.date, { day: 'numeric', month: 'long' });
     openModal(`
-      <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(tt('count_sub', { v: R(s.box) }))}</p>
+      <div><div class="eyebrow">${esc(tt('close_q', { d: day }))}</div><h3>${esc(tt('count_title'))}</h3><p class="hint" style="margin-top:6px">${esc(s.box - (state.group.openingCash || 0) > 0
+        ? tt('count_sub_meeting', { v: R(s.box - (state.group.openingCash || 0)), open: R(state.group.openingCash || 0), box: R(s.box) }) // this meeting's cash
+        : tt('count_sub', { v: R(s.box) }))}</p>
         ${s.upiNet ? `<p class="hint" style="margin-top:6px">${esc(tt('cash_upi', { v: R(Math.abs(s.upiNet)) }))}</p>` : ''}</div>
       <form id="countForm" class="pin-form">
         <div class="count-in">
