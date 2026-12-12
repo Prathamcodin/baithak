@@ -3240,7 +3240,7 @@ ${lines.join('\n') || '(no members yet)'}`;
             <button class="btn whatsapp" id="waBtn">${icon('sms')}${esc(tt('share_whatsapp'))}</button>
             <button class="btn ghost" id="smsBtn">${icon('send')}${esc(tt('send_sms'))}</button>
           </div>
-          <p class="hint mt" id="smsStatus">${esc(tt(config.smsConfigured ? 'sms_ready' : 'sms_not_set'))}</p>
+          <p class="hint mt" id="smsStatus">${esc(tt(config.smsConfigured ? 'sms_ready' : 'sms_app_hint'))}</p>
         </div>
       </section>
       <section class="card mt statement-card" id="statement">
@@ -3364,6 +3364,18 @@ ${lines.join('\n') || '(no members yet)'}`;
           const status = $('smsStatus');
           if (!/^[6-9]\d{9}$/.test(phoneNow())) { status.textContent = tt('sms_need_phone'); return; }
           if (!$('phoneOk').checked) { status.textContent = tt('phone_consent_need'); return; }
+          // No SMS gateway on this server (one needs DLT registration in India): the phone's own SMS app opens
+          // with her number and the same slip a gateway would send. The bookkeeper taps Send; nothing is kept.
+          if (!config.smsConfigured) {
+            const row = L.computeState(state.group, state.meeting).rows[id];
+            const day = (state.meeting.started && state.meeting.date) || L.localDate();
+            const date = new Date(day + 'T00:00:00').toLocaleDateString(I.locale(state.lang), { day: 'numeric', month: 'short', year: 'numeric' });
+            const text = I.slipSms(state.lang, state.group, date, m, row);
+            logAct('share', `${nm(m)} slip (SMS app)`);
+            status.textContent = tt('sms_app_opened');
+            location.href = `sms:+91${phoneNow()}?body=${encodeURIComponent(text)}`;
+            return;
+          }
           status.textContent = tt('sending');
           // The server writes the slip from its own copy of the ledger, so today's entries go first.
           if (!(await flushPush())) { status.textContent = tt('sms_not_synced'); return; }

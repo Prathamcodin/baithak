@@ -1448,6 +1448,16 @@
     'பணப்பெட்டியில் {v} குறையும்: வந்ததை விட அதிகம் போனது. மூடும் முன் பதிவுகளைச் சரிபாருங்கள்.',
     'నగదు పెట్టెలో {v} తక్కువ అవుతుంది: వచ్చినదానికంటే ఎక్కువ పోయింది. మూసే ముందు నమోదులు చూడండి.');
   S.close_negative.kn = 'ನಗದು ಪೆಟ್ಟಿಗೆಯಲ್ಲಿ {v} ಕಡಿಮೆ ಆಗುತ್ತದೆ: ಬಂದದ್ದಕ್ಕಿಂತ ಹೆಚ್ಚು ಹೋಗಿದೆ. ಮುಚ್ಚುವ ಮೊದಲು ನಮೂದುಗಳನ್ನು ನೋಡಿ.';
+  // The SMS button without a gateway: the phone's own SMS app, with the slip filled in
+  S.sms_app_hint = T('Opens your phone’s SMS app with her number and the slip filled in. Check it and tap Send.',
+    'फ़ोन का SMS ऐप खुलेगा, उनका नंबर और पर्ची भरी होगी। देखकर भेजें दबाएँ।',
+    'फोनचे SMS ॲप उघडेल, त्यांचा नंबर आणि पावती भरलेली असेल. तपासून पाठवा दाबा.',
+    'ফোনের SMS অ্যাপ খুলবে, ওনার নম্বর আর স্লিপ ভরা থাকবে। দেখে পাঠান চাপুন।',
+    'தொலைபேசியின் SMS செயலி திறக்கும், அவரது எண்ணும் சீட்டும் நிரப்பப்பட்டிருக்கும். சரிபார்த்து அனுப்பு அழுத்துங்கள்.',
+    'ఫోన్ SMS యాప్ తెరుచుకుంటుంది, ఆమె నంబర్ మరియు స్లిప్ నింపి ఉంటాయి. చూసి పంపు నొక్కండి.');
+  S.sms_app_hint.kn = 'ಫೋನ್‌ನ SMS ಆಪ್ ತೆರೆಯುತ್ತದೆ, ಅವರ ನಂಬರ್ ಮತ್ತು ಚೀಟಿ ತುಂಬಿರುತ್ತದೆ. ನೋಡಿ ಕಳುಹಿಸಿ ಒತ್ತಿ.';
+  S.sms_app_opened = T('SMS app opened. Tap Send there.', 'SMS ऐप खुल गया। वहाँ भेजें दबाएँ।', 'SMS ॲप उघडले. तिथे पाठवा दाबा.', 'SMS অ্যাপ খুলেছে। সেখানে পাঠান চাপুন।', 'SMS செயலி திறந்தது. அங்கே அனுப்பு அழுத்துங்கள்.', 'SMS యాప్ తెరుచుకుంది. అక్కడ పంపు నొక్కండి.');
+  S.sms_app_opened.kn = 'SMS ಆಪ್ ತೆರೆಯಿತು. ಅಲ್ಲಿ ಕಳುಹಿಸಿ ಒತ್ತಿ.';
   for (const [k, v] of Object.entries(KN)) if (S[k]) S[k].kn = v;
   // Nicknames, large amounts, UPI, statements, the phone lock, backups, field-test numbers, the voice check.
   const more = typeof module !== 'undefined' && module.exports ? require('./i18n-more.js') : root.BaithakI18nMore;
