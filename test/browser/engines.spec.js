@@ -207,9 +207,16 @@ test('a name said during setup goes to Sarvam when it has a key, with the phoneâ
   await page.locator('#obGroup input[name="name"]').fill('Sarvam names SHG');
   await page.locator('#obNext').click();
   await page.locator('#obMic').click();
+  // While she speaks the box says the mic is on; after it stops, that the name is being written down.
+  await expect(page.locator('#obMic')).toHaveClass(/\bon\b/);
   await expect(page.locator('#obNameInput')).toHaveValue('Pratham', { timeout: 15000 });
-  expect(sent).toHaveLength(1);
-  expect(sent[0].engine).toBe('sarvam');
-  expect(sent[0].audio.length).toBeGreaterThan(1000);
+  await expect(page.locator('#obMic')).not.toHaveClass(/\b(on|busy)\b/);
+  // First a wake-up call with no audio (refused before Sarvam is asked), so a cold start is not waited for;
+  // then the name itself, once.
+  expect(sent[0]).toEqual({ engine: 'sarvam' });
+  const heard = sent.filter((b) => b.audio);
+  expect(heard).toHaveLength(1);
+  expect(heard[0].engine).toBe('sarvam');
+  expect(heard[0].audio.length).toBeGreaterThan(1000);
   expect(await page.evaluate(() => window.browserRecUsed)).toBe(0);
 });

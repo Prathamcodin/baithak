@@ -551,6 +551,10 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
 .name-row .btn { height: 52px; }
 .mic-mini { width: 52px; height: 52px; border-radius: 15px; flex: none; background: var(--violet-soft); color: var(--violet); }
 .mic-mini.on { background: var(--leaf) !important; color: #fff !important; animation: bob 1s ease-in-out infinite; }
+/* Recording has stopped and the name is being written down: a soft pulse, not the speaking bob. */
+.mic-mini.busy { background: var(--violet) !important; color: #fff !important; animation: mic-wait 1.2s ease-in-out infinite; }
+@keyframes mic-wait { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .mic-mini.busy { animation: none; } }
 .ob-card .ob-tip { color: var(--muted); font-size: 13.5px; font-weight: 600; margin: 10px 2px 0; max-width: none; }
 .ob-names { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; min-height: 44px; }
 .ob-name { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; overflow-wrap: anywhere; padding: 4px 6px 4px 4px; border-radius: 99px; background: var(--marigold-soft); border: var(--b); font: 800 15.5px var(--display); box-shadow: 2px 2px 0 var(--hard); animation: rise .3s ease both; }

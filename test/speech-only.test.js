@@ -61,6 +61,8 @@ test('speech only: Sarvam hears with the names the phone sent as key terms; only
     assert.equal((await call(s.port, 'POST', '/api/stt', { headers: { 'Content-Type': 'text/plain' }, body: {} })).status, 415);
     assert.equal((await call(s.port, 'GET', '/api/stt')).status, 405);
     assert.equal((await stt({ audio: wav(31), engine: 'sarvam' })).status, 400, 'Sarvam takes at most 30 seconds');
+    // The phone's wake-up call while she is still speaking: refused at once, before Sarvam or any limit.
+    assert.equal((await stt({ engine: 'sarvam' })).status, 400, 'a wake-up call with no audio is refused');
     assert.equal(sarvam.seen.length, seen, 'nothing refused reached Sarvam');
 
     const said = await call(s.port, 'POST', '/api/tts', { headers: JSON_TYPE, body: { text: 'Saved.', lang: 'en' } });
