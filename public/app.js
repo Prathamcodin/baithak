@@ -283,7 +283,8 @@
   // (repair() drops the question from the feed, and without this the amount would stand with no yes).
   const bigWaiting = (() => {
     const f = raw && Array.isArray(raw.feed) ? raw.feed[raw.feed.length - 1] : null;
-    const n = f && f.batchId && Array.isArray(f.notes) ? f.notes.find((x) => x && x.code === 'big_q') : null;
+    // hold: Gemini's reading, which waits for its yes the same way
+    const n = f && f.batchId && Array.isArray(f.notes) ? f.notes.find((x) => x && (x.code === 'big_q' || (x.code === 'confirm_q' && x.hold === true))) : null;
     return n ? { id: f.batchId, note: n } : null;
   })();
   const loaded = repair(raw);
@@ -1002,17 +1003,22 @@
   // used and the next takes over when it fails. Changing it needs no new deploy: at a demo the order is
   // switched in seconds. Opening the app with ?speech=browser uses only the phone's own, free ones.
   const SPEECH_KEY = 'baithak.speech';
-  const LISTENERS = ['wispr', 'sarvam', 'browser'];
-  const SPEAKERS = ['sarvam', 'clips', 'phone'];
-  const sameSet = (a, b) => Array.isArray(a) && a.length === b.length && b.every((x) => a.includes(x));
+  const LISTENERS = ['wispr', 'sarvam', 'google', 'live', 'browser'];
+  const SPEAKERS = ['sarvam', 'google', 'clips', 'phone'];
+  // Understanding what was said: Baithak's own parser, and Gemini for what the parser could not read.
+  const THINKERS = ['parser', 'gemini'];
+  // An order kept on this phone: engines added since it was saved go at the end, so nothing is lost.
+  const keptOrder = (a, all) => (Array.isArray(a) && a.length && a.every((x) => all.includes(x)) && new Set(a).size === a.length
+    ? [...a, ...all.filter((x) => !a.includes(x))] : null);
   function loadSpeech() {
     let v = null;
     try { v = JSON.parse(localStorage.getItem(SPEECH_KEY)); } catch (e) { /* the usual order */ }
     v = v && typeof v === 'object' ? v : {};
     return {
-      // null: this phone follows the server's order (SPEECH_ORDER / VOICE_ORDER), or the usual one
-      listen: sameSet(v.listen, LISTENERS) ? v.listen : null,
-      speak: sameSet(v.speak, SPEAKERS) ? v.speak : null,
+      // null: this phone follows the server's order (SPEECH_ORDER / VOICE_ORDER / THINK_ORDER), or the usual one
+      listen: keptOrder(v.listen, LISTENERS),
+      speak: keptOrder(v.speak, SPEAKERS),
+      think: keptOrder(v.think, THINKERS),
       off: v.off && typeof v.off === 'object' ? v.off : {},
       box: v.box !== false,
     };
@@ -1024,7 +1030,8 @@
   const withRest = (first, all) => [...(Array.isArray(first) ? first.filter((e) => all.includes(e)) : []), ...all].filter((e, i, a) => a.indexOf(e) === i);
   const listenOrder = () => speech.listen || withRest(config.speech && config.speech.order, LISTENERS);
   const voiceOrder = () => speech.speak || withRest(config.speech && config.speech.voiceOrder, SPEAKERS);
-  const wisprBox = () => speech.box && !freeOnly() && !hostOff('wisprbox');
+  const thinkOrder = () => speech.think || withRest(config.speech && config.speech.thinkOrder, THINKERS);
+  const wisprBox = () => speech.box && !freeOnly() && !hostOff('wisprbox') && Boolean(config.wispr);
   const freeOnly = () => /(^|[?&])speech=browser(&|$)/.test(location.search);
   // The Speech card is not shown to bookkeepers: it opens only with ?speech=settings (for a demo, when the
   // organisers say which services may be used). The order works the same either way.
@@ -1032,8 +1039,10 @@
   // Engines that failed (no key, credit used up, three failures in a row) rest for the rest of this visit.
   const resting = new Set();
   const canRecord = () => Boolean(navigator.mediaDevices && window.MediaRecorder);
-  const engineName = (e) => (e === 'wispr' ? 'Wispr Flow' : e === 'sarvam' ? 'Sarvam' : tt('eng_browser'));
-  const voiceName = (e) => tt(e === 'sarvam' ? 'voice_sarvam' : e === 'clips' ? 'voice_clips' : 'voice_phone');
+  const ENGINE_NAMES = { wispr: 'Wispr Flow', sarvam: 'Sarvam', google: 'Google Chirp 3', live: 'Gemini Live' };
+  const engineName = (e) => ENGINE_NAMES[e] || tt('eng_browser');
+  const voiceName = (e) => tt(e === 'sarvam' ? 'voice_sarvam' : e === 'google' ? 'voice_google' : e === 'clips' ? 'voice_clips' : 'voice_phone');
+  const thinkName = (e) => tt(e === 'gemini' ? 'think_gemini' : 'think_parser');
   // Why an engine cannot be used right now ('' when it can).
   function listenerState(e) {
     if (freeOnly() && e !== 'browser') return 'st_off';
@@ -1044,7 +1053,7 @@
     // then only its key counts. A plain static copy has neither.
     if (hasServer === false && !config.speech) return 'st_noserver';
     if (!config[e]) return 'st_nokey';
-    if (!canRecord()) return 'st_unsupported';
+    if (!canRecord() || (e === 'live' && !(window.WebSocket && window.BaithakLive))) return 'st_unsupported';
     return resting.has(`l_${e}`) ? 'st_paused' : '';
   }
   function speakerState(e) {
@@ -1055,13 +1064,26 @@
     if (!(window.AudioContext || window.webkitAudioContext)) return 'st_unsupported';
     if (e === 'clips') return clipsFor(state.lang) ? '' : 'st_noclips';
     if (hasServer === false && !config.speech) return 'st_noserver';
-    if (!config.sarvam) return 'st_nokey';
-    return resting.has('s_sarvam') ? 'st_paused' : '';
+    if (!(e === 'google' ? config.googleVoice : config.sarvam)) return 'st_nokey';
+    return resting.has(`s_${e}`) ? 'st_paused' : '';
   }
+  // The parser is always there (it is what records); Gemini needs its key on the server.
+  function thinkerState(e) {
+    if (e === 'parser') return '';
+    if (freeOnly()) return 'st_off';
+    if (hostOff(e)) return 'st_host_off';
+    if (speech.off[`t_${e}`]) return 'st_off';
+    if (hasServer === false && !config.speech) return 'st_noserver';
+    if (!config.gemini) return 'st_nokey';
+    return resting.has(`t_${e}`) ? 'st_paused' : '';
+  }
+  const useGemini = () => !thinkerState('gemini');
+  const geminiFirst = () => thinkOrder()[0] === 'gemini';
   const pickListener = () => listenOrder().find((e) => !listenerState(e)) || null;
-  // A recording engine (Wispr Flow or Sarvam) for voice notes, in the chosen order.
+  // A recording engine (Wispr Flow, Sarvam, Google or Gemini Live) for voice notes, in the chosen order.
   const pickRecorder = () => listenOrder().find((e) => e !== 'browser' && !listenerState(e)) || null;
-  const useWispr = () => pickListener() === 'wispr';
+  // An online service listens or speaks (named only on the hidden Speech card, never to bookkeepers).
+  const onlineSpeech = () => (pickListener() || 'browser') !== 'browser' || ['sarvam', 'google'].some((e) => !speakerState(e));
   const canListen = () => Boolean(pickListener());
   // The members' names in every spelling, sent with each recording so Wispr Flow and Sarvam spell them the
   // ledger's way. A server with the ledger already has them; a speech-only host (Vercel) has only these.
@@ -1077,7 +1099,8 @@
   let playing = null; // the Sarvam or recorded sentence being played
   let speakSeq = 0; // a newer sentence, or the mic opening, cancels one still being fetched
   let voiceWaiting = 0; // the speakSeq of a reply still being fetched (Sarvam, a clip): hands-free waits for it
-  const isSpeaking = () => Boolean(voiceWaiting) || Boolean(playing) || ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending));
+  let thinkBusy = false; // Gemini is reading the last sentence: hands-free waits for its reply too
+  const isSpeaking = () => thinkBusy || Boolean(voiceWaiting) || Boolean(playing) || ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending));
   function stopVoice() {
     speakSeq++;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -1124,22 +1147,24 @@
   const VOICE_CACHE = 'baithak-voice';
   // Keyed by the whole sentence (not a short hash), so two sentences can never share audio and read out a wrong amount.
   const voiceUrl = (lang, text) => `${location.origin}/__voice/v2/${lang}/${encodeURIComponent(text)}`;
-  async function sarvamVoice(text, lang) {
-    const url = voiceUrl(lang, text);
+  async function sarvamVoice(text, lang, engine) {
+    const name = engine || 'sarvam';
+    // Each voice has its own copy (Sarvam's keeps the old address, so what was kept before still plays).
+    const url = name === 'sarvam' ? voiceUrl(lang, text) : voiceUrl(`${name}-${lang}`, text);
     try {
       const hit = 'caches' in window && await (await caches.open(VOICE_CACHE)).match(url);
       if (hit) return await hit.arrayBuffer();
     } catch (e) { /* no phone cache here: ask the server */ }
     let res = null;
-    try { res = await api('POST', '/api/tts', { text, lang }, 15000); } catch (e) { res = null; }
+    try { res = await api('POST', '/api/tts', name === 'sarvam' ? { text, lang } : { text, lang, engine: name }, 15000); } catch (e) { res = null; }
     if (res && res.status === 200 && res.data && typeof res.data.audio === 'string') {
       const bytes = b64bytes(res.data.audio);
       try { if ('caches' in window) await (await caches.open(VOICE_CACHE)).put(url, new Response(bytes.slice(0), { headers: { 'Content-Type': 'audio/mpeg' } })); } catch (e) { /* plays without being kept */ }
       return bytes;
     }
-    // No key, credit used up, today's limit reached or the PIN missing: Sarvam rests for this visit.
+    // No key, credit used up, today's limit reached or the PIN missing: this voice rests for this visit.
     const st = res ? res.status : 0;
-    if (st === 503 || st === 401 || (st === 429 && res.data && res.data.daily)) { resting.add('s_sarvam'); if (route().page === 'settings') render(); }
+    if (st === 503 || st === 401 || (st === 429 && res.data && res.data.daily)) { resting.add(`s_${name}`); if (route().page === 'settings') render(); }
     return null;
   }
   // Recordings of the fixed lines (scripts/make-clips.js), listed in clips/manifest.json by their exact words.
@@ -1171,6 +1196,7 @@
   let lastVoice = '';
   async function speak(text, always) { // always: the voice sample in Settings plays even with replies switched off
     if (!text || (!state.speak && !always)) return;
+    if (liveTalk) return; // Gemini Live is talking with her: Baithak's own voice waits
     stopVoice();
     const seq = speakSeq;
     const lang = state.lang;
@@ -1181,7 +1207,7 @@
         if (seq !== speakSeq) return;
         if (speakerState(e)) continue;
         if (e === 'phone') { if (phoneVoice(text)) { lastVoice = e; started = true; return; } continue; }
-        const bytes = e === 'sarvam' ? await sarvamVoice(text, lang) : await clipVoice(text, lang);
+        const bytes = e === 'sarvam' || e === 'google' ? await sarvamVoice(text, lang, e) : await clipVoice(text, lang);
         if (seq !== speakSeq) return;
         if (bytes && await playAudio(bytes, seq)) { lastVoice = e; started = true; return; }
       }
@@ -1190,6 +1216,98 @@
       if (!started && seq === speakSeq) spoke(); // nothing could say it: carry on (listen again) as if it was said
     }
   }
+
+  // ---------- Gemini Live conversation ----------
+  // "Talk with Gemini Live" on the meeting page: a spoken conversation about the group's money. Gemini Live
+  // gets a summary of the books (names, savings, loans, today's entries) and answers aloud; she can cut in.
+  // It cannot change the ledger: entries are still said to Baithak's own mic. The same switch as Gemini
+  // Live in the listening order turns it off.
+  let liveTalk = null; // { stop } while the conversation is open (or a placeholder while it connects)
+  const liveTalkView = { state: '', user: '', model: '' };
+  const canLiveTalk = () => !freeOnly() && !['st_off', 'st_host_off', 'st_nokey', 'st_noserver', 'st_unsupported'].includes(listenerState('live'));
+  function ledgerBrief() {
+    const g = state.group;
+    const cs = L.computeState(g, state.meeting);
+    const lines = g.members.map((m) => {
+      const r = cs.rows[m.id];
+      const today = L.TYPES.filter((t) => r[t] > 0).map((t) => `${t} ${r[t]}`).join(', ');
+      const att = r.attendance === true ? 'present' : r.attendance === false ? 'absent' : 'not marked';
+      return `- ${nm(m)}: savings ${r.savingsAfter}, loan outstanding ${r.loanAfter}, interest due this meeting ${r.loanBefore > 0 && r.interest === 0 ? r.expectedInterest : 0}; today: ${today || 'nothing yet'}; ${att}`;
+    });
+    const t = cs.totals;
+    return `You are Baithak, the voice helper of a women's self-help group (SHG) in India. Speak ${I.langInfo(state.lang).english}, in short, simple, warm sentences, the way a helpful didi would; say amounts in rupees.
+Answer questions about the group's money from the ledger below. You cannot change the ledger: if she wants to record something, tell her to tap Baithak's mic and say it there. If something is not in the ledger, say you do not know. Never guess an amount.
+Group: ${g.name || 'the group'}${g.village ? `, ${g.village}` : ''}. Monthly saving per member: ${g.monthlySaving || 0}. Interest: ${g.interestRatePct || 0}% a month.
+Meeting date: ${state.meeting.date || L.localDate()}${state.meeting.started ? '' : ' (not started yet)'}.
+Today so far: savings ${t.saving}, instalments ${t.repay}, interest ${t.interest}, new loans ${t.loan}, fines ${t.fine}, withdrawals ${t.withdraw}; present ${t.present} of ${g.members.length}.
+Cash in the box now: ${cs.box}. All members' savings: ${cs.savingsTotal}. All loans outstanding: ${cs.loansTotal}.
+Members:
+${lines.join('\n') || '(no members yet)'}`;
+  }
+  function paintLiveTalk() {
+    const btn = $('liveTalk');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(Boolean(liveTalk)));
+      btn.querySelector('span').textContent = tt(liveTalk ? 'live_stop' : 'live_talk');
+    }
+    const box = $('liveLines');
+    if (!box) return;
+    const v = liveTalkView;
+    box.hidden = !liveTalk && !v.model;
+    box.innerHTML = liveTalk || v.model
+      ? (liveTalk ? `<div class="live-st">${esc(tt(v.state === 'connecting' ? 'live_connecting' : v.state === 'speaking' ? 'live_speaking' : 'live_listening'))}</div>` : '')
+        + (v.user ? `<div class="live-you">${esc(v.user)}</div>` : '') + (v.model ? `<div class="live-ai">${esc(v.model)}</div>` : '')
+      : '';
+  }
+  function stopLiveTalk() {
+    if (!liveTalk) return;
+    const t = liveTalk;
+    liveTalk = null;
+    if (t.stop) t.stop();
+    liveTalkView.state = '';
+    paintLiveTalk();
+  }
+  async function startLiveTalk() {
+    if (liveTalk) { stopLiveTalk(); return; }
+    // Baithak's own mic and voice stop: two voices at once would talk over each other.
+    stopHands();
+    if (wisprRec) wisprRec.stop();
+    if (recognizer) { try { recognizer.abort(); } catch (e) { /* ignore */ } }
+    stopVoice();
+    const me = { stop: null };
+    liveTalk = me;
+    Object.assign(liveTalkView, { state: 'connecting', user: '', model: '' });
+    paintLiveTalk();
+    const tok = await api('POST', '/api/live', {}, 10000);
+    if (liveTalk !== me) return; // stopped while waiting
+    if (!tok || tok.status !== 200 || !tok.data || typeof tok.data.token !== 'string') {
+      liveTalk = null;
+      const st = tok ? tok.status : 0;
+      if (st === 503 || (st === 429 && tok.data && tok.data.daily)) resting.add('l_live');
+      if (st === 401) askPin(null);
+      toast(tt('live_failed'));
+      render();
+      return;
+    }
+    try {
+      const session = await window.BaithakLive.talk({
+        token: tok.data.token, model: tok.data.model, voice: tok.data.voice, system: ledgerBrief(), cancelled: () => liveTalk !== me,
+        onState: (st) => { if (liveTalk !== me) return; if (st === 'closed') { liveTalk = null; liveTalkView.state = ''; } else liveTalkView.state = st; paintLiveTalk(); },
+        onUser: (text) => { if (liveTalk === me) { liveTalkView.user = text; paintLiveTalk(); } },
+        onModel: (text) => { if (liveTalk === me) { liveTalkView.model = text; paintLiveTalk(); } },
+      });
+      if (liveTalk !== me) { session.stop(); return; }
+      me.stop = session.stop;
+    } catch (e) {
+      if (liveTalk === me) liveTalk = null;
+      if (e && e.refused) resting.add('l_live');
+      toast(tt(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'mic_blocked' : 'live_failed'));
+      paintLiveTalk();
+    }
+  }
+  // Leaving the meeting page or the app ends the conversation (and lets the mic go).
+  window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/meeting')) stopLiveTalk(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') stopLiveTalk(); });
 
   // ---------- hands-free ----------
   // The loop runs from the tap that opened the mic until she taps it again, nothing is heard twice in a
@@ -1408,7 +1526,7 @@
   // each piece is recorded as if it had been said into the mic.
   async function importVoiceNote(blob) {
     const engine = pickRecorder();
-    if (!engine) { toast(tt('note_needs_wispr')); return; }
+    if (!engine) { toast(tt('note_needs_online')); return; }
     if (wisprBusy || orbMode === 'listening') { toast(tt('transcribing')); return; }
     wisprBusy = true;
     setOrb('busy');
@@ -1423,7 +1541,7 @@
       live.interim = tt('note_part', { n: i + 1, of: parts.length });
       paintCaptions();
       let res = null;
-      try { res = await api('POST', '/api/stt', { audio: wavBase64(parts[i]), lang: state.lang, engine, words: speechNames() }, 30000); } catch (e) { res = null; }
+      try { res = await transcribe(engine, wavBase64(parts[i]), 30000); } catch (e) { res = null; }
       const text = res && res.status === 200 && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : null;
       if (text === null) {
         if (res && res.status === 401) askPin(null);
@@ -1435,6 +1553,21 @@
     done();
     if (!texts.length) return micError('no-speech', true);
     for (const t of texts) handleText(t, [], true);
+  }
+
+  // A recorded sentence (base64 16 kHz WAV) -> {status, data: {text}}, like the server's /api/stt answer.
+  // Gemini Live is reached from the phone itself, with a one-session token from the server; the others
+  // go through /api/stt so their keys stay on the server.
+  async function transcribe(engine, audio, ms) {
+    if (engine !== 'live') return api('POST', '/api/stt', { audio, lang: state.lang, engine, words: speechNames() }, ms);
+    const tok = await api('POST', '/api/live', {}, 10000);
+    if (!tok || tok.status !== 200 || !tok.data || typeof tok.data.token !== 'string') return tok;
+    try {
+      const text = await window.BaithakLive.transcribe({ token: tok.data.token, model: tok.data.model, wavBase64: audio, timeoutMs: ms });
+      return { status: 200, data: { text } };
+    } catch (e) {
+      return { status: e && e.refused ? 503 : 502, data: { error: String((e && e.message) || e) } };
+    }
   }
 
   // True while the mic is being opened (the permission prompt may be up): a second tap must not open a second one.
@@ -1504,7 +1637,7 @@
       let res = null;
       try {
         const audio = await toWav16k(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-        res = await api('POST', '/api/stt', { audio, lang: state.lang, engine, words: speechNames() }, 25000);
+        res = await transcribe(engine, audio, 25000);
       } catch (e) { res = null; }
       wisprBusy = false;
       if (orbMode === 'busy') setOrb('idle');
@@ -1578,6 +1711,7 @@
 
   // The big mic: starts today's meeting if it has not started, then listens.
   function toggleMic() {
+    stopLiveTalk(); // Baithak's mic and Gemini Live never listen at the same time
     if (wisprBusy) { toast(tt('transcribing')); return; } // the last sentence is still being written down
     if (micStarting) return; // the mic is still opening
     if (orbMode === 'listening' && wisprRec) { stopHands(); wisprRec.stop(); return; }
@@ -1616,22 +1750,111 @@
       toast(tt(key, { lang: I.langInfo(state.lang).native }));
     }
   }
-  // One short utterance, e.g. a member's name during setup.
-  let onceRec = null;
+  // One short utterance, e.g. a member's name during setup. The listening order is used here too:
+  // Sarvam (or Wispr Flow) when it has a key, the browser's recogniser otherwise or once it rests.
+  let onceRec = null; // { abort } of the short listen in progress
   function stopListenOnce() {
     if (!onceRec) return;
     const r = onceRec;
     onceRec = null;
-    r.onresult = null;
-    r.onerror = null;
-    try { r.abort(); } catch (e) { /* ignore */ }
+    r.abort();
   }
   function listenOnce(onText, onState) {
+    if (onceRec || orbMode === 'listening' || wisprBusy) return; // already listening
+    const engine = pickRecorder();
+    if (engine) return recordOnce(engine, onText, onState);
+    return listenOnceBrowser(onText, onState);
+  }
+  async function recordOnce(engine, onText, onState) {
+    let cancelled = false;
+    let stopRec = () => {};
+    const handle = { abort: () => { cancelled = true; stopRec(); } };
+    onceRec = handle;
+    const finish = () => { if (onceRec === handle) onceRec = null; if (onState) onState(false); };
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+      finish();
+      return micError(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'not-allowed' : 'audio-capture', false);
+    }
+    if (cancelled) { stream.getTracks().forEach((tr) => tr.stop()); return finish(); }
+    stopVoice();
+    let recorder, ctx, analyser;
+    try {
+      recorder = new MediaRecorder(stream);
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+    } catch (e) { // this browser cannot record: the browser's recogniser listens instead
+      stream.getTracks().forEach((tr) => tr.stop());
+      if (ctx) ctx.close().catch(() => {});
+      if (onceRec === handle) onceRec = null;
+      return listenOnceBrowser(onText, onState);
+    }
+    const chunks = [];
+    const buf = new Float32Array(analyser.fftSize);
+    const begun = Date.now();
+    let spoke = false, quietSince = begun, floor = null;
+    stopRec = () => { if (recorder.state !== 'inactive') recorder.stop(); };
+    // A name is short: it stops 1.2 s after the voice ends, after 7 s of nothing, or at 10 s.
+    const watch = setInterval(() => {
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      const t = Date.now();
+      const rms = Math.sqrt(sum / buf.length);
+      if (floor === null) floor = Math.min(rms, 0.03);
+      const loud = Math.min(0.08, Math.max(0.015, floor * 3));
+      if (rms > loud) { spoke = true; quietSince = t; } else floor = floor * 0.9 + Math.min(rms, 0.03) * 0.1;
+      if ((spoke && t - quietSince > 1200) || (!spoke && t - begun > 7000) || t - begun > 10000) stopRec();
+    }, 100);
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      clearInterval(watch);
+      stream.getTracks().forEach((tr) => tr.stop());
+      ctx.close().catch(() => {});
+      if (cancelled) return finish();
+      if (!spoke || !chunks.length) { finish(); return toast(tt(noSpeechKey())); }
+      let res = null;
+      try {
+        const audio = await toWav16k(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+        res = await transcribe(engine, audio, 20000);
+      } catch (e) { res = null; }
+      const still = onceRec === handle && !cancelled;
+      finish();
+      if (!still) return;
+      const text = res && res.status === 200 && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : null;
+      if (text && /\p{L}/u.test(text)) { fails[engine] = 0; heardBy = engine; return onText(text, [text]); }
+      if (text !== null) { fails[engine] = 0; return toast(tt('heard_unclear')); }
+      // Same rule as the big mic: no key, no credit or three failures in a row rest it for this visit.
+      const status = res ? res.status : 0;
+      fails[engine] = (fails[engine] || 0) + 1;
+      if (status === 503 || status === 401 || (status === 429 && res.data && res.data.daily) || fails[engine] >= 3) {
+        resting.add(`l_${engine}`);
+        const next = pickListener();
+        toast(next ? tt('listen_switched', { from: engineName(engine), to: engineName(next) }) : tt('listen_none'));
+        return;
+      }
+      toast(tt('stt_retry', { name: engineName(engine) }));
+    };
+    try { recorder.start(250); } catch (e) {
+      clearInterval(watch);
+      stream.getTracks().forEach((tr) => tr.stop());
+      ctx.close().catch(() => {});
+      if (onceRec === handle) onceRec = null;
+      return listenOnceBrowser(onText, onState);
+    }
+    if (onState) onState(true);
+  }
+  function listenOnceBrowser(onText, onState) {
     if (!SR) return toast(tt('mic_unsupported'));
-    if (onceRec || orbMode === 'listening') return; // already listening
     stopVoice();
     const rec = new SR();
-    onceRec = rec;
+    onceRec = { abort: () => { rec.onresult = null; rec.onerror = null; try { rec.abort(); } catch (e) { /* ignore */ } } };
+    const handle = onceRec;
     rec.lang = I.langInfo(state.lang).speech;
     rec.interimResults = false;
     rec.continuous = false;
@@ -1650,7 +1873,7 @@
     };
     rec.onerror = (ev) => { got = true; micError(ev.error, false); };
     rec.onend = () => {
-      const current = onceRec === rec;
+      const current = onceRec === handle;
       if (current) onceRec = null;
       if (!got && current) toast(tt(sound ? 'heard_unclear' : noSpeechKey()));
       if (onState) onState(false);
@@ -1700,7 +1923,8 @@
   }
   let pendingNick = null; // { id, nick }: a nickname said aloud, waiting for a yes
   let entryMs = null; // how long the sentence took from the mic opening, for the field-test numbers
-  function record(text, parsed, ask) {
+  // force: always ask "is this right?" (Gemini's reading of a sentence, which is never kept unasked).
+  function record(text, parsed, ask, force) {
     ensureStarted();
     const batch = L.applyParsed(state.group, state.meeting, text, parsed);
     const stored = batch.entries.length > 0 || batch.attendance.length > 0 || (batch.funds || []).length > 0;
@@ -1708,13 +1932,13 @@
     const notes = batch.notes.slice();
     const limit = bigLimit(state.group);
     const bigOne = limit > 0 ? batch.entries.filter((e) => e.amount >= limit).sort((a, b) => b.amount - a.amount)[0] : null;
-    const asking = Boolean(ask && stored && (state.confirm || bigOne));
+    const asking = Boolean(ask && stored && (state.confirm || bigOne || force));
     pendingConfirm = asking ? batch.id : null;
-    pendingBig = asking && bigOne ? batch.id : null;
+    pendingBig = asking && (bigOne || force) ? batch.id : null; // Gemini's reading also goes if it is not answered
     if (batch.mode === 'upi') notes.push({ level: 'info', code: 'upi_paid', p: {} });
     if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
     if (asking && bigOne) notes.push({ level: 'ask', code: 'big_q', p: { v: bigOne.amount } });
-    else if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {} });
+    else if (asking) notes.push({ level: 'ask', code: 'confirm_q', p: {}, ...(force ? { hold: true } : {}) });
     const ms = entryMs;
     entryMs = null;
     if (stored) pilot('entry', ms);
@@ -1897,6 +2121,7 @@
   // fromNote: a piece of a voice note. "Is this right?" is for people answering live: in a recording, a
   // lone "nahi" is part of the conversation, never an answer, so pieces are not asked about.
   function handleText(input, alts, fromNote) {
+    if (thinkBusy) { thinkQueue.push([input, alts, fromNote]); return; } // Gemini is still reading the last one: this waits its turn
     entryMs = micAt && !fromNote ? Date.now() - micAt : null;
     micAt = 0;
     if (pendingNick) {
@@ -1944,13 +2169,82 @@
       }
     }
     const best = bestReading(input, alts);
+    // Gemini reads it first (when it is first in the order), or reads what the parser could not. Not for
+    // the pieces of a voice note: those are never asked about, and Gemini's readings always are.
+    if (!fromNote && useGemini() && /[\p{L}\p{N}]/u.test(best.t) && (geminiFirst() || !fullyRead(best.r))) {
+      thinkThen(input, alts, best);
+      return;
+    }
+    finishText(best, fromNote);
+  }
+  const readingKey = (r) => JSON.stringify([r.command || '', r.memberId || '', r.amount || 0,
+    r.entries.map((e) => `${e.memberId}:${e.type}:${e.amount}`).sort(), r.attendance.map((a) => `${a.memberId}:${a.present}`).sort(),
+    (r.funds || []).map((f) => JSON.stringify(f)).sort(), r.mode || '']);
+  const sameReading = (a, b) => readingKey(a) === readingKey(b);
+  const readAny = (r) => Boolean(r.command || r.entries.length || r.attendance.length || (r.funds || []).length);
+  const fullyRead = (r) => readAny(r) && !r.issues.length;
+  function finishText(best, fromNote, via) {
     const text = best.t;
     const parsed = best.r;
     live = { final: text, interim: '' };
     if (!parsed.command) ensureStarted();
-    pushFeed({ role: 'user', text });
+    // Gemini's reading is shown next to what was said, and asked about before it counts.
+    const shown = via ? `${text} → ${via}` : text;
+    pushFeed({ role: 'user', text: shown });
     if (parsed.command) return command(parsed.command, true, parsed);
-    record(text, parsed, !fromNote);
+    record(shown, parsed, !fromNote, Boolean(via));
+  }
+  // Gemini may answer questions and read entries, but never undo or close the meeting: a misheard
+  // sentence must not remove anything. Those two are said plainly (or tapped) instead.
+  const GEMINI_COMMANDS = new Set(['summary', 'dues', 'balance', 'loanq']);
+  // The members' names for Gemini (on a speech-only host the server has no ledger to take them from).
+  const thinkMembers = () => ((state.group && state.group.members) || []).slice(0, 200).map((m) => ({
+    name: (m.names && m.names.en) || m.name,
+    other: [...new Set([m.name, ...Object.values(m.names || {}), ...(m.aliases || [])])].filter((w) => typeof w === 'string' && w.trim() && w.length <= 64).slice(0, 12),
+  }));
+  const thinkQueue = []; // sentences given while Gemini was reading one: handled after it, in order
+  async function thinkThen(input, alts, best) {
+    thinkBusy = true;
+    // No new recording while Gemini reads this one; a recording already running (she typed meanwhile) is left alone.
+    const holdMic = orbMode === 'idle' && !wisprBusy;
+    if (holdMic) { wisprBusy = true; setOrb('busy'); }
+    const was = { state, meeting: state.meeting.id };
+    live = { final: best.t, interim: tt('thinking') };
+    paintCaptions();
+    const readings = [...new Set([input, ...(alts || [])].map((t) => String(t || '').trim()).filter((t) => t && t !== best.t))].slice(0, 4);
+    let res = null;
+    try { res = await api('POST', '/api/think', { text: best.t, alts: readings, lang: state.lang, members: thinkMembers() }, 15000); } catch (e) { res = null; }
+    thinkBusy = false;
+    if (holdMic) { wisprBusy = false; if (orbMode === 'busy') setOrb('idle'); }
+    live.interim = '';
+    // She left the meeting, or another phone's ledger replaced this one, while Gemini was reading:
+    // nothing is recorded into a meeting she is no longer at.
+    if (state !== was.state || state.meeting.id !== was.meeting || !location.hash.startsWith('#/meeting')) {
+      thinkQueue.length = 0;
+      paintCaptions();
+      if (wantRelisten && !isSpeaking()) { wantRelisten = false; relisten(); }
+      return;
+    }
+    const st = res ? res.status : 0;
+    // No key, quota or today's limit used, or the PIN missing: Gemini rests for this visit; the parser carries on.
+    if (st === 503 || st === 401 || (st === 429 && res.data && res.data.daily)) resting.add('t_gemini');
+    if (st === 401) askPin(null);
+    const sentence = st === 200 && res.data && res.data.understood === true && typeof res.data.sentence === 'string' ? res.data.sentence.trim() : '';
+    let used = false;
+    if (sentence && sentence.length <= 300) {
+      const r = P.parse(sentence, state.group.members);
+      // Used only if it reads at least as well as the parser's own reading did.
+      if (readAny(r) && (!r.command || GEMINI_COMMANDS.has(r.command)) && (!fullyRead(best.r) || fullyRead(r))) {
+        used = true;
+        // Gemini read it the same way the parser did: nothing new to ask about.
+        if (fullyRead(best.r) && sameReading(best.r, r)) finishText(best, false);
+        else finishText({ t: best.t, r }, false, r.command ? '' : sentence);
+      }
+    }
+    if (!used) finishText(best, false);
+    while (thinkQueue.length && !thinkBusy) handleText(...thinkQueue.shift());
+    // The reply may not be said aloud (replies switched off): hands-free still listens again.
+    if (wantRelisten && !isSpeaking()) { wantRelisten = false; relisten(); }
   }
 
   // Quick entries from a member's page or the register, without speaking.
@@ -2146,6 +2440,14 @@
   // Closing starts with counting the cash box: the count is checked against the books, and a
   // difference comes with the entries most likely to explain it. The count goes into the notes.
   function confirmClose() {
+    // A large amount or Gemini's reading still waiting for its yes is not closed into the books unasked.
+    if (pendingConfirm && pendingBig === pendingConfirm) {
+      const id = pendingConfirm;
+      pendingConfirm = null;
+      pendingBig = null;
+      for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q' && n.code !== 'big_q');
+      if (removeBatchById(id, true)) pushFeed({ role: 'app', notes: [{ level: 'warn', code: 'big_dropped', p: {} }] });
+    }
     if (!state.meeting.batches.length) return confirmCancel(); // nothing to close: offer to cancel instead
     pendingConfirm = null;
     clearPick();
@@ -2658,7 +2960,9 @@
   }
 
   // Under the mic: which engine is listening and which voice answers, so what is running is never a guess.
+  // Only on the hidden Speech card's page view (?speech=settings): bookkeepers never see which services run.
   function engineBadge() {
+    if (!speechAdmin()) return '';
     const l = pickListener();
     if (!l) return '';
     const v = voiceOrder().find((e) => e !== 'clips' && !speakerState(e)) || '';
@@ -2719,6 +3023,8 @@
           <div class="orb-status" id="orbStatus">${esc(tt('tap_speak'))}</div>
           <div class="orb-hint" title="${esc(tt('hold_hint'))}">${canListen() ? esc(tt('speak_prompt')) + (matchMedia('(pointer: fine)').matches ? ' · Ctrl + Space' : '') : esc(tt(SR ? 'listen_none' : 'mic_unsupported'))}</div>
           ${engineBadge()}
+          ${canLiveTalk() ? `<button type="button" class="btn ghost sm live-talk-btn" id="liveTalk" aria-pressed="${Boolean(liveTalk)}">${icon('spark')}<span>${esc(tt(liveTalk ? 'live_stop' : 'live_talk'))}</span></button>
+          <div class="live-lines" id="liveLines" aria-live="polite" hidden></div>` : ''}
           ${handsFree && canListen() ? `<div class="engine-badge">${icon('mic')}${esc(tt('hands_free_badge'))}</div>` : ''}
           <div class="captions" id="captions"></div>
           ${wisprBox() ? `<label class="wispr-label" for="composerInput">${icon('spark')}<span>${esc(tt('wispr_box_hint'))}</span></label>` : ''}
@@ -2730,7 +3036,7 @@
             ${state.meeting.batches.length
     ? `<button class="btn glass" data-cmd="undo">${icon('undo')}<span>${esc(tt('undo'))}</span></button>`
     : `<button class="btn glass" id="cancelMeeting">${icon('x')}<span>${esc(tt('cancel_meeting'))}</span></button>`}
-            ${pickRecorder() ? `<label class="btn glass note-btn" title="${esc(tt('note_hint'))}">${icon('wave')}<span>${esc(tt('note_btn'))}</span><input type="file" id="noteFile" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.amr,.webm" hidden></label>` : ''}
+            ${pickRecorder() ? `<label class="btn glass note-btn" title="${esc(tt('note_hint_plain'))}">${icon('wave')}<span>${esc(tt('note_btn'))}</span><input type="file" id="noteFile" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.amr,.webm" hidden></label>` : ''}
           </div>
         </div>
         <div class="side-col">
@@ -2747,6 +3053,7 @@
       </section>`,
       bind(v) {
         bindHold($('orb'));
+        if ($('liveTalk')) { $('liveTalk').onclick = startLiveTalk; paintLiveTalk(); }
         $('studioLang').onclick = openLangPicker;
         $('composer').onsubmit = (e) => {
           e.preventDefault();
@@ -3496,11 +3803,14 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  // Settings → Speech: the listening and speaking orders, each engine on or off, and the Wispr Flow box.
+  // Settings → Speech: the listening, speaking and understanding orders, each engine on or off, and the
+  // Wispr Flow box. Wispr Flow is left out of the lists when the server has no Wispr key.
+  const shownEngine = (e) => e !== 'wispr' || Boolean(config.wispr);
   function speechCardHtml() {
-    const rows = (kind, list, name, why) => list.map((e, i) => {
+    const rows = (kind, all, name, why) => all.filter(shownEngine).map((e, i, list) => {
       const off = Boolean(speech.off[`${kind}_${e}`]);
       const st = why(e);
+      const fixed = kind === 't' && e === 'parser'; // the parser always runs: it is what records
       return `<li class="order-row${st ? ' dim' : ''}">
         <span class="order-n" aria-hidden="true">${i + 1}</span>
         <b class="order-name">${esc(name(e))}</b>
@@ -3508,7 +3818,7 @@
         <span class="order-act">
           <button type="button" class="icon-btn sm" data-move="${kind}:${e}:-1" aria-label="${esc(tt('move_up', { name: name(e) }))}"${i === 0 ? ' disabled' : ''}>${icon('up')}</button>
           <button type="button" class="icon-btn sm" data-move="${kind}:${e}:1" aria-label="${esc(tt('move_down', { name: name(e) }))}"${i === list.length - 1 ? ' disabled' : ''}>${icon('dn')}</button>
-          <button type="button" class="switch" role="switch" data-eng="${kind}_${e}" aria-checked="${!off && !hostOff(e)}" aria-label="${esc(tt('use_engine', { name: name(e) }))}"${hostOff(e) ? ' disabled' : ''}></button>
+          <button type="button" class="switch" role="switch" data-eng="${kind}_${e}" aria-checked="${!off && !hostOff(e)}" aria-label="${esc(tt('use_engine', { name: name(e) }))}"${hostOff(e) || fixed ? ' disabled' : ''}></button>
         </span>
       </li>`;
     }).join('');
@@ -3518,8 +3828,9 @@
       <div class="speech-cols">
         <div><h4 class="order-h">${icon('mic')}${esc(tt('listen_head'))}</h4><ol class="order">${rows('l', listenOrder(), engineName, listenerState)}</ol></div>
         <div><h4 class="order-h">${icon('sound')}${esc(tt('speak_head'))}</h4><ol class="order">${rows('s', voiceOrder(), voiceName, speakerState)}</ol></div>
+        <div><h4 class="order-h">${icon('spark')}${esc(tt('think_head'))}</h4><ol class="order">${rows('t', thinkOrder(), thinkName, thinkerState)}</ol></div>
       </div>
-      ${hostOff('wisprbox') ? '' : `<div class="switch-row mt"><span><span style="font-weight:600">${esc(tt('wispr_box'))}</span><small class="hint" style="display:block">${esc(tt('wispr_box_sub'))}</small></span><button class="switch" id="speechBox" role="switch" aria-checked="${speech.box}" aria-label="${esc(tt('wispr_box'))}"></button></div>`}
+      ${hostOff('wisprbox') || !config.wispr ? '' : `<div class="switch-row mt"><span><span style="font-weight:600">${esc(tt('wispr_box'))}</span><small class="hint" style="display:block">${esc(tt('wispr_box_sub'))}</small></span><button class="switch" id="speechBox" role="switch" aria-checked="${speech.box}" aria-label="${esc(tt('wispr_box'))}"></button></div>`}
       <div class="btn-row mt"><button type="button" class="btn ghost sm" id="speechReset">${icon('undo')}${esc(tt('speech_reset'))}</button></div>
     </section>`;
   }
@@ -3535,11 +3846,15 @@
         const [kind, e, step] = b.dataset.move.split(':');
         if (kind === 'l' && !speech.listen) speech.listen = [...listenOrder()]; // this phone now keeps its own order
         if (kind === 's' && !speech.speak) speech.speak = [...voiceOrder()];
-        const list = kind === 'l' ? speech.listen : speech.speak;
-        const at = list.indexOf(e), to = at + Number(step);
-        if (at < 0 || to < 0 || to >= list.length) return;
-        list.splice(at, 1);
-        list.splice(to, 0, e);
+        if (kind === 't' && !speech.think) speech.think = [...thinkOrder()];
+        const list = kind === 'l' ? speech.listen : kind === 's' ? speech.speak : speech.think;
+        // Moved past its neighbour in the list as shown (a hidden engine, like Wispr Flow without a key, is skipped).
+        const shown = list.filter(shownEngine);
+        const near = shown[shown.indexOf(e) + Number(step)];
+        const at = list.indexOf(e), to = list.indexOf(near);
+        if (at < 0 || !near || to < 0) return;
+        list[at] = near;
+        list[to] = e;
         changed(`[data-move="${kind}:${e}:${step}"]:not([disabled])`);
       };
     });
@@ -3553,7 +3868,7 @@
       };
     });
     if ($('speechBox')) $('speechBox').onclick = () => { speech.box = !speech.box; changed('#speechBox'); };
-    $('speechReset').onclick = () => { speech = { listen: null, speak: null, off: {}, box: true }; resting.clear(); changed('#speechReset'); };
+    $('speechReset').onclick = () => { speech = { listen: null, speak: null, think: null, off: {}, box: true }; resting.clear(); changed('#speechReset'); };
   }
   function settingsPage() {
     const info = I.langInfo(state.lang);
@@ -3588,8 +3903,8 @@
             <button type="button" class="btn ghost sm" id="voiceListen">${icon('sound')}${esc(tt('voice_listen'))}</button>
           </div>` : ''}
           <div class="status-line${SR ? '' : ' off'}"><span class="dotc"></span>${esc(tt(SR ? 'mic_ready' : 'mic_unsupported'))}</div>
-          ${canListen() ? `<p class="hint privacy-note">${esc(tt(useWispr() ? 'privacy_wispr' : 'privacy_browser'))}</p>` : ''}
-          ${!listenerState('sarvam') || !speakerState('sarvam') ? `<p class="hint privacy-note">${esc(tt('privacy_sarvam'))}</p>` : ''}
+          ${canListen() ? `<p class="hint privacy-note">${esc(tt(onlineSpeech() ? 'privacy_online' : 'privacy_browser'))}</p>` : ''}
+          ${useGemini() || canLiveTalk() ? `<p class="hint privacy-note">${esc(tt('privacy_think'))}</p>` : ''}
           <div class="mic-test">
             <button class="btn ghost sm" id="testMic" ${SR ? '' : 'disabled'}>${icon('mic')}${esc(tt('test_mic'))}</button>
             <p class="hint">${esc(tt('test_mic_sub'))}</p>

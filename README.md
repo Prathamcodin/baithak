@@ -130,7 +130,7 @@ Names only need to be entered once, in any script. Baithak compares names by sou
 
 The same phrases in every other language are in Settings → How to speak. Numbers can be digits (including Devanagari or Bengali digits) or words: `paanch sau pachaas` (550), `dedh hazaar` (1,500), `दोन हजार पाचशे` (2,500), `আড়াই হাজার` (2,500), `இரண்டாயிரம்` (2,000), `రెండు వేల ఐదు వందలు` (2,500).
 
-## Speech engines: Wispr Flow, Sarvam or the browser
+## Speech engines: Sarvam, Google, Gemini, Wispr Flow or the browser
 
 **Speech engines** (a Settings card that bookkeepers never see: it opens only when the app is opened with `?speech=settings`, e.g. `http://localhost:3000/?speech=settings#/settings`) sets, on each phone, which engines listen and which voice speaks, in order. The first one that is ready is used; when it fails, the next takes over and the bookkeeper is told. Each engine can be moved up or down or turned off with one tap, and the change applies at once, with no new deploy. Under the mic a badge always says what is running, for example "Wispr Flow · Sarvam voice".
 
@@ -147,6 +147,26 @@ The same phrases in every other language are in Settings → How to speak. Numbe
 - **Sarvam's limits.** At most `SARVAM_DAILY_LIMIT` sentences heard (default 300) and `SARVAM_DAILY_CHARS` characters spoken (default 15,000) a day, about ₹12 and ₹45 at Sarvam's pay-as-you-go prices. A reply already spoken is kept on the server for the day and on the phone, so it is paid for once. When Sarvam's credit is used up (its 402 answer) or a limit is reached, the next engine takes over for the rest of the visit. `SARVAM_TTS_MODEL` (default `bulbul:v3`), `SARVAM_SPEAKER` (default `priya`), `SARVAM_STT_MODEL` (default `saaras:v4`) and `SARVAM_STT_MODE` (default `codemix`) can be changed.
 - **Recorded voice.** `SARVAM_API_KEY=... node scripts/make-clips.js` records the lines Baithak says word for word (the voice sample, "Removed the last entry", "Nothing to undo" and a few more) in all seven languages with Sarvam's voice, once, for a few rupees. They then play with no key and offline, also on phones with no Tamil, Bengali or Kannada voice. Lines with names or amounts are not recorded.
 - **Privacy with Sarvam.** For each sentence Sarvam receives the audio, the language and up to 50 member names and SHG words as key terms; for each reply, its words. Nothing else is sent. Leave `SARVAM_API_KEY` unset to send nothing.
+
+### Google Chirp 3, Gemini and Gemini Live
+
+Three more engines, all optional, each with its own switch and place in the order on the Speech card. Nothing changes until a key is set.
+
+| Engine | What it does | Needs on the server |
+|---|---|---|
+| **Google Chirp 3** (listening) | Speech-to-Text v2, model `chirp_3`, with the members' names as phrase hints | `GOOGLE_SERVICE_ACCOUNT` (the service account JSON, or it in base64) **or** `GOOGLE_API_KEY`, plus `GOOGLE_PROJECT_ID` (taken from the account when not set). `GOOGLE_STT_LOCATION` is `us` by default (Chirp 3 does not run on `global`). |
+| **Google voice (Chirp 3 HD)** (speaking) | Text-to-Speech, voice `<lang>-IN-Chirp3-HD-Kore` (`GOOGLE_TTS_VOICE` changes Kore) | `GOOGLE_API_KEY` or `GOOGLE_SERVICE_ACCOUNT` |
+| **Gemini Live** (listening) | The recorded sentence goes to Gemini Live in one turn, and what it heard comes back | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) |
+| **Talk with Gemini Live** (meeting page button) | A spoken conversation about the group's money: it gets a summary of the books and answers aloud, and she can cut in. It cannot change the ledger. | same key. The same switch as Gemini Live turns it off. |
+| **Gemini** (understanding) | When the parser cannot read a sentence, Gemini rewrites it into the parser's form ("Sunita 500 bachat, Rekha 200 kist"). The app parses that and always asks "is this right?" before it counts. It never undoes or closes a meeting. | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) |
+
+- **Order.** `SPEECH_ORDER=sarvam,google,live,browser`, `VOICE_ORDER=sarvam,google,clips,phone` and `THINK_ORDER=parser,gemini` (the parser first, Gemini only for what it could not read; `gemini,parser` asks Gemini first) set it for every phone. `SPEECH_OFF=google,live,gemini` turns them off. On a phone, the hidden Speech card (`?speech=settings`) reorders them in a tap. Wispr Flow is shown there only when `WISPR_API_KEY` is set.
+- **Keys stay on the server.** Gemini Live is reached from the phone directly (audio both ways), with a token from `POST /api/live` that starts one session within a minute and lasts ten. The key never reaches the phone.
+- **Models.** `GEMINI_MODEL` (default `gemini-3.5-flash-lite`, fast and cheap; `gemini-3.8-flash` for harder sentences), `GEMINI_THINKING_LEVEL` (`low`/`medium`/`high`), `GEMINI_LIVE_MODEL` (default `gemini-4-live`), `GEMINI_LIVE_VOICE` (default `Kore`), `GOOGLE_STT_MODEL` (default `chirp_3`).
+- **Daily limits** (counted apart from Sarvam's): `GOOGLE_DAILY_LIMIT` sentences heard (300), `GOOGLE_DAILY_CHARS` characters spoken (20,000), `GEMINI_DAILY_LIMIT` sentences understood (500), `GEMINI_LIVE_DAILY` Live sessions (500; each sentence heard by Gemini Live is one session). A refused key, a disabled API or used-up quota moves the app to the next engine for the rest of the visit.
+- **Setting up Google Cloud.** In the Cloud console: enable *Cloud Speech-to-Text API* and *Cloud Text-to-Speech API* on a project with billing on; create a service account with the role *Cloud Speech Client* (or an API key limited to those two APIs). The Gemini key comes from Google AI Studio.
+- **Privacy with Google.** For each sentence Google receives the audio (Chirp 3, Gemini Live) or its words (Gemini), the language and the members' names; for each reply, its words; Gemini Live also hears the conversation and gets a summary of the books. Leave the keys unset to send nothing.
+- **On Vercel** the same five functions run (`api/config, stt, tts, think, live`); the deploy must include `google.js` next to `server.js`: `git archive HEAD public vercel.json api server.js db.js google.js`.
 
 ### Speech on Vercel (no ledger server)
 

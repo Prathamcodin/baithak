@@ -116,6 +116,11 @@ test('a name the mic heard but could not make out during setup says so, instead 
     window.SpeechRecognition = Rec;
     window.webkitSpeechRecognition = Rec;
   });
+  // The phone's own recogniser only: with a Wispr Flow or Sarvam key the name would be recorded instead.
+  await page.route('**/api/config', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), wispr: false, sarvam: false } });
+  });
   await page.goto('/');
   await page.locator('.ob-lang[data-lang="en"]').click();
   await page.locator('#obNext').click();

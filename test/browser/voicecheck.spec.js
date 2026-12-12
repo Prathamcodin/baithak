@@ -28,6 +28,11 @@ test('the voice check scores what the phone heard against each card, and keeps n
     window.SpeechRecognition = FakeRec;
     window.webkitSpeechRecognition = FakeRec;
   });
+  // The phone's own recogniser only: with a Wispr Flow or Sarvam key each card would be recorded instead.
+  await page.route('**/api/config', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), wispr: false, sarvam: false } });
+  });
   await useLanguage(page, 'en');
   await open(page, '#/voicecheck');
   await page.locator('#vcStart').click();

@@ -25,6 +25,8 @@ async function withSarvam(page, opts) {
   });
   return asked;
 }
+// The engine badge is shown only with ?speech=settings: bookkeepers never see which services run.
+const adminMeeting = async (page, extra) => { await page.goto(`/?${extra ? `${extra}&` : ''}speech=settings#/meeting`); await expect(page.locator('#composerInput')).toBeVisible(); };
 const rowNames = (page, list) => page.locator(`#speechCard .order`).nth(list).locator('.order-name').allTextContents();
 
 test.beforeEach(async ({ request }) => { await reset(request); });
@@ -35,13 +37,15 @@ test('the listening order is changed with a tap, kept on the phone, and shown un
   await open(page, '?speech=settings#/settings');
   const card = page.locator('#speechCard');
   await expect(card).toBeVisible();
-  expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'This phone’s speech recognition']);
+  expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
   await card.getByRole('button', { name: 'Move Sarvam up' }).click();
-  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Wispr Flow', 'This phone’s speech recognition']);
+  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Wispr Flow', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
   await expect(card.getByRole('button', { name: 'Move Sarvam up' })).toBeDisabled();
   await page.reload();
-  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Wispr Flow', 'This phone’s speech recognition']);
+  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Wispr Flow', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
   await startMeeting(page);
+  await expect(page.locator('.engine-badge')).toHaveCount(0);
+  await adminMeeting(page);
   await expect(page.locator('.engine-badge').first()).toHaveText(/Sarvam · Sarvam voice/);
 
   // Turned off: the next one listens, and the badge says so.
@@ -49,20 +53,22 @@ test('the listening order is changed with a tap, kept on the phone, and shown un
   await page.getByRole('switch', { name: 'Use Sarvam' }).first().click();
   await expect(page.getByRole('switch', { name: 'Use Sarvam' }).first()).toHaveAttribute('aria-checked', 'false');
   await startMeeting(page);
+  await adminMeeting(page);
   await expect(page.locator('.engine-badge').first()).toHaveText(/^Wispr Flow/);
 
   // Back to the usual order in one tap.
   await open(page, '?speech=settings#/settings');
   await page.locator('#speechReset').click();
-  expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'This phone’s speech recognition']);
+  expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
 });
 
-test('bookkeepers never see the Speech card; ?speech=settings opens it, and Sarvam\u2019s privacy note stays in Voice', async ({ page }) => {
+test('bookkeepers never see the Speech card; ?speech=settings opens it; the privacy note in Voice names no service', async ({ page }) => {
   await withSarvam(page);
   await useLanguage(page, 'en');
   await open(page, '#/settings');
   await expect(page.locator('#speechCard')).toHaveCount(0);
-  await expect(page.locator('.privacy-note', { hasText: 'Sarvam AI' })).toBeVisible();
+  await expect(page.locator('.privacy-note', { hasText: 'online speech service' })).toBeVisible();
+  await expect(page.locator('main, #view').first()).not.toContainText(/Sarvam|Wispr|Google Chirp|Gemini/);
   await open(page, '?speech=settings#/settings');
   await expect(page.locator('#speechCard')).toBeVisible();
 });
@@ -76,6 +82,7 @@ test('?speech=browser uses only the phone’s own speech and voice, whatever the
   await page.goto('/?speech=browser#/meeting');
   const start = page.locator('#startForm');
   if (await start.isVisible()) await start.locator('button').click();
+  await adminMeeting(page, 'speech=browser');
   await expect(page.locator('.engine-badge').first()).toHaveText(/This phone.s speech recognition · This phone.s voice/);
   await say(page, 'Sunita 100 bachat');
   await expect.poll(() => page.evaluate(() => window.phoneSaid.length)).toBeGreaterThan(0);
@@ -111,7 +118,8 @@ test('Sarvam out of credit: the same reply is said by the phone, and Sarvam rest
 test('the Wispr Flow box is marked on the meeting screen, and what Wispr Flow types is recorded', async ({ page }) => {
   await useLanguage(page, 'en');
   await startMeeting(page);
-  await expect(page.locator('.wispr-label')).toContainText('Wispr Flow');
+  await expect(page.locator('.wispr-label')).toContainText('dictation keyboard');
+  await expect(page.locator('.wispr-label')).not.toContainText('Wispr');
   await expect(page.locator('#composer')).toHaveClass(/wispr-box/);
   await say(page, 'Sunita 100 bachat'); // Wispr Flow types into the focused box, then Enter
   await expect(page.locator('#feed')).toContainText('Sunita · saving ₹100');
@@ -128,10 +136,11 @@ test('what the server sets in .env reaches every phone: the order, and engines r
   });
   await useLanguage(page, 'en');
   await startMeeting(page);
+  await adminMeeting(page);
   await expect(page.locator('.engine-badge').first()).toHaveText(/^This phone.s speech recognition · This phone.s voice/);
   await expect(page.locator('.wispr-label')).toHaveCount(0);
   await open(page, '?speech=settings#/settings');
-  expect(await rowNames(page, 0)).toEqual(['This phone’s speech recognition', 'Sarvam', 'Wispr Flow']);
+  expect(await rowNames(page, 0)).toEqual(['This phone’s speech recognition', 'Sarvam', 'Wispr Flow', 'Google Chirp 3', 'Gemini Live']);
   const wispr = page.locator('#speechCard .order').first().locator('.order-row').nth(2);
   await expect(wispr).toContainText('Removed on the server');
   await expect(wispr.getByRole('switch')).toBeDisabled();
@@ -154,6 +163,7 @@ test('a host with no ledger but a Sarvam key (Vercel): Sarvam listens, with the 
   await page.reload();
   await startMeeting(page);
   await expect(page.locator('#syncPill')).toHaveClass(/s-local/, { timeout: 15000 });
+  await adminMeeting(page);
   await expect(page.locator('.engine-badge').first()).toHaveText(/^Sarvam/);
   await page.locator('#noteFile').setInputFiles({ name: 'note.wav', mimeType: 'audio/wav', buffer: wavNote(70, 16000, 1) });
   await expect(page.locator('#feed')).toContainText('Rekha', { timeout: 20000 });
@@ -163,4 +173,43 @@ test('a host with no ledger but a Sarvam key (Vercel): Sarvam listens, with the 
     expect(sent.words).toEqual(expect.arrayContaining(['Sunita', 'Rekha']));
   }
   await expect(page.locator('#syncPill')).toHaveClass(/s-local/);
+});
+
+test('a name said during setup goes to Sarvam when it has a key, with the phone’s recogniser kept for when it cannot', async ({ page, request }) => {
+  await reset(request, { empty: true });
+  const sent = [];
+  await page.route('**/api/config', (route) => route.fulfill({ json: { server: false, smsConfigured: false, storage: 'device', pinRequired: false, wispr: false, sarvam: true, speech: { off: [], order: [], voiceOrder: [] } } }));
+  await page.route(/\/api\/(pull|state|rev)/, (route) => route.fulfill({ status: 405, body: '' }));
+  await page.route('**/api/stt', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: { text: 'Pratham.', engine: 'sarvam' } }); });
+  // A microphone that says something for 0.6 s and is then quiet; the phone's recogniser must not be used.
+  await page.addInitScript(() => {
+    window.browserRecUsed = 0;
+    class Rec { start() { window.browserRecUsed++; setTimeout(() => this.onend && this.onend(), 50); } stop() {} abort() {} }
+    window.SpeechRecognition = Rec;
+    window.webkitSpeechRecognition = Rec;
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.5;
+      osc.frequency.value = 220;
+      osc.connect(gain);
+      const dest = ctx.createMediaStreamDestination();
+      gain.connect(dest);
+      osc.start();
+      setTimeout(() => { gain.gain.value = 0; }, 600);
+      return dest.stream;
+    };
+  });
+  await page.goto('/');
+  await page.locator('.ob-lang[data-lang="en"]').click();
+  await page.locator('#obNext').click();
+  await page.locator('#obGroup input[name="name"]').fill('Sarvam names SHG');
+  await page.locator('#obNext').click();
+  await page.locator('#obMic').click();
+  await expect(page.locator('#obNameInput')).toHaveValue('Pratham', { timeout: 15000 });
+  expect(sent).toHaveLength(1);
+  expect(sent[0].engine).toBe('sarvam');
+  expect(sent[0].audio.length).toBeGreaterThan(1000);
+  expect(await page.evaluate(() => window.browserRecUsed)).toBe(0);
 });

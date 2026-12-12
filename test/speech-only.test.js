@@ -9,7 +9,7 @@ const { wav, call, JSON_TYPE, fakeService } = require('./helpers.js');
 
 // The three Vercel functions, served by path the way Vercel routes /api/config, /api/stt and /api/tts.
 async function startSpeech(opts) {
-  const speech = speechOnly({ wisprKey: '', sarvamKey: '', ...opts });
+  const speech = speechOnly({ wisprKey: '', sarvamKey: '', googleKey: '', geminiKey: '', googleAccount: null, ...opts });
   const server = http.createServer((req, res) => speech(req, res, new URL(req.url, 'http://x').pathname.replace('/api/', '')));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;

@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const net = require('net');
 const zlib = require('zlib');
 const { openStore, BadState } = require('./db');
+const G = require('./google.js');
 const L = require('./public/ledger.js');
 const I = require('./public/i18n.js');
 
@@ -58,14 +59,16 @@ const SARVAM_STT_MODE = process.env.SARVAM_STT_MODE || 'codemix'; // Hinglish ke
 const SARVAM_TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3';
 const SARVAM_SPEAKER = process.env.SARVAM_SPEAKER || 'priya';
 // Optional, for whoever runs the server: which speech engines every phone may use, and in which order.
-//   SPEECH_OFF=sarvam,wisprbox     removed for everyone (wispr, sarvam, browser, clips, phone, wisprbox)
-//   SPEECH_ORDER=wispr,sarvam,browser   the listening order;  VOICE_ORDER=sarvam,clips,phone   the speaking order
+//   SPEECH_OFF=sarvam,wisprbox     removed for everyone (wispr, sarvam, google, live, gemini, browser, clips, phone, wisprbox)
+//   SPEECH_ORDER=sarvam,google,live,browser   the listening order;  VOICE_ORDER=sarvam,google,clips,phone   the speaking order
+//   THINK_ORDER=parser,gemini      parser first, Gemini only for what it could not read; gemini,parser asks Gemini first
 // "wispr" and "sarvam" are also refused by the server itself. Unknown names are ignored.
-const SPEECH_NAMES = ['wispr', 'sarvam', 'browser', 'clips', 'phone', 'wisprbox'];
+const SPEECH_NAMES = ['wispr', 'sarvam', 'google', 'live', 'gemini', 'browser', 'clips', 'phone', 'wisprbox'];
 const nameList = (v, allowed) => [...new Set(String(v || '').toLowerCase().split(/[\s,]+/).filter((n) => allowed.includes(n)))];
 const SPEECH_OFF = nameList(process.env.SPEECH_OFF, SPEECH_NAMES);
-const SPEECH_ORDER = nameList(process.env.SPEECH_ORDER, ['wispr', 'sarvam', 'browser']);
-const VOICE_ORDER = nameList(process.env.VOICE_ORDER, ['sarvam', 'clips', 'phone']);
+const SPEECH_ORDER = nameList(process.env.SPEECH_ORDER, ['wispr', 'sarvam', 'google', 'live', 'browser']);
+const VOICE_ORDER = nameList(process.env.VOICE_ORDER, ['sarvam', 'google', 'clips', 'phone']);
+const THINK_ORDER = nameList(process.env.THINK_ORDER, ['parser', 'gemini']);
 // Names the app may be opened at without a PIN, besides localhost and IP addresses, e.g. "baithak.example.org".
 const ALLOWED_HOSTS = String(process.env.ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 // Behind one reverse proxy (nginx, a tunnel, a cloud host), TRUST_PROXY=1 makes the limits count each
@@ -98,7 +101,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
   "img-src 'self' data: blob:",
-  "connect-src 'self'",
+  "connect-src 'self' wss://generativelanguage.googleapis.com",
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
@@ -262,12 +265,16 @@ const bcp47 = (lang) => `${lang}-IN`;
 function sarvamDay(limits) {
   const today = L.localDate();
   if (limits.sarvamDay !== today) { limits.sarvamDay = today; limits.sarvamHeard = 0; limits.sarvamChars = 0; }
+  // Google and Gemini count apart too: sentences heard, characters spoken, sentences understood, Live sessions
+  if (limits.googleDay !== today) { limits.googleDay = today; limits.googleHeard = 0; limits.googleChars = 0; limits.thinkCount = 0; limits.liveCount = 0; }
 }
+const speechLimits = () => ({ stt: new Map(), sttDay: '', sttCount: 0, tts: new Map(), sarvamDay: '', sarvamHeard: 0, sarvamChars: 0,
+  googleDay: '', googleHeard: 0, googleChars: 0, thinkCount: 0, liveCount: 0, think: new Map(), live: new Map() });
 
 // POST /api/stt {audio: base64 16 kHz WAV, lang, engine}: speech-to-text through Wispr Flow (the
-// default) or Sarvam (engine "sarvam"), whichever the app's speech order picked.
+// default), Sarvam (engine "sarvam") or Google Chirp 3 (engine "google"), whichever the app's order picked.
 async function handleStt(ctx, req, res) {
-  const { store, wispr, sarvam, limits } = ctx;
+  const { store, wispr, sarvam, google, limits } = ctx;
   let engine = 'wispr';
   let body;
   try {
@@ -275,10 +282,11 @@ async function handleStt(ctx, req, res) {
   } catch (e) {
     return sendJson(res, e.status || 400, { error: 'Bad request.' });
   }
-  if (body && body.engine === 'sarvam') engine = 'sarvam';
-  else if (body && body.engine !== undefined && body.engine !== 'wispr') return sendJson(res, 400, { error: 'engine must be wispr or sarvam.' });
+  if (body && (body.engine === 'sarvam' || body.engine === 'google')) engine = body.engine;
+  else if (body && body.engine !== undefined && body.engine !== 'wispr') return sendJson(res, 400, { error: 'engine must be wispr, sarvam or google.' });
   if (engine === 'wispr' && !wispr.key) return sendJson(res, 503, { error: 'Wispr Flow key not set.' });
   if (engine === 'sarvam' && !sarvam.key) return sendJson(res, 503, { error: 'Sarvam key not set.' });
+  if (engine === 'google' && !google.stt) return sendJson(res, 503, { error: 'Google Speech-to-Text is not set up (key or service account, and project).' });
   const audio = body && typeof body.audio === 'string' ? body.audio : '';
   if (!audio || audio.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return sendJson(res, 400, { error: 'audio must be base64 WAV.' });
   const wav = Buffer.from(audio, 'base64');
@@ -292,6 +300,7 @@ async function handleStt(ctx, req, res) {
   sarvamDay(limits);
   if (engine === 'wispr' && limits.sttCount >= wispr.daily) return sendJson(res, 429, { error: 'Speech limit for today reached.', daily: true });
   if (engine === 'sarvam' && limits.sarvamHeard >= sarvam.daily) return sendJson(res, 429, { error: 'Sarvam speech limit for today reached.', daily: true });
+  if (engine === 'google' && limits.googleHeard >= google.daily) return sendJson(res, 429, { error: 'Google speech limit for today reached.', daily: true });
   const who = ctx.client(req);
   if (recent(limits.stt, '*', 60000).length >= 60 || recent(limits.stt, who, 60000).length >= 15) {
     return sendJson(res, 429, { error: 'Too many requests. Try again in a minute.' });
@@ -302,6 +311,15 @@ async function handleStt(ctx, req, res) {
   if (engine === 'sarvam') {
     limits.sarvamHeard++;
     return sarvamStt(ctx, res, wav, lang, body.words);
+  }
+  if (engine === 'google') {
+    limits.googleHeard++;
+    return googleCall(res, 'Google Speech-to-Text', async () => {
+      const out = await G.chirpStt(google, wav, lang, speechWords(store, 500, body.words));
+      if (out.status !== 200) return out;
+      const { said, ...rest } = out.body;
+      return { status: 200, body: { ...rest, language: LANG_CODES.includes(said) ? said : lang } };
+    });
   }
   limits.sttCount++;
   // People mix English into every language here ("Sunita 100 saving"), so English is always allowed.
@@ -373,18 +391,21 @@ async function sarvamStt(ctx, res, wav, lang, sent) {
 // already spoken today comes from the server's memory and costs nothing; the phone keeps its own copy too.
 const TTS_MAX = 600;
 async function handleTts(ctx, req, res) {
-  const { sarvam, limits } = ctx;
-  if (!sarvam.key) return sendJson(res, 503, { error: 'Sarvam key not set.' });
+  const { sarvam, google, limits } = ctx;
   let body;
   try {
     body = await readJson(req, 8000);
   } catch (e) {
     return sendJson(res, e.status || 400, { error: 'Bad request.' });
   }
+  // engine "google": a Chirp 3 HD voice. Anything else (or nothing, as older apps send) is Sarvam.
+  const engine = body && body.engine === 'google' ? 'google' : 'sarvam';
+  if (engine === 'sarvam' && !sarvam.key) return sendJson(res, 503, { error: 'Sarvam key not set.' });
+  if (engine === 'google' && !google.tts) return sendJson(res, 503, { error: 'Google Text-to-Speech key not set.' });
   const text = body && typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
   if (!text || text.length > TTS_MAX) return sendJson(res, 400, { error: `text must be 1 to ${TTS_MAX} characters.` });
   const lang = LANG_CODES.includes(body.lang) ? body.lang : 'hi';
-  const key = `${lang}|${text}`;
+  const key = `${engine === 'google' ? 'g:' : ''}${lang}|${text}`;
   const kept = ctx.ttsCache.get(key);
   if (kept) {
     ctx.ttsCache.delete(key);
@@ -392,13 +413,25 @@ async function handleTts(ctx, req, res) {
     return sendJson(res, 200, { audio: kept, type: 'audio/mpeg', cached: true });
   }
   sarvamDay(limits);
-  if (limits.sarvamChars + text.length > sarvam.dailyChars) return sendJson(res, 429, { error: 'Sarvam voice limit for today reached.', daily: true });
+  if (engine === 'sarvam' && limits.sarvamChars + text.length > sarvam.dailyChars) return sendJson(res, 429, { error: 'Sarvam voice limit for today reached.', daily: true });
+  if (engine === 'google' && limits.googleChars + text.length > google.dailyChars) return sendJson(res, 429, { error: 'Google voice limit for today reached.', daily: true });
   const who = ctx.client(req);
   if (recent(limits.tts, '*', 60000).length >= 100 || recent(limits.tts, who, 60000).length >= 30) {
     return sendJson(res, 429, { error: 'Too many requests. Try again in a minute.' });
   }
   note(limits.tts, '*', 60000);
   note(limits.tts, who, 60000);
+  if (engine === 'google') {
+    limits.googleChars += text.length;
+    return googleCall(res, 'Google Text-to-Speech', async () => {
+      const out = await G.googleTts(google, text, lang);
+      if (out.status === 200) {
+        ctx.ttsCache.set(key, out.body.audio);
+        if (ctx.ttsCache.size > 300) ctx.ttsCache.delete(ctx.ttsCache.keys().next().value);
+      }
+      return out;
+    });
+  }
   limits.sarvamChars += text.length;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15000);
@@ -423,6 +456,71 @@ async function handleTts(ctx, req, res) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// A call to Google: its answer as it is, a refused key logged once an hour, and a network failure or
+// timeout as 502 ("say it again") so the app does not wait or crash.
+async function googleCall(res, service, run) {
+  try {
+    const out = await run();
+    if (out.detail) {
+      // A refused key is said once an hour (it will not fix itself); other failures each time, briefly.
+      const now = Date.now();
+      if (!(out.body && out.body.key)) console.warn(out.detail);
+      else if (!keyWarned.has(service) || now - keyWarned.get(service) > 3600000) { keyWarned.set(service, now); console.error(out.detail); }
+    }
+    return sendJson(res, out.status, out.body);
+  } catch (e) {
+    if (e && e.status === 401) return keyRefused(res, service, 401); // the service account was refused
+    return sendJson(res, 502, { error: `Could not reach ${service}.` });
+  }
+}
+
+// POST /api/think {text, alts, lang, members}: Gemini rewrites a sentence the parser could not read into
+// the form it reads. Only words go out: the sentence, its other readings, and the members' names.
+async function handleThink(ctx, req, res) {
+  const { google, limits } = ctx;
+  if (!google.think) return sendJson(res, 503, { error: 'Gemini key not set.' });
+  let body;
+  try {
+    body = await readJson(req, 64 * 1024);
+  } catch (e) {
+    return sendJson(res, e.status || 400, { error: 'Bad request.' });
+  }
+  const text = body && typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
+  if (!text || text.length > 500) return sendJson(res, 400, { error: 'text must be 1 to 500 characters.' });
+  sarvamDay(limits);
+  if (limits.thinkCount >= google.thinkDaily) return sendJson(res, 429, { error: 'Gemini limit for today reached.', daily: true });
+  const who = ctx.client(req);
+  if (recent(limits.think, '*', 60000).length >= 60 || recent(limits.think, who, 60000).length >= 20) {
+    return sendJson(res, 429, { error: 'Too many requests. Try again in a minute.' });
+  }
+  note(limits.think, '*', 60000);
+  note(limits.think, who, 60000);
+  limits.thinkCount++;
+  const lang = LANG_CODES.includes(body.lang) ? body.lang : 'hi';
+  // Without a ledger here (Vercel) the phone sends its members; with one, the server's own list is used.
+  const live = ctx.store.live();
+  const members = live && live.group && Array.isArray(live.group.members)
+    ? live.group.members.map((m) => ({ name: (m.names && m.names.en) || m.name, other: [m.name, ...Object.values(m.names || {}), ...(m.aliases || [])] }))
+    : (Array.isArray(body.members) ? body.members : []);
+  return googleCall(res, 'Gemini', () => G.geminiThink(google, { text, alts: body.alts, lang, members }));
+}
+
+// POST /api/live: a Gemini Live token for one session (see google.js). Counted per day like the rest.
+async function handleLive(ctx, req, res) {
+  const { google, limits } = ctx;
+  if (!google.live) return sendJson(res, 503, { error: 'Gemini key not set.' });
+  sarvamDay(limits);
+  if (limits.liveCount >= google.liveDaily) return sendJson(res, 429, { error: 'Gemini Live limit for today reached.', daily: true });
+  const who = ctx.client(req);
+  if (recent(limits.live, '*', 60000).length >= 60 || recent(limits.live, who, 60000).length >= 20) {
+    return sendJson(res, 429, { error: 'Too many requests. Try again in a minute.' });
+  }
+  note(limits.live, '*', 60000);
+  note(limits.live, who, 60000);
+  limits.liveCount++;
+  return googleCall(res, 'Gemini Live', () => G.liveToken(google));
 }
 
 // ---------- SMS ----------
@@ -613,7 +711,8 @@ function lastMeetingDate(ctx) {
 function speechSetup(o) {
   const speechOff = o.speechOff ? nameList(o.speechOff.join(','), SPEECH_NAMES) : SPEECH_OFF;
   return {
-    speech: { off: speechOff, order: o.speechOrder || SPEECH_ORDER, voiceOrder: o.voiceOrder || VOICE_ORDER },
+    speech: { off: speechOff, order: o.speechOrder || SPEECH_ORDER, voiceOrder: o.voiceOrder || VOICE_ORDER, thinkOrder: o.thinkOrder || THINK_ORDER },
+    google: G.googleSetup(o, speechOff),
     wispr: { key: speechOff.includes('wispr') ? '' : o.wisprKey !== undefined ? o.wisprKey : WISPR_API_KEY, url: o.wisprUrl || WISPR_API_URL, daily: o.wisprDailyLimit || WISPR_DAILY_LIMIT },
     sarvam: {
       key: speechOff.includes('sarvam') ? '' : o.sarvamKey !== undefined ? o.sarvamKey : SARVAM_API_KEY,
@@ -626,6 +725,13 @@ function speechSetup(o) {
   };
 }
 
+// Which engines have a key here (never the keys): what /api/config tells the app.
+const engines = (ctx) => ({
+  wispr: Boolean(ctx.wispr.key), sarvam: Boolean(ctx.sarvam.key),
+  google: ctx.google.stt, googleVoice: ctx.google.tts, gemini: ctx.google.think, live: ctx.google.live,
+  speech: ctx.speech,
+});
+
 // Speech alone, with no ledger: for static hosting that runs small functions (api/*.js on Vercel). The
 // phone keeps the books; only Wispr Flow and Sarvam go through here, so their keys stay off the phone.
 // /api/config says "no server" for the ledger (the phone then keeps it) and which engines have a key.
@@ -634,20 +740,22 @@ function speechOnly(opts) {
   const ctx = {
     store: { live: () => null },
     ...speechSetup(o),
-    limits: { stt: new Map(), sttDay: '', sttCount: 0, tts: new Map(), sarvamDay: '', sarvamHeard: 0, sarvamChars: 0 },
+    limits: speechLimits(),
     client: o.client || ((req) => clientKey(req, false)),
   };
   async function handle(req, res, route) {
     const m = req.method;
     if (route === 'config') {
       if (m !== 'GET' && m !== 'HEAD') return sendJson(res, 405, { error: 'Use GET.' });
-      return sendJson(res, 200, { server: false, smsConfigured: false, storage: 'device', pinRequired: false, wispr: Boolean(ctx.wispr.key), sarvam: Boolean(ctx.sarvam.key), speech: ctx.speech });
+      return sendJson(res, 200, { server: false, smsConfigured: false, storage: 'device', pinRequired: false, ...engines(ctx) });
     }
-    if (route !== 'stt' && route !== 'tts') return sendJson(res, 404, { error: 'Not found.' });
+    if (!['stt', 'tts', 'think', 'live'].includes(route)) return sendJson(res, 404, { error: 'Not found.' });
     if (m !== 'POST') return sendJson(res, 405, { error: 'Use POST.' });
     if (!isJson(req)) return sendJson(res, 415, { error: 'Send JSON.' });
     // Only the app's own page may spend the credit: another site cannot from a visitor's browser.
     if (!sameOrigin(req, false)) return sendJson(res, 403, { error: 'Speech must come from the Baithak app itself.' });
+    if (route === 'think') return handleThink(ctx, req, res);
+    if (route === 'live') return handleLive(ctx, req, res);
     return route === 'stt' ? handleStt(ctx, req, res) : handleTts(ctx, req, res);
   }
   return (req, res, route) => handle(req, res, route).catch((e) => {
@@ -667,7 +775,7 @@ function createServer(opts) {
     store,
     ...speechSetup(o),
     sms: { key: o.smsKey !== undefined ? o.smsKey : SMS_API_KEY, url: o.smsUrl !== undefined ? o.smsUrl : SMS_API_URL },
-    limits: { pinFails: new Map(), pinFailsAll: new Map(), pinGood: new Map(), stt: new Map(), sttDay: '', sttCount: 0, tts: new Map(), sarvamDay: '', sarvamHeard: 0, sarvamChars: 0, sms: new Map(), saves: new Map(), checks: new Map() },
+    limits: { ...speechLimits(), pinFails: new Map(), pinFailsAll: new Map(), pinGood: new Map(), sms: new Map(), saves: new Map(), checks: new Map() },
     passbookKey: o.passbookKey || envKey(PASSBOOK_KEY) || passbookKey(o.store ? o.keyDir : (o.keyDir || DATA_DIR)),
     client: (req) => clientKey(req, trustProxy),
   };
@@ -716,7 +824,7 @@ function createServer(opts) {
       // Asked before the PIN (the app must know whether to ask for one), but after the host check, so a
       // page on another site cannot learn which keys this server has.
       if (pathname === '/api/config') {
-        return sendJson(res, 200, { smsConfigured: Boolean(ctx.sms.key && ctx.sms.url), storage: store.kind, pinRequired: Boolean(pin), wispr: Boolean(ctx.wispr.key), sarvam: Boolean(ctx.sarvam.key), speech: ctx.speech });
+        return sendJson(res, 200, { smsConfigured: Boolean(ctx.sms.key && ctx.sms.url), storage: store.kind, pinRequired: Boolean(pin), ...engines(ctx) });
       }
       if (m !== 'GET' && m !== 'HEAD') {
         if (!isJson(req)) return sendJson(res, 415, { error: 'Send JSON.' });
@@ -762,6 +870,8 @@ function createServer(opts) {
       if (pathname === '/api/sms' && m === 'POST') return handleSms(ctx, req, res);
       if (pathname === '/api/stt' && m === 'POST') return handleStt(ctx, req, res);
       if (pathname === '/api/tts' && m === 'POST') return handleTts(ctx, req, res);
+      if (pathname === '/api/think' && m === 'POST') return handleThink(ctx, req, res);
+      if (pathname === '/api/live' && m === 'POST') return handleLive(ctx, req, res);
       return sendJson(res, 404, { error: 'Not found.' });
     }
     if (m !== 'GET' && m !== 'HEAD') return send(res, 405, {}, '');
@@ -798,6 +908,9 @@ if (require.main === module) {
     console.log(SMS_API_KEY ? 'SMS gateway: configured' : 'SMS gateway: key not set (preview only)');
     console.log(WISPR_API_KEY ? `Speech: Wispr Flow API (at most ${WISPR_DAILY_LIMIT} a day)` : "Speech: the browser's own (set WISPR_API_KEY to use Wispr Flow)");
     if (SPEECH_OFF.length || SPEECH_ORDER.length || VOICE_ORDER.length) console.log(`Speech engines set on this server: off ${SPEECH_OFF.join(', ') || 'none'}; listening order ${SPEECH_ORDER.join(', ') || 'usual'}; speaking order ${VOICE_ORDER.join(', ') || 'usual'}`);
+    const g = G.googleSetup({}, SPEECH_OFF);
+    console.log(`Google: Chirp 3 listening ${g.stt ? `on (${g.location})` : 'off (set GOOGLE_SERVICE_ACCOUNT or GOOGLE_API_KEY, and GOOGLE_PROJECT_ID)'}; Chirp 3 HD voice ${g.tts ? 'on' : 'off'}; Gemini ${g.think ? `on (${g.geminiModel})` : 'off (set GEMINI_API_KEY)'}; Gemini Live ${g.live ? `on (${g.liveModel})` : 'off'}`);
+    if (THINK_ORDER.length) console.log(`Understanding order: ${THINK_ORDER.join(', ')}`);
     console.log(SARVAM_API_KEY && !SPEECH_OFF.includes('sarvam') ? `Sarvam: on (at most ${SARVAM_DAILY_LIMIT} sentences heard and ${SARVAM_DAILY_CHARS} characters spoken a day)` : 'Sarvam: key not set (set SARVAM_API_KEY for a natural Indian voice)');
     if (!ACCESS_PIN && HOST === '127.0.0.1') {
       console.log(`No ACCESS_PIN, so only this computer can open the ledger. For phones on your network, set ACCESS_PIN (${MIN_PIN}+ characters), or ALLOW_NO_PIN=1 on a network you trust.`);
@@ -806,6 +919,7 @@ if (require.main === module) {
       console.log(`Without a PIN the ledger answers only at localhost and IP addresses${ALLOWED_HOSTS.length ? ' and ' + ALLOWED_HOSTS.join(', ') : ' (add names with ALLOWED_HOSTS)'}.`);
       if (WISPR_API_KEY) console.log('Wispr Flow is on without ACCESS_PIN: anyone who can open the app can use the Wispr Flow credits.');
       if (SARVAM_API_KEY) console.log('Sarvam is on without ACCESS_PIN: anyone who can open the app can use the Sarvam credit (up to the daily limits).');
+      if (g.tts || g.think) console.log('Google/Gemini are on without ACCESS_PIN: anyone who can open the app can use that credit (up to the daily limits).');
     }
   });
   const stop = () => { server.close(); server.store.close(); process.exit(0); };
