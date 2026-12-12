@@ -55,6 +55,33 @@ test('two phones lending the same cash at once: both loans are kept and the late
   await other.close();
 });
 
+test('a meeting closed on one phone while the other still records: the later entry goes to a new meeting and both phones say so', async ({ page, browser, request }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await say(page, 'Sunita 100 bachat');
+  await saved(page);
+  const other = await phone(browser);
+  const second = await other.newPage();
+  await useLanguage(second, 'en');
+  await second.goto('/#/meeting');
+  await expectCash(second, 4300);
+  await other.setOffline(true); // it does not hear about the close
+  await say(page, 'baithak band');
+  await page.locator('#countActs [data-a="skip"]').click();
+  await expect.poll(async () => (await serverState(request)).history.length, { timeout: 15000 }).toBe(1);
+  await say(second, 'Geeta 100 bachat');
+  await other.setOffline(false);
+  await second.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(second.locator('#toast')).toContainText('kept in a new meeting for today', { timeout: 30000 });
+  // the toast comes when the phone takes in the server's copy; its own save of the moved entry follows
+  await expect.poll(async () => (await serverState(request)).meeting.batches.map((b) => b.text), { timeout: 15000 }).toEqual(['Geeta 100 bachat']);
+  const st = await serverState(request);
+  expect(st.history[0].batches.map((b) => b.text)).toEqual(['Sunita 100 bachat']);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // the first phone picked up again
+  await expect(page.locator('#toast')).toContainText('kept in a new meeting for today', { timeout: 15000 });
+  await other.close();
+});
+
 test('with no internet, entries wait on the phone and reach the server when it is back', async ({ page, context, request }) => {
   await useLanguage(page, 'en');
   await startMeeting(page);
@@ -113,4 +140,29 @@ test('a lone "nahi" inside a voice note is conversation, not an answer: no entry
   await expect(page.locator('#feed')).not.toContainText('Removed');
   await expect(page.locator('[data-confirm]')).toHaveCount(0);
   expect((await wisprLog(request)).seen).toHaveLength(4);
+});
+
+test('review 5: a server error page while the app opens is a short outage, not "no server": the phone keeps trying and saves', async ({ page, request }) => {
+  let failures = 1;
+  await page.route('**/api/pull', (route) => (failures-- > 0
+    ? route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' })
+    : route.fallback()));
+  await useLanguage(page, 'en'); // opening waits until the ledger is saved on the server: never stuck on "this phone only"
+  expect(failures).toBeLessThan(1);
+  await startMeeting(page);
+  await say(page, 'Sunita 100 bachat');
+  await expect(page.locator('#syncPill')).toHaveClass(/s-saved/, { timeout: 40000 });
+  expect((await serverState(request)).meeting.batches.map((b) => b.text)).toEqual(['Sunita 100 bachat']);
+});
+
+test('a new app version does not reload the page while a sentence is typed but not sent', async ({ page }) => {
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await page.fill('#composerInput', 'Meena 100 bachat');
+  await page.locator('#view').click({ position: { x: 5, y: 5 } });
+  await page.evaluate(() => { window.__same = 1; sessionStorage.removeItem('baithak.updatedAt'); });
+  await page.evaluate(() => navigator.serviceWorker && navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'baithak-updated' } })));
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => window.__same)).toBe(1);
+  await expect(page.locator('#composerInput')).toHaveValue('Meena 100 bachat');
 });

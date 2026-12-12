@@ -16,7 +16,7 @@
       'kist', 'kisht', 'qist', 'kishth', 'installment', 'instalment', 'repayment', 'repaid', 'repay', 'wapas', 'vapas',
       'hapta', 'hafta', 'thavanai', 'vayida', 'vaayida', 'chukaya', 'chukaye', 'chukayi', 'chukai', 'chukana', 'lautaya',
       'lautaye', 'lautayi', 'lautana', 'lauta', 'lautai', 'returned', 'लौटा', 'लौटाये', 'लौटाएं', 'चुकाया', 'चुकाए', 'चुकाई', 'चुकाना', 'लौटाया', 'लौटाए', 'लौटाई', 'लौटाना',
-      'किस्त', 'किश्त', 'वापस', 'हप्ता', 'हफ्ता', 'परतफेड', 'কিস্তি', 'ফেরত', 'தவணை', 'திருப்பி', 'వాయిదా', 'కిస్తీ', 'ಕಂತು', 'ಮರುಪಾವತಿ', 'ವಾಪಸ್', 'kantu',
+      'किस्त', 'किश्त', 'वापस', 'वापसी', 'wapsi', 'vapsi', 'परत', 'திருப்பம்', 'हप्ता', 'हफ्ता', 'परतफेड', 'কিস্তি', 'ফেরত', 'தவணை', 'திருப்பி', 'వాయిదా', 'కిస్తీ', 'ಕಂತು', 'ಮರುಪಾವತಿ', 'ವಾಪಸ್', 'kantu',
     ],
     interest: [
       'byaj', 'byaaj', 'biyaj', 'biyaaj', 'interest', 'sood', 'sud', 'vyaj', 'vyaaj', 'vatti', 'vaddi',
@@ -37,23 +37,24 @@
     ],
   };
   // Repayment words that mean "given back": after "bachat" they mean the savings were paid out.
-  const GIVE_BACK = ['wapas', 'vapas', 'returned', 'lautaya', 'lautaye', 'lautayi', 'lauta', 'लौटा', 'लौटाया', 'लौटाए', 'लौटाई', 'वापस', 'परत', 'ফেরত', 'திருப்பி', 'ವಾಪಸ್'];
+  // The app's own label for a withdrawal in each language ("बचत वापसी", "बचत परत", "சேமிப்பு திருப்பம்") must read back as one.
+  const GIVE_BACK = ['wapas', 'vapas', 'returned', 'lautaya', 'lautaye', 'lautayi', 'lauta', 'लौटा', 'लौटाया', 'लौटाए', 'लौटाई', 'वापस', 'वापसी', 'wapsi', 'vapsi', 'परत', 'ফেরত', 'திருப்பி', 'திருப்பம்', 'ವಾಪಸ್'];
   const PRESENT = ['haazir', 'hazir', 'haajir', 'hajir', 'hajar', 'present', 'हाजिर', 'हाज़िर', 'हजर', 'উপস্থিত', 'এসেছে',
-    'வந்தார்', 'வந்தாங்க', 'வந்தாள்', 'வந்தனர்', 'வந்தார்கள்', 'வந்திருக்கிறார்கள்', 'வருகை', 'వచ్చింది', 'వచ్చారు', 'హాజరు', 'ಹಾಜರು', 'ಹಾಜರ್', 'ಬಂದರು', 'ಬಂದಿದ್ದಾರೆ', 'ಬಂದಳು', 'ಬಂದಿದ್ದಳು'];
+    'வந்தார்', 'வந்தாங்க', 'வந்தாள்', 'வந்தனர்', 'வந்தார்கள்', 'வந்திருக்கிறார்கள்', 'வருகை', 'వచ్చింది', 'వచ్చారు', 'హాజరు', 'ஆஜர்', 'ಹಾಜರು', 'ಹಾಜರ್', 'ಬಂದರು', 'ಬಂದಿದ್ದಾರೆ', 'ಬಂದಳು', 'ಬಂದಿದ್ದಳು'];
   const ABSENT = ['absent', 'gairhaazir', 'gairhazir', 'chutti', 'chhutti', 'leave', 'छुट्टी', 'छुट्टीवर', 'रजेवर', 'रजा', 'ছুটি', 'லீவு', 'విరామం', 'సెలవు',
     'गैरहाजिर', 'ग़ैरहाज़िर', 'गैरहजर', 'अनुपस्थित', 'অনুপস্থিত', 'আসেনি',
     'வரவில்லை', 'வரலை', 'రాలేదు', 'గైర్హాజరు', 'ಗೈರು', 'ಗೈರುಹಾಜರು', 'ಗೈರುಹಾಜರ್', 'ಬಂದಿಲ್ಲ', 'ಬರಲಿಲ್ಲ', 'ರಜೆ'];
   const NOT = ['nahi', 'nahin', 'nai', 'not', 'didn', 'didnt', 'don', 'dont', 'mat', 'नहीं', 'नही', 'नाही', 'मत', 'ಇಲ್ಲ', 'ಅಲ್ಲ'];
   // "sab haazir siway Sunita", "Sunita ke alawa sab": everyone except these members
   const EXCEPT = ['siway', 'siwaay', 'sivay', 'sivaay', 'siwa', 'alawa', 'alava', 'chhodkar', 'chodkar', 'except',
-    'सिवाय', 'सिवा', 'अलावा', 'छोड़कर', 'छोडकर', 'सोडून', 'ছাড়া', 'தவிர', 'తప్ప', 'ಬಿಟ್ಟು', 'ಹೊರತು'];
+    'सिवाय', 'सिवा', 'अलावा', 'छोड़कर', 'छोडकर', 'सोडून', 'ছাড়া', 'தவிர', 'తప్ప', 'ಬಿಟ್ಟು', 'ಹೊರತು', 'ಹೊರತುಪಡಿಸಿ', 'ಹೊರತಾಗಿ'];
   // "Sunita 100 bachat, Rekha bhi": the same entry for another member
   const TOO = ['bhi', 'too', 'also', 'भी'];
   const CAME = ['aayi', 'aai', 'ayi', 'aayin', 'aaye', 'aaya', 'aali', 'came', 'come', 'आई', 'आयी', 'आईं', 'आए', 'आया', 'आली', 'आले'];
   const GAIR = ['gair', 'ghair', 'गैर', 'ग़ैर'];
   const AA = ['aa', 'a', 'आ']; // "आ गई" = has come
   const GAYI = ['gayi', 'gai', 'gaye', 'gaya', 'गई', 'गयी', 'गए', 'गया'];
-  const AND = ['aur', 'or', 'and', 'और', 'आणि', 'আর', 'এবং', 'மற்றும்', 'మరియు', 'ಮತ್ತು'];
+  const AND = ['aur', 'or', 'and', 'aani', 'mattu', 'mariyu', 'marrum', 'और', 'आणि', 'আর', 'এবং', 'மற்றும்', 'మరియు', 'ಮತ್ತು'];
   const ALL = ['sab', 'sabhi', 'sabne', 'sabki', 'har', 'everyone', 'everybody', 'all', 'सब', 'सभी', 'सबने', 'सबकी', 'हर',
     'सगळ्यांनी', 'सर्वांनी', 'सगळे', 'सर्व', 'সবাই', 'সকলে', 'সবার', 'எல்லோரும்', 'எல்லாரும்', 'அனைவரும்',
     'எல்லோருக்கும்', 'அனைவருக்கும்', 'అందరూ', 'అందరు', 'అందరికీ', 'ಎಲ್ಲರೂ', 'ಎಲ್ಲರು', 'ಎಲ್ಲರಿಗೂ', 'ಎಲ್ಲರದು'];
@@ -93,13 +94,39 @@
   const COMMANDS = [
     { cmd: 'undo', phrases: ['pichla hatao', 'pichhla hatao', 'pichli entry hatao', 'galti', 'undo', 'remove last', 'पिछला हटाओ', 'पिछली एंट्री हटा',
       'पिछली हटाओ', 'आखिरी एंट्री हटा', 'गलती', 'ग़लती',
-      'मागचे काढा', 'मागची नोंद काढा', 'चूक', 'আগেরটা মুছে', 'ভুল হয়েছে', 'கடைசியை நீக்கு', 'தவறு', 'చివరిది తీసేయి', 'తప్పు'] },
+      'मागचे काढा', 'मागची नोंद काढा', 'चूक', 'আগেরটা মুছে', 'ভুল হয়েছে', 'கடைசியை நீக்கு', 'தவறு', 'చివరిది తీసేయి', 'తప్పు',
+      'last wala hatao', 'pichla wala hatao', 'aakhri hatao', 'akhri hatao', 'galat ho gaya', 'पिछला वाला हटा', 'आखिरी हटा', 'आख़िरी हटा', 'गलत हो गया',
+      'मागचे काढून', 'शेवटचे काढ', 'শেষেরটা মুছ', 'শেষটা মুছ', 'ভুল হয়ে গেছে', 'கடைசி பதிவை நீக்கு', 'தப்பு ஆயிடுச்சு', 'தப்பாயிடுச்சு', 'చివరిది తీసే', 'చివరి నమోదు తీసే'] },
     { cmd: 'summary', phrases: ['hisaab sunao', 'hisab sunao', 'hisaab batao', 'hisab batao', 'saaransh', 'summary', 'हिसाब सुनाओ',
       'हिसाब बताओ', 'हिसाब बोलो', 'सारांश', 'हिशोब सांगा',
-      'हिशेब सांगा', 'হিসাব শোনাও', 'হিসাব বলো', 'கணக்கு சொல்', 'లెక్క చెప్పు'] },
+      'हिशेब सांगा', 'হিসাব শোনাও', 'হিসাব বলো', 'கணக்கு சொல்', 'లెక్క చెప్పు',
+      'हिसाब सुनाइए', 'हिसाब बताइए', 'হিসাব শোনান', 'হিসাব বলুন', 'கணக்கை சொல்', 'லெக்கை சொல்', 'లెక్క చెప్పండి', 'లెక్కలు చెప్పు'] },
+    // "who is due today?": everyone's instalment and interest due at this meeting, said aloud
+    { cmd: 'dues', phrases: ['kist baaki', 'kist baki', 'baaki kist', 'baki kist', 'kiski kist', 'kiska kist', 'overdue', 'who is due', 'dues today',
+      'installments due', 'instalments due', 'किस्त बाकी', 'बाकी किस्त', 'किसकी किस्त', 'किसका किस्त', 'हप्ता बाकी', 'बाकी हप्ता', 'कोणाचा हप्ता',
+      'कोणाचे हप्ते', 'কিস্তি বাকি', 'বাকি কিস্তি', 'কার কিস্তি', 'தவணை பாக்கி', 'யாருக்கு தவணை', 'நிலுவைத் தவணை', 'వాయిదా బాకీ', 'ఎవరి వాయిదా', 'బాకీ వాయిదా'] },
     { cmd: 'close', phrases: ['baithak band', 'baithak khatam', 'meeting band', 'close meeting', 'end meeting', 'बैठक बंद',
-      'बैठक खत्म', 'बैठक ख़त्म', 'সভা শেষ', 'মিটিং শেষ', 'கூட்டம் முடி', 'సమావేశం ముగి', 'మీటింగ్ ముగి'] },
+      'बैठक खत्म', 'बैठक ख़त्म', 'সভা শেষ', 'মিটিং শেষ', 'கூட்டம் முடி', 'సమావేశం ముగి', 'మీటింగ్ ముగి',
+      // other everyday ways to say it, in each language
+      'meeting khatam', 'meeting close', 'meeting khatm', 'मीटिंग बंद', 'मीटिंग खत्म', 'मीटिंग ख़त्म', 'बैठक समाप्त', 'बैठक संप', 'मीटिंग संप',
+      'বৈঠক বন্ধ', 'বৈঠক শেষ', 'সভা বন্ধ', 'মিটিং বন্ধ', 'மீட்டிங் முடி', 'கூட்டத்தை முடி', 'మీటింగ్ అయిపో', 'సమావేశం అయిపో', 'సభ ముగి', 'ಸಭೆ ಮುಕ್ತಾಯ'] },
   ];
+
+  // The group's own loans and grants, said with no member's name: "bank kist 5000", "CIF 30000 mila", "RF 15000 mila".
+  // bank: the bank loan (SHG-bank linkage). cif: the Community Investment Fund loan from the village organisation.
+  // rf: the revolving fund, a grant that is never repaid. Scripts with endings ("बँकेचा", "ব্যাংকের", "வங்கிக்கு") match by stem.
+  const FUND_SOURCES = {
+    bank: ['bank', 'banks', 'baink', 'बैंक', 'बेंक', 'बँक', 'ব্যাংক', 'ব্যাঙ্ক', 'வங்கி', 'பேங்க்', 'బ్యాంకు', 'బ్యాంక', 'బ్యాంక్', 'ಬ್ಯಾಂಕ್', 'ಬ್ಯಾಂಕು', 'ಬ್ಯಾಂಕಿ', 'ಬ್ಯಾಂಕ'],
+    cif: ['cif', 'सीआईएफ', 'सीआइएफ', 'सीआयएफ', 'সিআইএফ', 'சிஐஎஃப்', 'సిఐఎఫ్', 'ಸಿಐಎಫ್'],
+    rf: ['rf', 'revolving', 'आरएफ', 'रिवॉल्विंग', 'रिवाल्विंग', 'चक्रीय', 'परिक्रामी', 'फिरता', 'আরএফ', 'আবর্তনশীল', 'ঘূর্ণায়মান', 'சுழல்', 'ஆர்எஃப்', 'రివాల్వింగ్', 'ఆర్ఎఫ్', 'ಆರ್ಎಫ್', 'ರಿವಾಲ್ವಿಂಗ್', 'ಆವರ್ತ', 'ಸುತ್ತು'],
+  };
+  // "सी आई एफ", "r f": letters said one by one
+  const FUND_SPELLED = { 'c i f': 'cif', 'सी आई एफ': 'cif', 'सी आइ एफ': 'cif', 'r f': 'rf', 'आर एफ': 'rf' };
+  // Money that came to the group: "mila", "aaya", "received", "मिळाले", "পেয়েছি", "கிடைத்தது", "వచ్చింది"
+  const RECEIVED = ['mila', 'mile', 'mili', 'milaa', 'milaa', 'aaya', 'aaye', 'aayi', 'aya', 'aye', 'received', 'got', 'get', 'sanctioned', 'credited', 'disbursed',
+    'मिला', 'मिले', 'मिली', 'आया', 'आए', 'आये', 'आई', 'मिळाले', 'मिळाला', 'मिळाली', 'आले', 'आला', 'পেয়েছি', 'পেয়েছে', 'পেল', 'এসেছে', 'পাওয়া',
+    'கிடைத்தது', 'கிடைச்சது', 'வந்தது', 'వచ్చింది', 'వచ్చాయి', 'అందింది', 'ಬಂತು', 'ಬಂದಿದೆ', 'ಸಿಕ್ಕಿತು', 'ಸಿಕ್ಕಿದೆ', 'ಮಂಜೂರಾಯಿತು'];
+  const PAISE_SET = new Set(['paise', 'paisa', 'paisay', 'pase', 'पैसे', 'पैसा', 'পয়সা', 'பைசா', 'పైసలు', 'పైసా']);
 
   // Number words. UNITS add up, MULTIPLIERS scale, FRACTIONS stand alone, MODIFIERS change the next number.
   const UNITS = {
@@ -174,13 +201,16 @@
     இரண்டாயிரத்து: 2000, மூவாயிரத்து: 3000, நாலாயிரத்து: 4000, நான்காயிரத்து: 4000, ஐயாயிரத்து: 5000, ஆறாயிரத்து: 6000,
     ஏழாயிரத்து: 7000, எட்டாயிரத்து: 8000, ஒன்பதாயிரத்து: 9000, பத்தாயிரத்து: 10000,
     // Telugu
+    // Hundreds written as one word, as Telugu keyboards and recognisers often give them: "ఐదువందలు" = 500
+    రెండువందలు: 200, మూడువందలు: 300, నాలుగువందలు: 400, ఐదువందలు: 500, ఆరువందలు: 600, ఏడువందలు: 700, ఎనిమిదివందలు: 800, తొమ్మిదివందలు: 900,
+    రెండువందల: 200, మూడువందల: 300, నాలుగువందల: 400, ఐదువందల: 500, ఆరువందల: 600, ఏడువందల: 700, ఎనిమిదివందల: 800, తొమ్మిదివందల: 900,
     ఒకటి: 1, రెండు: 2, మూడు: 3, నాలుగు: 4, ఐదు: 5, ఆరు: 6, ఏడు: 7, ఎనిమిది: 8, తొమ్మిది: 9, పది: 10, ఇరవై: 20,
     ముప్పై: 30, నలభై: 40, యాభై: 50, అరవై: 60, డెబ్బై: 70, ఎనభై: 80, తొంభై: 90, పదకొండు: 11, పన్నెండు: 12, పదమూడు: 13,
     పద్నాలుగు: 14, పదిహేను: 15, పదహారు: 16, పదిహేడు: 17, పద్దెనిమిది: 18, పందొమ్మిది: 19, నూట: 100,
     // Kannada
     ಒಂದು: 1, ಎರಡು: 2, ಮೂರು: 3, ನಾಲ್ಕು: 4, ಐದು: 5, ಆರು: 6, ಏಳು: 7, ಎಂಟು: 8, ಒಂಬತ್ತು: 9, ಹತ್ತು: 10, ಹನ್ನೊಂದು: 11, ಹನ್ನೆರಡು: 12,
     ಹದಿಮೂರು: 13, ಹದಿನಾಲ್ಕು: 14, ಹದಿನೈದು: 15, ಹದಿನಾರು: 16, ಹದಿನೇಳು: 17, ಹದಿನೆಂಟು: 18, ಹತ್ತೊಂಬತ್ತು: 19, ಇಪ್ಪತ್ತು: 20, ಇಪ್ಪತ್ತೈದು: 25,
-    ಮೂವತ್ತು: 30, ನಲವತ್ತು: 40, ಐವತ್ತು: 50, ಅರವತ್ತು: 60, ಎಪ್ಪತ್ತು: 70, ಎಂಬತ್ತು: 80, ತೊಂಬತ್ತು: 90, ಇನ್ನೂರು: 200, ಮುನ್ನೂರು: 300,
+    ಮೂವತ್ತು: 30, ನಲವತ್ತು: 40, ಐವತ್ತು: 50, ಅರವತ್ತು: 60, ಎಪ್ಪತ್ತು: 70, ಎಂಬತ್ತು: 80, ಎಂಭತ್ತು: 80, ತೊಂಬತ್ತು: 90, ಇನ್ನೂರು: 200, ಮುನ್ನೂರು: 300,
     ನಾನೂರು: 400, ಐನೂರು: 500, ಆರುನೂರು: 600, ಏಳುನೂರು: 700, ಎಂಟುನೂರು: 800, ಒಂಬೈನೂರು: 900, ಒಂಬತ್ತುನೂರು: 900,
     // joining forms, followed by the rest: "ನೂರ ಐವತ್ತು" (150), "ಐನೂರ ಐವತ್ತು" (550)
     ನೂರ: 100, ಇನ್ನೂರ: 200, ಮುನ್ನೂರ: 300, ನಾನೂರ: 400, ಐನೂರ: 500, ಆರುನೂರ: 600, ಏಳುನೂರ: 700, ಎಂಟುನೂರ: 800, ಒಂಬೈನೂರ: 900,
@@ -193,11 +223,15 @@
     crore: 10000000, karod: 10000000, करोड़: 10000000, करोड: 10000000, कोटी: 10000000, কোটি: 10000000, கோடி: 10000000, కోటి: 10000000,
   };
   const FRACTIONS = { dedh: 1.5, डेढ: 1.5, dhai: 2.5, dhaai: 2.5, ढाई: 2.5, दीड: 1.5, अडीच: 2.5, দেড়: 1.5, আড়াই: 2.5, ಒಂದೂವರೆ: 1.5, ಎರಡೂವರೆ: 2.5 };
-  const MODIFIERS = { saade: 0.5, sade: 0.5, साढे: 0.5, साडे: 0.5, সাড়ে: 0.5, sawa: 0.25, sava: 0.25, सवा: 0.25, सव्वा: 0.25,
+  const MODIFIERS = { saade: 0.5, sade: 0.5, साढे: 0.5, साडे: 0.5, সাড়ে: 0.5, sawa: 0.25, sava: 0.25, savaa: 0.25, sawaa: 0.25, सवा: 0.25, सव्वा: 0.25,
     সোয়া: 0.25, paune: -0.25, पौने: -0.25, पावणे: -0.25, পৌনে: -0.25 };
 
   const FILLERS = [
     'aaj', 'abhi', 'par', 'today', 'now', 'आज', 'अभी', 'पर', 'तो', 'रुपया', 'हुआ', 'हुई',
+    'mil', 'milega', 'milegi', 'milenge', 'मिल', 'मिलेगा', 'मिलेगी', 'मिलेंगे', // "loan mil sakta": never a fuzzy guess at Meena (मीना)
+    // everyday words that sound like a member's name ("रहा" ~ Radha, "कल/कम/काम" ~ Kamla, "मना" ~ Meena, "রেখে" ~ Rekha)
+    'raha', 'rahi', 'rahe', 'रहा', 'रही', 'रहे', 'रहो', 'राहा', 'kal', 'kam', 'kaam', 'कल', 'कम', 'काम', 'milna', 'मिलना', 'मना', 'माना',
+    'কাল', 'রেখে', 'রেখো', 'রাখো',
     'ko', 'ka', 'ki', 'ke', 'ne', 'ji', 'diya', 'diye', 'di', 'li', 'liya', 'liye', 'kiya', 'kiye',
     'rupaye', 'rupay', 'rupees', 'rupee', 'rs', 'inr', 'hai', 'hain', 'the', 'tha', 'thi', 'se', 'me', 'mein',
     'a', 'an', 'and', 'for', 'to', 'of', 'from', 'did', 'gave', 'paid', 'took', 'has', 'is', 'was', 'her', 'his',
@@ -229,10 +263,14 @@
   }
 
   function normalizeText(text) {
-    let t = String(text || '').replace(/[​-‍﻿]/g, '');
+    let t = String(text || '').slice(0, 2000).replace(/[​-‍﻿]/g, ''); // a spoken sentence is never this long; a pasted page is cut
     t = t.replace(INDIC_DIGITS, (d) => String((d.charCodeAt(0) & 0x7f) - 0x66));
     t = t.replace(/(\d),(?=\d)/g, '$1'); // 1,200 -> 1200
-    t = t.replace(/\b(\d+)\s*-\s*\1\b/g, '$1'); // "100-100" (100 each) -> 100
+    // "5.000", "12.500", "1.50.000": some speech engines group thousands with dots. A dot followed by exactly
+    // three digits, or used as an Indian group separator, is a separator here (no SHG amount has paise
+    // written to three places), so it reads ₹5,000 and not ₹5.
+    t = t.replace(/(^|[^\d.])(\d{1,3}(?:\.\d{2})*\.\d{3})(?![\d.])/g, (all, pre, num) => pre + num.replace(/\./g, ''));
+    if (t.includes('-')) t = t.replace(/\b(\d{1,12})\s*-\s*\1\b/g, '$1'); // "100-100" (100 each) -> 100
     t = t.replace(/(\d+(?:\.\d+)?)k\b/gi, (m, n) => String(Math.round(parseFloat(n) * 1000))); // "2k" = 2000, "1.5k" = 1500
     t = t.replace(/₹\s*/g, ' ').replace(/(\d)(rs|रु)\b/gi, '$1 ');
     t = t.replace(/(^|\s)[-−]\s*(?=\d)/g, '$1 minus '); // "-100" is a negative amount, not 100
@@ -297,6 +335,11 @@
   // are addressed (akka, bhabhi, amma), and time words. Kept out of the "unknown name" list, so tapping a
   // member after "Akka 500 bachat" or "Maine 500 jama kiye" does not teach Baithak that "akka" is her name.
   // A member who really is called by one of them is still found: these are only used when no name matched.
+  const UPI_SET = toSet(['upi', 'online', 'gpay', 'googlepay', 'phonepe', 'paytm', 'bhim', 'यूपीआई', 'यूपीआय', 'ऑनलाइन', 'ऑनलाईन',
+    'ইউপিআই', 'অনলাইন', 'யுபிஐ', 'ஆன்லைன்', 'యూపీఐ', 'ఆన్‌లైన్', 'ಯುಪಿಐ', 'ಆನ್‌ಲೈನ್']);
+  // "100 bachat cash", "nakad diye": paid in cash. Only used to see that a UPI sentence also has cash in it.
+  const CASH_SET = toSet(['cash', 'nakad', 'nakd', 'nagad', 'nagd', 'naqad', 'नकद', 'नक़द', 'नगद', 'कैश', 'कॅश', 'रोख', 'रोकड',
+    'নগদ', 'ক্যাশ', 'ரொக்கம்', 'ரொக்கமாக', 'கேஷ்', 'నగదు', 'క్యాష్', 'ನಗದು', 'ಕ್ಯಾಶ್']);
   const NOT_NAMES_SET = toSet([
     'maine', 'mainne', 'meine', 'humne', 'hamne', 'usne', 'unhone', 'unhonne', 'inhone', 'isne', 'aapne', 'apne', 'tumne',
     'main', 'mai', 'hum', 'ham', 'woh', 'wo', 'vo', 'voh', 'yeh', 'ye', 'yah', 'uska', 'uski', 'unka', 'unki', 'iska', 'iski',
@@ -325,6 +368,22 @@
   const DATE_SET = toSet(DATE_WORDS);
   const TOO_SET = toSet(TOO);
   const GIVE_BACK_SET = toSet(GIVE_BACK);
+  const RECEIVED_SET = toSet(RECEIVED);
+  const FUND_LOOKUP = new Map();
+  const FUND_STEMS = [];
+  for (const [source, words] of Object.entries(FUND_SOURCES)) {
+    for (const w of words) {
+      const n = normalizeWord(w);
+      FUND_LOOKUP.set(n, source);
+      if (!isLatin(n) && stem(n).length >= 2) FUND_STEMS.push({ s: stem(n), source });
+    }
+  }
+  const fundSource = (tok) => {
+    if (FUND_LOOKUP.has(tok)) return FUND_LOOKUP.get(tok);
+    if (isLatin(tok)) return null;
+    for (const { s, source } of FUND_STEMS) if (tok.startsWith(s) && tok.length - s.length <= 5) return source;
+    return null;
+  };
   const normMap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [normalizeWord(k), v]));
   // More spellings, kept apart from the tables above. A missed spelling silently drops the half
   // ("saadhe teen sau" was read as ₹300), so every common Latin spelling is here.
@@ -339,6 +398,7 @@
   const MULT_N = normMap(MULTIPLIERS);
   const FRAC_N = normMap(FRACTIONS);
   const MOD_N = normMap(MODIFIERS);
+  const FUND_SPELLED_N = new Map(Object.entries(FUND_SPELLED).map(([k, v]) => [normalizeText(k), v]));
   const COMMANDS_N = COMMANDS.map((c) => ({ cmd: c.cmd, phrases: c.phrases.map(normalizeText) }));
 
   function matchKeyword(tok) {
@@ -428,11 +488,17 @@
     const all = [];
     const full = new Map(); // "sunita devi" -> id, so "Sunita Devi" and "Sab Devi" are read whole
     const ambiguous = new Map(); // "sunita" -> [ids] when two members share it
+    const fullShared = new Set(); // two members with the same full name: read word by word, so it is asked
     const first = new Set(); // "key|id": the word a member is called by (the first word of a name or spelling)
     for (const m of members) {
       // "Kamla Devi" is also reachable as "Kamla": speech arrives one word at a time.
       const names = [m.name, ...Object.values(m.names || {}), ...(m.aliases || [])].filter(Boolean).map((n) => cleanName(n) || n);
-      for (const n of names) { const k = normalizeText(n); if (k.includes(' ')) full.set(k, m.id); }
+      for (const n of names) {
+        const k = normalizeText(n);
+        if (!k.includes(' ')) continue;
+        if (full.has(k) && full.get(k) !== m.id) fullShared.add(k);
+        else full.set(k, m.id);
+      }
       for (const n of names) { const w = normalizeWord(n).split(/\s+/).filter(Boolean)[0]; if (w) first.add(w + '|' + m.id); }
       const words = names.flatMap((n) => normalizeWord(n).split(/\s+/)).filter((w) => w.length >= 2 && !FILLER_SET.has(w));
       const spellings = [...names, ...words];
@@ -448,6 +514,7 @@
         all.push({ key, stem: stem(key), pkey: phoneticKey(key), skel: outline(key), rlen: romanize(key).length, id: m.id });
       }
     }
+    for (const k of fullShared) full.delete(k);
     return { exact, all, full, ambiguous, first };
   }
 
@@ -490,20 +557,34 @@
       }
       if (pbest) return { id: pbest.id, fuzzy: false, key: pbest.key };
     }
-    let near = null;
     // A near miss must at least start with the same sound: "Rekla" is Rekha, but "Sita" is not Geeta.
+    // Each member's closest spelling is kept; how much of the start of the word it shares breaks a tie.
+    const lead = (a, b) => { let n = 0; while (n < a.length && n < b.length && a[n] === b[n]) n++; return n; };
+    const nearest = new Map(); // id -> { d, lead, key }
+    const offer = (id, d, key, l) => {
+      const cur = nearest.get(id);
+      if (!cur || d < cur.d || (d === cur.d && l > cur.lead)) nearest.set(id, { d, lead: l, key });
+    };
     for (const { key, pkey, id } of index.all) {
       if (key[0] !== token[0] && (!pkey || pkey[0] !== pk[0])) continue;
+      const l = Math.max(lead(token, key), pkey ? lead(pk, pkey) : 0);
       if (token.length >= 4 && Math.abs(key.length - token.length) <= 1) {
         const d = levenshtein(token, key);
-        if (d <= 1 && (!near || d < near.d)) near = { id, d, key };
+        if (d <= 1) offer(id, d, key, l);
       }
       if (pk.length >= 4 && pkey) {
         const d = levenshtein(pk, pkey);
-        if (d <= (pk.length >= 6 ? 2 : 1) && (!near || d < near.d)) near = { id, d, key };
+        if (d <= (pk.length >= 6 ? 2 : 1)) offer(id, d, key, l);
       }
     }
-    return near ? { id: near.id, fuzzy: true, key: near.key } : null;
+    if (!nearest.size) return null;
+    // "Savita" is as far from Sunita as from Savitri, but shares "savit" with Savitri: hers. When two members
+    // are just as near and neither shares clearly more of the start, it is asked about, never guessed.
+    const ranked = [...nearest.entries()].map(([id, x]) => ({ id, ...x })).sort((a, b) => a.d - b.d || b.lead - a.lead);
+    const top = ranked[0];
+    const rivals = ranked.filter((x) => x.id !== top.id && x.d === top.d && x.lead > top.lead - 2);
+    if (rivals.length) return { ambiguous: [top.id, ...rivals.map((x) => x.id)] };
+    return { id: top.id, fuzzy: true, key: top.key };
   }
 
   // ---------- numbers ----------
@@ -524,12 +605,27 @@
     let j = i;
     let consumed = false;
     let lastMult = 0;
-    while (j < tokens.length && isNumberToken(tokens[j])) {
+    const usedMult = new Set(); // "paanch sau paanch sau" is one amount said twice, not 50,500
+    // "five hundred and twenty": an English "and" after a hundred or thousand word, before a smaller
+    // number word, is inside one amount (520), not between two. "do sau aur teen sau" stays two.
+    // Only English "and": in a meeting "paanch sau aur bees byaaj" is a 500 kist and 20 interest far more
+    // often than ₹520 interest, so "aur" and the other Indian "and" words never join; the 500 is asked about.
+    const andJoins = (k) => {
+      if (tokens[k] !== 'and' || !lastMult || !(tokens[k - 1] in MULT_N)) return false;
+      let n = k + 1;
+      if (n >= tokens.length || /^\d/.test(tokens[n]) || !isNumberToken(tokens[n])) return false;
+      for (; n < tokens.length && isNumberToken(tokens[n]); n++) if (tokens[n] in MULT_N && MULT_N[tokens[n]] >= lastMult) return false;
+      return true;
+    };
+    while (j < tokens.length && (isNumberToken(tokens[j]) || (consumed && andJoins(j)))) {
+      if (!isNumberToken(tokens[j])) { j++; continue; }
       const tok = tokens[j];
       if (tok in MOD_N) {
         modifier = MOD_N[tok];
       } else if (tok in MULT_N) {
         const m = MULT_N[tok];
+        if (m >= 100 && usedMult.has(m)) break;
+        usedMult.add(m);
         if (lastMult && m <= lastMult && current === 0 && total === 0) break;
         if (lastMult && m <= lastMult && consumed && /^\D/.test(tokens[j - 1]) && (tokens[j - 1] in MULT_N)) break;
         if (current === 0) { current = 1 + modifier; modifier = 0; } // "sava sau" = 125
@@ -552,10 +648,14 @@
         const prevTok = tokens[j - 1];
         const tensThenOnes = consumed && !/^\d/.test(tok) && !/^\d/.test(prevTok) && !(prevTok in MULT_N) && !(prevTok in FRAC_N)
           && current % 10 === 0 && current % 100 >= 20 && v >= 1 && v <= 9 && Number.isInteger(v);
+        const afterAnd = AND_SET.has(prevTok); // "sau aur bees": joined by andJoins above
         // "500 20" or "bees bees" are two separate amounts: a digit string never joins
         // the previous number, and a word joins only after a round hundred ("paanch sau pachaas").
         // ...but "2 hazaar 5 sau" is one amount: a smaller number right after "hazaar" or "sau" joins it.
-        if (consumed && !tensThenOnes && !(lastMult && v < lastMult) && (/^\d/.test(tok) || current % 100 !== 0)) break;
+        if (consumed && !tensThenOnes && !afterAnd && !(lastMult && v < lastMult) && (/^\d/.test(tok) || current % 100 !== 0)) break;
+        // "ek hazaar ek hazaar": the second "ek" starts the same amount again.
+        const after = tokens[j + 1];
+        if (consumed && after in MULT_N && MULT_N[after] >= 100 && usedMult.has(MULT_N[after])) break;
         lastMult = 0;
         if (modifier) {
           // "saade teen" is 3.5, but "সাড়ে তিনশো" (one word for 300) is 350: the half is of the word's own place.
@@ -736,10 +836,23 @@
           continue;
         }
         const { value, next } = readNumber(tokens, i);
+        // "50 paise": less than a rupee, and the books are kept in whole rupees. Left out and said so,
+        // never read as 50 rupees.
+        if (PAISE_SET.has(tokens[next])) { out.paise = true; i = next; continue; }
+        // Over ₹10 crore is no self-help group's entry (the server refuses the whole ledger past ₹100 crore):
+        // a misheard run of digits is asked about, never recorded.
+        if (value > 1e8) { out.push({ kind: 'unclear', raw: tokens.slice(i, next).join(' ') }); i = next - 1; continue; }
         out.push({ kind: 'num', value, paise: readNumber(tokens, i).paise, raw: tokens.slice(i, next).join(' ') });
         i = next - 1;
         continue;
       }
+      const spelled3 = tokens.slice(i, i + 3).join(' ');
+      const spelled2 = tokens.slice(i, i + 2).join(' ');
+      if (FUND_SPELLED_N.has(spelled3)) { out.push({ kind: 'src', source: FUND_SPELLED_N.get(spelled3), raw: spelled3 }); i += 2; continue; }
+      if (FUND_SPELLED_N.has(spelled2)) { out.push({ kind: 'src', source: FUND_SPELLED_N.get(spelled2), raw: spelled2 }); i += 1; continue; }
+      if (fundSource(tok) && !index.full.has(tok)) { out.push({ kind: 'src', source: fundSource(tok), raw: tok }); continue; }
+      // "loan mila", "मिला": received, never a fuzzy guess at a name ("mila" sounds like Meena)
+      if (RECEIVED_SET.has(tok) && !CAME_SET.has(tok) && !index.full.has(tok)) { out.push({ kind: 'recv', raw: tok }); continue; }
       if (nextTok && index.full.has(tok + ' ' + nextTok)) {
         out.push({ kind: 'name', id: index.full.get(tok + ' ' + nextTok), fuzzy: false, raw: tok + ' ' + nextTok });
         i++;
@@ -843,12 +956,17 @@
     return null;
   }
   function parse(text, members) {
-    const result = { command: null, entries: [], attendance: [], issues: [], fuzzy: [], unknown: [], exclude: [] };
+    const result = { command: null, entries: [], attendance: [], issues: [], fuzzy: [], unknown: [], exclude: [], funds: [] };
     if (!text || !String(text).trim()) {
       result.issues.push({ kind: 'empty' });
       return result;
     }
-    const items = classify(text, buildNameIndex(members));
+    const index = buildNameIndex(members);
+    const items = classify(text, index);
+    // "Sunita, Rekha 100 bachat": a comma straight between two names makes them a list said on purpose
+    const isName = (w) => { const k = normalizeText(w); const hit = k && !k.includes(' ') ? matchName(k, index) : null; return Boolean(hit && (hit.id || hit.ambiguous)); };
+    const rawWords = String(text).replace(/([,،、])(?=\S)/g, '$1 ').split(/\s+/).filter(Boolean);
+    const commaList = rawWords.some((w, i) => /[,،、]$/.test(w) && rawWords[i + 1] && isName(w) && isName(rawWords[i + 1]));
     // A question about one member, with no amount in it, is answered and nothing is recorded.
     // Checked before the commands, so "रेखा का हिसाब बताओ" is Rekha's balance, not the group summary.
     const named = items.find((x) => x.kind === 'name');
@@ -871,6 +989,12 @@
     }
     const hasAmount = items.some((x) => x.kind === 'num');
     const command = hasAmount ? null : detectCommand(text); // commands never carry an amount
+    if (command === 'dues' && named && !items.some((x) => x.kind === 'all')) {
+      // "Rekha overdue", "Rekha ki kist baaki": about Rekha alone, so her balance with what she owes today
+      result.command = 'balance';
+      result.memberId = named.id;
+      return result;
+    }
     if (command) {
       result.command = command;
       return result;
@@ -888,7 +1012,57 @@
       });
     }
     if (items.some((x) => x.kind === 'minus')) { result.issues.push({ kind: 'negative' }); return result; }
-    result.paise = items.some((x) => x.kind === 'num' && x.paise);
+    result.paise = Boolean(items.paise) || items.some((x) => x.kind === 'num' && x.paise);
+    // The group's own money: a source is named and no member is. Each amount goes to the source named
+    // last before it (or the first one, in "5000 kist bank ko"), never to a member.
+    // "রেখা এসেছে", "రేఖ వచ్చింది": "came" is also "money came" ("RF 15000 এসেছে"). With a member named and
+    // no fund, it is her attendance.
+    if (!items.some((x) => x.kind === 'src') && items.some((x) => x.kind === 'name')) {
+      for (const x of items) if (x.kind === 'recv' && PRESENT_SET.has(x.raw)) { x.kind = 'att'; x.present = true; }
+    }
+    // "Rekha bank gayi thi, 500 bachat": with a member named, a fund word with no amount or fund word next to it
+    // was said in passing (where she went, where money came from) and is not the group's own money.
+    if (items.some((x) => x.kind === 'name' || x.kind === 'ambiguous' || x.kind === 'all')) {
+      // An amount next to a member-only word ("500 bachat", "jurmana 50") is hers, not the fund's.
+      const OWN = (x) => x && x.kind === 'kw' && ['saving', 'fine', 'withdraw'].includes(x.type);
+      const FUNDY = (x, k) => x && (x.kind === 'recv' || x.kind === 'mix' || (x.kind === 'kw' && ['loan', 'repay', 'interest'].includes(x.type))
+        || (x.kind === 'num' && !OWN(items[k + 1]) && !OWN(items[k - 1])));
+      // "Sunita ne bank se 2000 nikale": money taken out with the bank named is most likely the group's money
+      // drawn from its account, not her savings. Unless her savings are named, the bank is not in passing: ask.
+      const takenOut = items.some((x) => x.kind === 'kw' && x.type === 'withdraw') && !items.some((x) => x.kind === 'kw' && x.type === 'saving');
+      items.forEach((x, i) => {
+        if (x.kind !== 'src') return;
+        let near = takenOut;
+        for (const dir of [-1, 1]) {
+          for (let k = i + dir, n = 0; k >= 0 && k < items.length && n < 2; k += dir, n++) {
+            if (['name', 'ambiguous', 'all'].includes(items[k].kind)) break;
+            if (FUNDY(items[k], k)) near = true;
+          }
+        }
+        if (!near) x.kind = 'skip';
+      });
+    }
+    const firstSrc = items.find((x) => x.kind === 'src');
+    const fundMode = Boolean(firstSrc) && !items.some((x) => x.kind === 'name' || x.kind === 'ambiguous' || x.kind === 'all');
+    if (firstSrc && !fundMode && items.some((x) => x.kind === 'num')) {
+      result.issues.push({ kind: 'fund_mixed', source: firstSrc.source });
+      return result;
+    }
+    const received = fundMode && words.some((w) => RECEIVED_SET.has(w));
+    let source = firstSrc ? firstSrc.source : null;
+    const FUND_KIND = { loan: 'in', repay: 'repay', interest: 'interest' };
+    const fund = (type, amount) => {
+      if (!(amount > 0)) { result.issues.push({ kind: 'no_amount', type }); return; }
+      const kind = type === null ? (received ? 'in' : null) : mixed ? null : FUND_KIND[type];
+      if (kind) result.funds.push({ source, kind, amount });
+      else result.issues.push({ kind: 'fund_no_kind', source, amount });
+    };
+    if (fundMode) {
+      // "bank kist jama ki": a saving or fine word next to a repayment word only says it was paid
+      const hasOwn = items.some((x) => x.kind === 'kw' && FUND_KIND[x.type]);
+      for (const x of items) if (x.kind === 'kw' && !FUND_KIND[x.type] && hasOwn) x.kind = 'skip';
+      for (const x of items) if (x.kind === 'att' || x.kind === 'weak') x.kind = 'skip'; // "aaya", "bhara" say how, not who
+    }
     // "loan 500 wapas", "loan chukaya": the loan is what is being repaid, not a new loan.
     // "bachat 500 wapas", "bachat nikali": the savings are being paid out.
     // Only when the word names what the next amount is for: in "2000 loan 500 kist" the loan has its own amount.
@@ -931,14 +1105,16 @@
     const one = () => (targets.length === 1 ? targets[0] : null);
     // A new name ends any correction of the last name's entry ("Sunita 500 bachat nahi Rekha 600": the
     // "nahi" stays unplaced, so the sentence is asked about instead of guessed).
-    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; adjacent = false; correcting = false; };
+    const setTargets = (list) => { if (curEmits.length) prevEmits = curEmits; curEmits = []; targets = list; adjacent = false; adjAsk = null; correcting = false; };
 
     let correcting = false;
     let unclear = false; // an amount Baithak could not read ("solah sau"): asked about
     let adjacent = false; // "Sunita Rekha ko 500 loan": names in a row with no "aur" between them
+    let adjAsk = null; // the question asked about those names, which collects their amounts
     let correctingPending = false;
     let corrected = null;
     const emit = (type, amount, raw) => {
+      if (fundMode) { fund(type, amount); used = true; return; }
       if (!(amount > 0)) { result.issues.push({ kind: 'no_amount', memberId: one(), type }); used = true; return; } // "Sunita 0 bachat"
       if (!targets.length) {
         if (!sawAmbiguous) result.issues.push({ kind: 'no_name', type, amount, raw });
@@ -947,8 +1123,17 @@
           if (amb) (amb.pending = amb.pending || []).push({ type, amount });
         }
       }
-      else if (adjacent && targets.length > 1 && (type === 'loan' || type === 'withdraw')) {
+      else if (adjacent && targets.length === 2 && !commaList) {
+        // "Anita Sunita 500 bachat": just two names with nothing between them is how speech changing its mind
+        // about one name arrives (the phone's first guess, then the corrected one), so the money is never given
+        // to both. Asked which member it was; the amounts wait for the tap. For both, "Anita aur Sunita".
+        // A longer list ("Sunita Meena Geeta 100 bachat") or names with commas is said on purpose.
+        if (!adjAsk) { adjAsk = { kind: 'ambiguous', adjacent: true, ids: targets.slice(), raw: '', pending: [] }; result.issues.push(adjAsk); }
+        adjAsk.pending.push({ type, amount });
+      }
+      else if (((adjacent && targets.length > 1) || targets[0] === 'ALL') && (type === 'loan' || type === 'withdraw')) {
         // Money going out is never shared out on a guess: each name is said with its own amount.
+        // "sab 500 loan" too: a misheard "sab" must not lend to the whole group.
         result.issues.push({ kind: 'multi_out', ids: targets.slice(), type, amount });
       } else for (const t of targets) result.entries.push(mixed && type === 'repay' ? { memberId: t, type, amount, withInterest: true } : { memberId: t, type, amount });
       for (const d of deferred.splice(0)) for (const t of d.targets) result.entries.push({ memberId: t, type, amount: d.num.value });
@@ -956,6 +1141,7 @@
       used = true;
     };
     const flushNumber = () => {
+      if (pendingNum && fundMode) { fund(null, pendingNum.value); pendingNum = null; return; }
       if (pendingNum) {
         result.issues.push({ kind: 'no_type', memberId: one(), amount: pendingNum.value, raw: pendingNum.raw });
         pendingNum = null;
@@ -1020,9 +1206,15 @@
           result.negated = true;
           if (pendingNum && !pendingKw) correctingPending = true; // "Rekha 500 nahi 600 kist": 600 replaces 500
           else if (curEmits.length) correcting = true; // a number after "nahi" may correct the entry
+          else if (fundMode && result.funds.length) correcting = 'fund'; // "bank kist 5000 nahi 4000"
           break;
         case 'weak':
           if (pendingNum && !pendingKw && !pendingNum.beforeAnd) { emit('repay', pendingNum.value, pendingNum.raw); pendingNum = null; }
+          break;
+        case 'src':
+          source = item.source;
+          break;
+        case 'recv':
           break;
         case 'mix':
         case 'date':
@@ -1040,6 +1232,12 @@
           if (correctingPending) {
             pendingNum = item;
             correctingPending = false;
+            result.negated = false;
+            break;
+          }
+          if (correcting === 'fund') { // "bank kist 5000 nahi 4000": the group's last amount is replaced
+            result.funds[result.funds.length - 1].amount = item.value;
+            correcting = false;
             result.negated = false;
             break;
           }
@@ -1138,10 +1336,27 @@
       result.negated = false;
     }
     // "Sunita 100 bachat nahi": a "not" the parser cannot place cancels the sentence instead of guessing
-    if (result.negated && (result.entries.length || result.attendance.length)) {
+    // "bank kist 5000 nahi 4000" too: a bank or fund entry is cancelled and asked about, never saved at 5000
+    if (result.negated && (result.entries.length || result.attendance.length || (result.funds && result.funds.length))) {
       result.entries = [];
       result.attendance = [];
+      if (result.funds) result.funds = [];
+      result.issues = result.issues.filter((i) => !String(i.kind).startsWith('fund_'));
       result.issues.push({ kind: 'negated' });
+    }
+    // "Rekha 500 kist UPI se", "online diye", "GPay kiya": paid into the group's bank account, not the cash box
+    const paidUpi = result.unknown.filter((w) => UPI_SET.has(normalizeWord(w)));
+    if (paidUpi.length && result.entries.length) {
+      const paidCash = result.unknown.filter((w) => CASH_SET.has(normalizeWord(w)));
+      result.unknown = result.unknown.filter((w) => !paidUpi.includes(w) && !paidCash.includes(w));
+      // "Sunita 100 bachat, Rekha 500 kist UPI se" or "... UPI se aur 100 bachat cash": which part went by UPI is
+      // not clear, and marking all of it UPI would leave the cash count wrong. Nothing is saved; it is asked.
+      const people = new Set(result.entries.map((e) => e.memberId));
+      if (paidCash.length || people.size > 1) {
+        result.entries = [];
+        result.attendance = [];
+        result.issues.push({ kind: 'upi_mixed' });
+      } else result.mode = 'upi';
     }
     return result;
   }
@@ -1198,7 +1413,26 @@
     return tokens.some((w) => yes.has(w)) ? 'yes' : null;
   }
 
-  const api = { parse, findMember, amountOf, yesNo, normalizeText, normalizeWord, readNumber, levenshtein, romanize, phoneticKey, cleanName, KEYWORDS };
+  // "nahi, byaaj 40 tha", "galat, 400": a no-word at the start, then what it should have been. Answers
+  // "Is this right?" with a correction. Returns the rest of the sentence, or null.
+  // "Sunita nahi aayi" (absent) does not start with the no-word, so it is not a correction.
+  const SAHI = new Set(['sahi', 'सही', 'theek', 'ठीक']);
+  function correction(text) {
+    if (!yesNoSets) yesNoSets = { yes: wordSet(YES_WORDS), no: wordSet(NO_WORDS), filler: wordSet(FILLER_WORDS) };
+    const tokens = normalizeText(text).split(' ').filter(Boolean);
+    let k = 0;
+    let sawNo = false;
+    // "nahi", "galat hai", "sahi nahi", "nahi ji": no-words, with "sahi" or fillers around them
+    while (k < tokens.length && k < 4 && (yesNoSets.no.has(tokens[k]) || yesNoSets.filler.has(tokens[k]) || SAHI.has(tokens[k]))) {
+      if (yesNoSets.no.has(tokens[k])) sawNo = true;
+      k++;
+    }
+    if (!sawNo || k >= tokens.length) return null;
+    const rest = tokens.slice(k).join(' ');
+    return /\d|\S/.test(rest) ? rest : null;
+  }
+
+  const api = { parse, findMember, amountOf, yesNo, correction, normalizeText, normalizeWord, readNumber, levenshtein, romanize, phoneticKey, cleanName, KEYWORDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

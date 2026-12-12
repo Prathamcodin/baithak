@@ -91,7 +91,7 @@ const JSON_TYPE = { 'Content-Type': 'application/json' };
 
 // A Baithak server on a free port, with nothing taken from the environment unless a test asks for it.
 async function start(opts) {
-  const o = { pin: '', allowedHosts: [], trustProxy: false, wisprKey: '', smsKey: '', smsUrl: '', ...opts };
+  const o = { pin: '', allowedHosts: [], trustProxy: false, wisprKey: '', smsKey: '', smsUrl: '', googleKey: '', geminiKey: '', googleAccount: null, ...opts };
   const store = o.store || openStore(tempDir());
   const server = createServer({ ...o, store });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -111,8 +111,8 @@ async function fakeService(reply) {
     req.on('end', () => {
       let body = null;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { /* not JSON */ }
-      seen.push({ auth: req.headers.authorization, body });
-      const [status, data] = reply(body, seen.length);
+      seen.push({ auth: req.headers.authorization, key: req.headers['api-subscription-key'], goog: req.headers['x-goog-api-key'], path: req.url, raw: Buffer.concat(chunks).toString('latin1'), body });
+      const [status, data] = reply(body, seen.length, req.url);
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
     });

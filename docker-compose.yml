@@ -9,15 +9,30 @@ services:
       # Optional. The app starts and works fully without these.
       - SMS_API_KEY=${SMS_API_KEY:-}
       - SMS_API_URL=${SMS_API_URL:-}
-      - ACCESS_PIN=${ACCESS_PIN:-}
+      # Required: the server is reachable from the network, so the ledger needs a PIN (8+ characters).
+      - ACCESS_PIN=${ACCESS_PIN:?Set ACCESS_PIN (8 or more characters) in .env next to docker-compose.yml}
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
       - TRUST_PROXY=${TRUST_PROXY:-}
       - WISPR_API_KEY=${WISPR_API_KEY:-}
       - WISPR_DAILY_LIMIT=${WISPR_DAILY_LIMIT:-}
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - SARVAM_DAILY_LIMIT=${SARVAM_DAILY_LIMIT:-}
+      - SARVAM_DAILY_CHARS=${SARVAM_DAILY_CHARS:-}
+      - SPEECH_OFF=${SPEECH_OFF:-}
+      - SPEECH_ORDER=${SPEECH_ORDER:-}
+      - VOICE_ORDER=${VOICE_ORDER:-}
+      # Optional: the passbook signing key (64 hex characters). Set it if the data folder may be wiped,
+      # so passbooks already sent keep showing as checked. Without it a key is made in the data folder.
+      - PASSBOOK_KEY=${PASSBOOK_KEY:-}
     volumes:
       # The SQLite ledger survives restarts and rebuilds.
       - baithak-data:/app/data
     restart: unless-stopped
+    # The app needs no special rights: drop them all, and never gain new ones.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   baithak-data:

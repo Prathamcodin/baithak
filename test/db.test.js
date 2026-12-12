@@ -86,7 +86,7 @@ test('http: state API saves, refuses stale saves and serves the app', async () =
   const put = (baseRev, state) => fetch(base + '/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev, state }) });
   try {
     let r = await fetch(base + '/api/state');
-    assert.deepEqual(await r.json(), { rev: 0, updatedAt: '', state: null, sigs: {}, storage: 'sqlite' });
+    assert.deepEqual(await r.json(), { rev: 0, updatedAt: '', state: null, sigs: {}, storage: 'sqlite' }, 'no PIN: no signing key');
     r = await put(0, sampleState());
     assert.equal(r.status, 200);
     assert.equal((await r.json()).rev, 1);
@@ -220,4 +220,110 @@ test('http: /api/stt sends the audio to Wispr Flow with the members as dictionar
   } finally {
     server.close(); off.close(); fake.close(); store.close();
   }
+});
+
+test('http: an oversized save is answered with 413, not a dropped connection', async () => {
+  const store = openStore(tempDir());
+  const server = createServer({ store });
+  await new Promise((r) => server.listen(0, r));
+  try {
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/api/state`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(13 * 1024 * 1024) /* over MAX_BODY (12 MB) */ });
+    assert.equal(r.status, 413);
+  } finally {
+    server.close();
+    store.close();
+  }
+});
+
+test('http: a request with a NUL byte in the path is refused, and the server keeps running', async () => {
+  const store = openStore(tempDir());
+  const server = createServer({ store });
+  await new Promise((r) => server.listen(0, r));
+  const port = server.address().port;
+  const http = require('http');
+  const get = (p) => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path: p }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject));
+  try {
+    assert.equal(await get('/%00'), 400);
+    assert.equal(await get('/'), 200, 'still answering');
+  } finally {
+    server.close();
+    store.close();
+  }
+});
+
+test('review 5: a member with savings or a loan below zero is refused', () => {
+  for (const field of ['savings', 'loan']) {
+    const s = sampleState();
+    s.group.members[0][field] = -5000;
+    assert.throws(() => normalize(s), /below zero/, field);
+  }
+});
+
+for (const kind of ['sqlite', 'json']) {
+  test(`${kind}: a save can never drop closed meetings, except Start over, which keeps a copy first`, () => {
+    const fs = require('fs');
+    const dir = tempDir();
+    const store = openStore(dir, { kind });
+    const full = sampleState();
+    assert.ok(full.history.length > 0);
+    const first = store.write(0, full);
+    assert.equal(first.ok, true);
+    // An old or broken copy of the app sends the ledger without its past meetings.
+    assert.throws(() => store.write(first.rev, { ...full, history: [] }), /Refusing to delete closed meetings/);
+    assert.throws(() => store.write(first.rev, { ...full, history: full.history.slice(1) }, { allowDrop: true }), /Refusing/, 'only an empty history, as Start over sends');
+    assert.equal(store.read().state.history.length, full.history.length, 'nothing was lost');
+    // Start over: allowed, and the old ledger is kept aside.
+    const reset = store.write(first.rev, { ...full, onboarded: false, group: { ...full.group, members: [] }, meeting: { ...full.meeting, batches: [] }, history: [] }, { allowDrop: true });
+    assert.equal(reset.ok, true);
+    assert.equal(store.read().state.history.length, 0);
+    const kept = fs.readdirSync(path.join(dir, 'backups')).filter((f) => f.startsWith('before-reset-'));
+    assert.equal(kept.length, 1);
+    store.close();
+  });
+}
+
+for (const kind of ['sqlite', 'json']) {
+  test(`${kind}: the group UPI ID, the large-amount limit and UPI sentences are kept; a bad UPI ID is not`, () => {
+    const store = openStore(tempDir(), { kind });
+    const st = sampleState();
+    st.group.upi = 'jaimaa.shg@sbi';
+    st.group.bigAmount = 8000;
+    st.meeting.batches[0].mode = 'upi';
+    assert.equal(store.write(0, st).ok, true);
+    const back = store.read().state;
+    assert.equal(back.group.upi, 'jaimaa.shg@sbi');
+    assert.equal(back.group.bigAmount, 8000);
+    assert.equal(back.meeting.batches[0].mode, 'upi');
+    const bad = sampleState();
+    bad.group.upi = 'javascript:alert(1)';
+    bad.group.bigAmount = -5;
+    const n = normalize(bad);
+    assert.equal(n.group.upi, '');
+    assert.ok(n.group.bigAmount === undefined || n.group.bigAmount >= 0);
+    // An older app that does not know these fields does not wipe them.
+    const old = sampleState();
+    delete old.group.upi;
+    delete old.group.bigAmount;
+    assert.equal(store.write(1, old).ok, true);
+    assert.equal(store.read().state.group.upi, 'jaimaa.shg@sbi');
+    assert.equal(store.read().state.group.bigAmount, 8000);
+    store.close();
+  });
+}
+
+test('backups: the first copy, the ten newest and 30 days are kept, so starting over again and again cannot wipe them', () => {
+  const { backupsToRemove } = require('../db.js');
+  const day = 86400000;
+  const now = 1000 * day;
+  const at = (n, t) => ({ f: `before-reset-${n}.db`, t });
+  // A good copy from long ago, one from 40 days ago, then 20 Start overs in one afternoon.
+  const files = [at('first', now - 400 * day), at('old', now - 40 * day), ...Array.from({ length: 20 }, (_, i) => at(`spam${i}`, now - 3600000 + i * 1000))];
+  const gone = backupsToRemove(files, now);
+  assert.ok(!gone.includes('before-reset-first.db'), 'the very first copy is never removed');
+  assert.ok(gone.includes('before-reset-old.db'), 'older than 30 days and not among the newest ten: removed');
+  assert.equal(gone.length, 1, 'every copy from the last 30 days stays');
+  // A flood of 150 in a month keeps the first, and at most 100 of the month.
+  const flood = [at('first', now - 400 * day), ...Array.from({ length: 150 }, (_, i) => at(`f${i}`, now - i * 1000))];
+  assert.equal(flood.length - backupsToRemove(flood, now).length, 101);
+  assert.deepEqual(backupsToRemove([], now), []);
 });

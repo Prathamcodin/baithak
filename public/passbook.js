@@ -40,10 +40,14 @@
       e, s: Math.max(0, Math.round(row.savingsAfter || 0)), o: Math.max(0, Math.round(row.loanAfter || 0)), k: seal || '' };
   }
   const encode = (d) => toB64url(JSON.stringify(d));
+  // "#<data>" or "#<data>.<signature>"; the signature is kept as d.sig for the check with the server.
   function decode(text) {
     try {
-      const d = JSON.parse(fromB64url(String(text || '').replace(/^#/, '')));
-      return valid(d) ? d : null;
+      const [payload, sig] = String(text || '').replace(/^#/, '').split('.');
+      const d = JSON.parse(fromB64url(payload));
+      if (!valid(d)) return null;
+      if (sig && /^[0-9a-f]{32}$/.test(sig)) Object.defineProperty(d, 'sig', { value: { payload, sig } }); // not part of the data
+      return d;
     } catch (e) {
       return null;
     }
@@ -66,8 +70,30 @@
     const I = root.BaithakI18n;
     const $ = (id) => document.getElementById(id);
     const d = decode(location.hash);
-    if (!d) { $('pbBody').textContent = I.t('hi', 'pb_bad') + ' · ' + I.t('en', 'pb_bad'); $('pbListen').hidden = true; return; }
+    if (!d) { $('pbBody').textContent = I.t('hi', 'pb_bad') + ' · ' + I.t('en', 'pb_bad'); $('pbListen').hidden = true; $('pbWrong').hidden = true; return; }
     let lang = d.l;
+    // Checked with the group's book on the server: 'ok', 'bad' (made up or changed), or 'none' (no signature,
+    // or the server cannot be reached). Never shown as genuine unless the server said so.
+    let check = d.sig ? 'wait' : 'none';
+    let latest = ''; // 'old': genuine, but the group has met since
+    const showCheck = () => {
+      const el = $('pbCheck');
+      el.className = 'pb-check ' + check;
+      el.textContent = check === 'old'
+        ? I.noteText(lang, { code: 'pb_check_old', p: { date: latest } }, { members: [] })
+        : I.t(lang, { wait: 'pb_checking', ok: 'pb_check_ok', bad: 'pb_check_bad', none: 'pb_check_none' }[check]);
+      $('pbCard').classList.toggle('forged', check === 'bad');
+    };
+    if (d.sig) {
+      fetch('api/passbook/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p: d.sig.payload, s: d.sig.sig }) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          check = j && j.ok === true ? 'ok' : j && j.ok === false ? 'bad' : 'none';
+          if (check === 'ok' && typeof j.latest === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.latest) && j.latest > d.d) { check = 'old'; latest = j.latest; }
+          showCheck();
+        })
+        .catch(() => { check = 'none'; showCheck(); });
+    }
     const show = () => {
       document.documentElement.lang = lang;
       document.title = I.t(lang, 'pb_title') + ' · ' + (d.m.names && d.m.names[lang] ? d.m.names[lang] : d.m.name);
@@ -77,8 +103,15 @@
       body.textContent = '';
       for (const line of sentences(I, d, lang, false)) { const p = document.createElement('p'); p.textContent = line; body.appendChild(p); }
       if (d.k) { const s = document.createElement('p'); s.className = 'pb-small'; s.textContent = I.t(lang, 'pb_seal_note'); body.appendChild(s); }
+      showCheck();
       $('pbListen').textContent = '🔊 ' + I.t(lang, 'pb_listen');
       $('pbVoice').textContent = '';
+      // "This is wrong": WhatsApp opens with a message in her language and this passbook's link, for the
+      // chat it came from. No number is in the link, so it never goes anywhere she did not pick.
+      const who = d.m.names && d.m.names[lang] ? d.m.names[lang] : d.m.name;
+      const msg = I.t(lang, 'pb_wrong_msg', { name: who, date: d.d }) + '\n' + location.href;
+      $('pbWrong').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+      $('pbWrong').textContent = '✗ ' + I.t(lang, 'pb_wrong');
       for (const b of document.querySelectorAll('[data-pb-lang]')) b.classList.toggle('on', b.dataset.pbLang === lang);
     };
     const langs = $('pbLangs');
@@ -93,14 +126,20 @@
     $('pbListen').onclick = () => {
       if (!('speechSynthesis' in window)) { $('pbVoice').textContent = I.t(lang, 'voice_missing', { lang: I.langInfo(lang).native }); return; }
       const code = I.langInfo(lang).speech;
-      const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-').toLowerCase() === code.toLowerCase())
-        || speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
+      let chosen = {};
+      try { chosen = JSON.parse(localStorage.getItem('baithak.voice')) || {}; } catch (e) { chosen = {}; }
+      const voice = I.pickVoice(speechSynthesis.getVoices(), lang, chosen[lang]); // the same voice as the app on this phone
       if (!voice && speechSynthesis.getVoices().length) $('pbVoice').textContent = I.t(lang, 'voice_missing', { lang: I.langInfo(lang).native });
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(sentences(I, d, lang, true).join(' '));
+      // A member who cannot read hears the warning first, before any of the numbers.
+      const warn = check === 'bad' ? [I.t(lang, 'pb_check_bad').replace(/^✗\s*/, '')]
+        : check === 'old' ? [I.noteText(lang, { code: 'pb_check_old', p: { date: latest } }, { members: [] }, true).replace(/^✓\s*/, '')]
+          : check === 'none' ? [I.t(lang, 'pb_check_none')] : []; // anyone can make an unsigned link: she hears that it was not checked
+      const u = new SpeechSynthesisUtterance(warn.concat(sentences(I, d, lang, true)).join(' '));
       u.lang = code;
       if (voice) u.voice = voice;
-      u.rate = 0.9;
+      u.rate = I.voiceTone.rate - 0.03; // a balance is read a little slower
+      u.pitch = I.voiceTone.pitch;
       speechSynthesis.speak(u);
     };
     show();

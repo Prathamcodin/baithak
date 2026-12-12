@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Baithak · pitch deck</title>
+<link rel="stylesheet" href="../../public/fonts/base.css">
+<link rel="stylesheet" href="../../public/fonts/deva.css">
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root { --bg: #fff6e4; --ink: #1d1534; --muted: #5b5370; --violet: #6c4cf1; --pink: #ff4f8b; --leaf: #17a865; --sun: #ffb72b; --card: #fff; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Anek Latin', 'Anek Devanagari', system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  .slide { width: 1280px; height: 720px; padding: 64px 80px; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; background: var(--bg); }
+  .slide:last-child { page-break-after: auto; }
+  .eyebrow { font-size: 18px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--violet); }
+  h1 { font-size: 88px; line-height: .95; font-weight: 800; letter-spacing: -.02em; }
+  h2 { font-size: 52px; line-height: 1.02; font-weight: 800; letter-spacing: -.01em; margin-top: 10px; max-width: 980px; }
+  p, li { font-size: 24px; line-height: 1.35; color: var(--muted); }
+  .lead { font-size: 30px; color: var(--ink); max-width: 900px; margin-top: 22px; }
+  .row { display: flex; gap: 40px; margin-top: 34px; min-height: 0; align-items: flex-start; }
+  .col { flex: 1; min-width: 0; }
+  .card { background: var(--card); border: 3px solid var(--ink); border-radius: 24px; box-shadow: 6px 6px 0 var(--ink); padding: 22px 26px; }
+  .card b { display: block; font-size: 26px; color: var(--ink); margin-bottom: 6px; }
+  .card p { font-size: 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 22px; }
+  .big { font-size: 64px; font-weight: 800; color: var(--ink); line-height: 1; }
+  .phone { height: 520px; border: 4px solid var(--ink); border-radius: 30px; box-shadow: 8px 8px 0 var(--ink); }
+  .quote { font-family: 'Anek Devanagari', 'Anek Latin', sans-serif; font-size: 34px; font-weight: 700; color: var(--ink); background: var(--sun); border: 3px solid var(--ink); border-radius: 22px; padding: 18px 26px; box-shadow: 6px 6px 0 var(--ink); display: inline-block; margin-top: 30px; }
+  .flow { display: flex; align-items: center; gap: 14px; margin-top: 40px; }
+  .flow .card { flex: 1; text-align: center; padding: 20px 14px; }
+  .flow .card b { font-size: 22px; }
+  .flow .card p { font-size: 17px; }
+  .arrow { font-size: 34px; font-weight: 800; }
+  .blob { position: absolute; border-radius: 50%; }
+  table { border-collapse: collapse; width: 100%; margin-top: 26px; font-size: 22px; }
+  th, td { text-align: left; padding: 14px 16px; border-bottom: 2px solid #e6dcc7; vertical-align: top; }
+  th { font-size: 18px; text-transform: uppercase; letter-spacing: .06em; color: var(--violet); }
+  td:first-child { font-weight: 700; color: var(--ink); }
+  .foot { position: absolute; left: 80px; bottom: 30px; font-size: 16px; color: var(--muted); }
+  .num { position: absolute; right: 80px; bottom: 30px; font-size: 16px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<section class="slide" style="background: var(--violet); color: #fff;">
+  <div class="blob" style="width:520px;height:520px;background:var(--sun);right:-140px;top:-160px;"></div>
+  <div class="blob" style="width:260px;height:260px;background:var(--pink);right:-60px;bottom:-110px;"></div>
+  <div class="eyebrow" style="color:#ffe7a8">India Runs on Voice · Team Lakshya</div>
+  <h1 style="margin-top:40px;color:#fff">Baithak<br>बैठक</h1>
+  <p class="lead" style="color:#fff">The bookkeeper of a women's savings group speaks the meeting in her own language. The ledger writes itself, checks itself, and reads every balance back aloud.</p>
+  <div class="quote" style="margin-top:auto; align-self:flex-start; position:relative;">"Sunita 100 bachat. Rekha 500 kist, 60 byaaj."</div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">The problem</div>
+  <h2>About 10 crore women keep their savings in self-help groups. Their books are kept in pen.</h2>
+  <div class="row">
+    <div class="col card"><b>Registers few can read</b><p>Savings, loans and interest are written by one bookkeeper. Many members cannot check their own line.</p></div>
+    <div class="col card"><b>Mistakes cost trust</b><p>A wrong interest amount, a saving not written, a cash box that does not match: each one ends in an argument.</p></div>
+    <div class="col card"><b>Typed in twice</b><p>A resource person later re-enters the register into LokOS for the mission and the bank.</p></div>
+  </div>
+  <div class="num">2</div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">The product</div>
+  <div class="row" style="margin-top:6px">
+    <div class="col">
+      <h2>Say what happened. Baithak keeps the books.</h2>
+      <ul style="margin-top:26px; padding-left:26px; display:grid; gap:12px;">
+        <li><b style="color:var(--ink)">Seven languages</b>: Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, English, and Hinglish.</li>
+        <li><b style="color:var(--ink)">Reads every entry back</b> and asks "सही है?" when it should.</li>
+        <li><b style="color:var(--ink)">Catches mistakes</b>: wrong interest, repaying more than the loan, a loan bigger than the cash.</li>
+        <li><b style="color:var(--ink)">Counts the cash box</b> at closing and names the likely missing entry.</li>
+        <li><b style="color:var(--ink)">Seals each meeting</b> and sends it on WhatsApp, so every member holds a copy.</li>
+      </ul>
+    </div>
+    <img class="phone" src="../screenshots/2-meeting-voice-entries.png" alt="A meeting by voice">
+  </div>
+  <div class="num">3</div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">How it works</div>
+  <h2>From a spoken sentence to a sealed record</h2>
+  <div class="flow">
+    <div class="card"><b>Speech</b><p>Wispr Flow, or the phone's own recogniser</p></div><div class="arrow">→</div>
+    <div class="card"><b>Parser</b><p>names in any script, number words, money words</p></div><div class="arrow">→</div>
+    <div class="card"><b>Ledger</b><p>money maths and checks</p></div><div class="arrow">→</div>
+    <div class="card"><b>Confirm</b><p>large amounts wait for a clear yes</p></div><div class="arrow">→</div>
+    <div class="card" style="background:var(--sun)"><b>Record</b><p style="color:var(--ink)">read back, synced, sealed</p></div>
+  </div>
+  <div class="grid3" style="margin-top:40px">
+    <div class="card"><b>Works offline</b><p>Installs from Chrome; entries sync when the network returns.</p></div>
+    <div class="card"><b>Two phones, one ledger</b><p>Merged with a revision check; nothing is silently overwritten.</p></div>
+    <div class="card"><b>No paid service needed</b><p>One small server with SQLite, or Docker on any machine.</p></div>
+  </div>
+  <div class="num">4</div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Safety and trust</div>
+  <div class="row" style="margin-top:6px">
+    <div class="col">
+      <h2>Built for other women's money on a shared phone</h2>
+      <div class="grid" style="margin-top:28px">
+        <div class="card"><b>Second yes</b><p>Amounts above the group's limit are kept only on a clear yes.</p></div>
+        <div class="card"><b>UPI apart</b><p>"UPI se" payments are in the bank, not the cash box. QR with the amount due.</p></div>
+        <div class="card"><b>Phone lock</b><p>PIN or fingerprint for downloads, backups and settings.</p></div>
+        <div class="card"><b>Sealed backups</b><p>One file, locked with a password (AES-GCM).</p></div>
+      </div>
+    </div>
+    <img class="phone" src="../screenshots/5-upi-qr.png" alt="UPI QR code">
+  </div>
+  <div class="num">5</div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Measured, not claimed</div>
+  <h2>Tested the way it will be used</h2>
+  <div class="grid3" style="margin-top:36px">
+    <div class="card"><div class="big">127/127</div><p style="margin-top:10px">sentences in seven languages turned into exactly the right entries, including a held-out set never tuned on</p></div>
+    <div class="card"><div class="big">12,500</div><p style="margin-top:10px">random spoken sentences in 500 simulated meetings: the books add up every time</p></div>
+    <div class="card"><div class="big">376</div><p style="margin-top:10px">automated tests: 323 unit tests and 53 in a real phone-sized browser</p></div>
+  </div>
+  <div class="card" style="margin-top:28px"><b>Real voices, in the real room</b><p>The in-app voice check reads ten cards from the group's own members and scores word error rate and whether the ledger came out right. Nothing is recorded.</p></div>
+  <div class="num">6</div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Beyond one group</div>
+  <div class="row" style="margin-top:6px">
+    <div class="col">
+      <h2>What the federation, the mission and the bank need</h2>
+      <ul style="margin-top:26px; padding-left:26px; display:grid; gap:14px;">
+        <li><b style="color:var(--ink)">NGO view</b>: every group graded the way LokOS grades them.</li>
+        <li><b style="color:var(--ink)">LokOS sheet</b>: ready to upload, no re-typing.</li>
+        <li><b style="color:var(--ink)">Bank loan file</b>: group health against the bank's five rules, with sealed records.</li>
+        <li><b style="color:var(--ink)">Voice passbooks</b>: each member hears her own balance.</li>
+      </ul>
+    </div>
+    <img class="phone" src="../screenshots/6-reports-tamil.png" alt="Reports in Tamil">
+  </div>
+  <div class="num">7</div>
+</section>
+
+<section class="slide">
+  <div class="eyebrow">Business model</div>
+  <h2>Free for every group. Paid by those who pay for bookkeeping today.</h2>
+  <table>
+    <tr><th>Payer</th><th>Why</th><th>What they get</th></tr>
+    <tr><td>State livelihood missions</td><td>they pay resource persons to keep and enter registers</td><td>registers kept at the meeting, LokOS sheet ready</td></tr>
+    <tr><td>NGOs promoting SHGs</td><td>they report group health to funders</td><td>the NGO view across all their groups</td></tr>
+    <tr><td>Banks lending to SHGs</td><td>they need clean records before a linkage loan</td><td>the bank loan file and sealed records</td></tr>
+  </table>
+  <p style="margin-top:22px">Planned: a per-group yearly fee for federations and NGOs. Running cost is one small server per federation; no per-user cloud bill.</p>
+  <div class="num">8</div>
+</section>
+
+<section class="slide" style="background: var(--ink); color:#fff;">
+  <div class="blob" style="width:420px;height:420px;background:var(--violet);right:-120px;bottom:-160px;"></div>
+  <div class="eyebrow" style="color:var(--sun)">Launch plan</div>
+  <h2 style="color:#fff">Pilot, block, district</h2>
+  <div class="grid3" style="margin-top:36px">
+    <div class="card"><b>4 weeks</b><p>Six groups in five languages through resource persons who already visit them. Voice check on day one, paper register alongside.</p></div>
+    <div class="card"><b>3 months</b><p>Every group under one block federation, with the NGO view and LokOS sheets.</p></div>
+    <div class="card"><b>Then</b><p>A district, then a state mission, once entries, cash counts and time saved hold up.</p></div>
+  </div>
+  <p class="lead" style="color:#fff; margin-top:auto;">Live: baithak-shg.vercel.app · Team Lakshya</p>
+</section>
+
+</body>
+</html>

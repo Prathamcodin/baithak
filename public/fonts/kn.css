@@ -1,0 +1,11 @@
+/* Self-hosted Google Fonts (SIL Open Font License). Served by Baithak itself, so no visitor's address goes to Google. */
+/* kannada: one variable face for headings and body text; Latin comes from base.css */
+@font-face {
+  font-family: 'Anek Kannada';
+  font-style: normal;
+  font-weight: 400 800;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url(anekkannada-v15-raxvHiCNvNMKe1CKFsINYFlgkEIwGa8nL6ruWJg1pfmJA2Femi-d4A.woff2) format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0B83, U+0C80-0CF3, U+1CD0, U+1CD2-1CD3, U+1CDA, U+1CF2, U+1CF4, U+200C-200D, U+25CC, U+A830-A835;
+}

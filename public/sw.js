@@ -5,11 +5,15 @@
 //   Each time the app is opened the newest files are fetched in the background, and saved only
 //   if every one of them arrived, all together, so the copy is never half old and half new. The
 //   open app is then told, and it opens the new version when nothing is being said or typed.
-// - Font files never change at the same address, so a saved font is used without the network;
-//   the small font lists are used from the saved copy and refreshed in the background.
-const CACHE = 'baithak-v2';
-const APP_FILES = ['./', 'index.html', 'styles.css', 'parser.js', 'ledger.js', 'i18n.js', 'sample.js', 'passbook.js', 'app.js', 'passbook.html',
-  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+// - Fonts are the app's own (fonts/). A font file never changes at the same address, so it is saved
+//   the first time it is used, in a cache of its own that app updates keep.
+const CACHE = 'baithak-v18';
+const APP_FILES = ['./', 'index.html', 'boot.js', 'styles.css', 'parser.js', 'ledger.js', 'i18n-more.js', 'i18n.js', 'tools.js', 'vendor/qrcode.js', 'sample.js', 'ngo.js', 'passbook.js', 'crowd.js', 'effects.js', 'live.js', 'app.js', 'passbook.html',
+  'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
+  'fonts/base.css', 'fonts/deva.css', 'fonts/bn.css', 'fonts/ta.css', 'fonts/te.css', 'fonts/kn.css'];
+const FONTS = 'baithak-fonts';
+// A shared voice note waiting to be written down, and the replies Sarvam already said, survive an update.
+const KEEP = new Set([CACHE, FONTS, 'baithak-shared', 'baithak-voice']);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE)
@@ -19,7 +23,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+    .then((keys) => Promise.all(keys.filter((key) => !KEEP.has(key)).map((key) => caches.delete(key))))
     .then(() => self.clients.claim()));
 });
 
@@ -40,7 +44,10 @@ function refresh() {
   refreshing = (async () => {
     const cache = await caches.open(CACHE);
     const fresh = await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'no-cache' })));
-    if (!fresh.every((r) => r.ok)) return;
+    // Saved only if every file arrived and is what it should be: a Wi-Fi login page answering with "200"
+    // in place of the app's code is never kept as the app.
+    const fits = (r, f) => !/\.js$/.test(f) || /javascript/i.test(r.headers.get('content-type') || '');
+    if (!fresh.every((r, i) => r.ok && fits(r, APP_FILES[i]))) return;
     const bodies = await Promise.all(fresh.map((r) => r.clone().arrayBuffer()));
     let changed = false;
     for (let i = 0; i < APP_FILES.length && !changed; i++) {
@@ -62,6 +69,12 @@ self.addEventListener('fetch', (event) => {
   // to write down, then the app is opened on the Meeting page.
   if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/share')) {
     event.respondWith((async () => {
+      // Only the phone's share sheet (or the app itself) may hand over a voice note: a form on some
+      // other website must not be able to put words into the meeting.
+      const site = req.headers.get('sec-fetch-site');
+      if (site && site !== 'none' && site !== 'same-origin') return Response.redirect('./', 303);
+      const origin = req.headers.get('origin'); // older browsers send no Sec-Fetch-Site; a foreign Origin still gives it away
+      if (origin && origin !== 'null' && origin !== self.location.origin) return Response.redirect('./', 303);
       try {
         const form = await req.formData();
         const file = form.getAll('audio').find((f) => f && typeof f !== 'string' && f.size);
@@ -75,24 +88,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (url.pathname.startsWith('/api/')) return; // the ledger always comes from the server
+    if (url.pathname.endsWith('.woff2')) {
+      event.respondWith(caches.open(FONTS).then(async (cache) => (await cache.match(req)) || keep(cache, req, await fetch(req))));
+      return;
+    }
     event.respondWith(caches.open(CACHE).then(async (cache) => {
       const hit = (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('index.html') : undefined);
       return hit || fetch(req);
     }).catch(() => Response.error()));
     if (req.mode === 'navigate') event.waitUntil(refresh());
     return;
-  }
-  if (url.hostname === 'fonts.gstatic.com') {
-    event.respondWith(caches.open(CACHE).then(async (cache) => (await cache.match(req, { ignoreVary: true })) || keep(cache, req, await fetch(req))));
-    return;
-  }
-  if (url.hostname === 'fonts.googleapis.com') {
-    event.respondWith(caches.open(CACHE).then(async (cache) => {
-      const hit = await cache.match(req, { ignoreVary: true });
-      const update = fetch(req).then((res) => keep(cache, req, res));
-      if (!hit) return update;
-      event.waitUntil(update.catch(() => {}));
-      return hit;
-    }));
   }
 });

@@ -251,6 +251,23 @@ test('commands in every language', () => {
   for (const s of ['pichla hatao', 'undo', 'मागचे काढा', 'আগেরটা মুছে দাও', 'கடைசியை நீக்கு', 'చివరిది తీసేయి']) assert.equal(p(s).command, 'undo', s);
   for (const s of ['हिसाब सुनाओ', 'summary', 'हिशोब सांगा', 'হিসাব শোনাও', 'கணக்கு சொல்லுங்கள்', 'లెక్క చెప్పు']) assert.equal(p(s).command, 'summary', s);
   for (const s of ['baithak band karo', 'close meeting', 'সভা শেষ', 'கூட்டம் முடிந்தது', 'సమావేశం ముగించు']) assert.equal(p(s).command, 'close', s);
+  for (const s of ['বৈঠক বন্ধ', 'সভা বন্ধ করো', 'बैठक संपली', 'मीटिंग बंद करो', 'meeting khatam', 'बैठक समाप्त', 'மீட்டிங் முடிந்தது', 'மீட்டிங் முடிஞ்சது', 'మీటింగ్ అయిపోయింది', 'ಸಭೆ ಮುಕ್ತಾಯ']) assert.equal(p(s).command, 'close', s);
+  for (const s of ['baithak band mat karo', 'Meena ka loan band', 'Sunita 100 bachat']) assert.notEqual(p(s).command, 'close', s);
+  for (const s of ['last wala hatao', 'आखिरी हटाओ', 'শেষেরটা মুছে দাও', 'ভুল হয়ে গেছে', 'கடைசி பதிவை நீக்கு', 'தப்பு ஆயிடுச்சு', 'చివరిది తీసేయండి', 'मागचे काढून टाका']) assert.equal(p(s).command, 'undo', s);
+  // "मिल" (get) sounds like मीना (Meena): it is never taken for her name
+  const meena = M.find((m) => /meena/i.test(m.name));
+  const sunita = M.find((m) => /sunita/i.test(m.name));
+  const got = p('सुनीता को 2000 लोन मिल गया');
+  assert.deepEqual(got.entries.map((e) => [e.memberId, e.type, e.amount]), [[sunita.id, 'loan', 2000]]);
+  assert.ok(!got.fuzzy.some((f) => f.memberId === meena.id) && !got.issues.some((x) => x.memberId === meena.id), 'no false "Meena was named" warning');
+  assert.equal(p('मीना को कितना लोन मिल सकता है').command, 'loanq');
+  for (const s of ['सुनीता 100 बचत दे रहा', 'सुनीता 100 बचत कल', 'सुनीता 100 बचत काम', 'Sunita 100 bachat de raha', 'সুনীতা 100 সঞ্চয় রেখে দাও', 'সুনীতা 100 সঞ্চয় কাল']) {
+    const r = p(s);
+    assert.deepEqual(r.entries.map((e) => e.memberId), [sunita.id], s);
+    assert.deepEqual(r.fuzzy, [], s + ': no other member guessed');
+  }
+  assert.equal(p('सुनीता को कितना लोन मिल सकता है').memberId, sunita.id);
+  for (const s of ['हिसाब सुनाइए', 'হিসাব শোনান', 'கணக்கை சொல்லுங்க', 'లెక్క చెప్పండి']) assert.equal(p(s).command, 'summary', s);
 });
 
 test('fuzzy name match is flagged', () => {
@@ -487,6 +504,35 @@ test('found by the accuracy sets (eval/): name said last, Tamil thousands, lauta
   assert.deepEqual(p('Sunita did not come').attendance, [{ memberId: 'm1', present: false }]);
 });
 
+test('an amount said twice is one amount, not a huge one', () => {
+  assert.equal(readNumber('paanch sau paanch sau'.split(' '), 0).value, 500);
+  assert.equal(readNumber('ek hazaar ek hazaar'.split(' '), 0).value, 1000);
+  assert.equal(readNumber('1 hazaar 1 hazaar'.split(' '), 0).value, 1000);
+  assert.equal(readNumber('ek lakh pachaas hazaar'.split(' '), 0).value, 150000, 'different multipliers still join');
+  assert.equal(readNumber('teen hazaar do sau pachaas'.split(' '), 0).value, 3250);
+});
+
+test('paise are left out, never read as rupees', () => {
+  const r = parse('Sunita 50 paise bachat', M);
+  assert.deepEqual(r.entries, []);
+  assert.equal(r.paise, true);
+  assert.deepEqual(parse('Sunita 100 rupaye 50 paise bachat', M).entries.map((e) => e.amount), [100]);
+});
+
+test('two members with the same full name are asked about, not guessed', () => {
+  const twins = [{ id: 'a', name: 'Sunita Devi' }, { id: 'b', name: 'Sunita Devi' }];
+  const r = parse('Sunita Devi 100 bachat', twins);
+  assert.deepEqual(r.entries, []);
+  assert.ok(r.issues.some((i) => i.kind === 'ambiguous'));
+});
+
+test('"sab 500 loan" asks instead of lending to the whole group', () => {
+  const r = parse('sab 500 loan', M);
+  assert.deepEqual(r.entries, []);
+  assert.ok(r.issues.some((i) => i.kind === 'multi_out'));
+  assert.ok(parse('sab 100 bachat', M).entries.length > 0, 'savings from everyone still work');
+});
+
 test('names that sound alike are asked about, never guessed (found testing "Soumy" with Chrome speech)', () => {
   const mk = (id, name, extra) => ({ id, name, names: {}, aliases: [], ...extra });
   const G = [mk('a', 'Prat'), mk('b', 'Soumy'), mk('c', 'Ramesh'), mk('e', 'Dhanyavad Pratham'), mk('f', 'Somi Ka Lover Saumya')];
@@ -585,4 +631,59 @@ test('Kannada: entries, numbers, attendance, commands and answers', () => {
   assert.equal(p('ಮೀನಾಗೆ ಎಷ್ಟು ಸಾಲ ಕೊಡಬಹುದು').command, 'loanq');
   const { yesNo, amountOf } = require('../public/parser.js');
   assert.deepEqual([yesNo('ಹೌದು'), yesNo('ಇಲ್ಲ'), amountOf('ನಾಲ್ಕು ಸಾವಿರದ ಮುನ್ನೂರು'), amountOf('ಸೊನ್ನೆ')], ['yes', 'no', 4300, 0]);
+});
+
+test('review 5: "and" inside an amount, savaa, Kannada "except", ₹80 in Kannada, giant and endless input', () => {
+  const { amountOf } = require('../public/parser.js');
+  assert.deepEqual(entries('Rekha paid five hundred and twenty savings'), [['m2', 'saving', 520]]);
+  assert.deepEqual(entries('Rekha two thousand and five hundred savings'), [['m2', 'saving', 2500]]);
+  // Hindi "aur" between amounts is ambiguous in a meeting, so it is asked about, never joined
+  assert.ok(!entries('Rekha ne ek sau aur bees bachat').some((e) => e[2] === 120), '"ek sau aur bees" is not joined into 120');
+  const kistByaaj = p('Rekha paanch sau aur bees byaaj');
+  assert.deepEqual(kistByaaj.entries.map((e) => [e.memberId, e.type, e.amount]), [['m2', 'interest', 20]], 'not 520 interest');
+  assert.ok(kistByaaj.issues.some((i) => i.kind === 'no_type' && i.amount === 500), 'the 500 is asked about');
+  assert.deepEqual([amountOf('three hundred and fifty'), amountOf('two thousand and five hundred')], [350, 2500]);
+  assert.deepEqual(entries('Rekha ne do sau aur Sunita ne teen sau bachat'), [['m1', 'saving', 300], ['m2', 'saving', 200]], '"aur" between two members still splits');
+  assert.deepEqual(entries('Rekha ne savaa do sau bachat'), [['m2', 'saving', 225]]);
+  const ex = p('ರೇಖಾ ಹೊರತುಪಡಿಸಿ ಎಲ್ಲರೂ 100 ಉಳಿತಾಯ');
+  assert.deepEqual([ex.exclude, ex.unknown], [['m2'], []], 'everyone except Rekha');
+  assert.deepEqual(entries('ರೇಖಾ ಎಂಭತ್ತು ಉಳಿತಾಯ'), [['m2', 'saving', 80]]);
+  const huge = p('Rekha ne 99999999999999999999 bachat');
+  assert.deepEqual([huge.entries, huge.issues.map((i) => i.kind)], [[], ['unclear_amount']], 'asked about, never recorded');
+  assert.deepEqual(entries('Rekha ne 5 crore bachat'), [['m2', 'saving', 50000000]]);
+  const t = Date.now();
+  p('1'.repeat(200000) + '-1 k');
+  assert.ok(Date.now() - t < 1000, 'a pasted page of digits does not freeze the phone');
+});
+
+test('two names back to back are asked about, never both paid (speech changing its mind: "Anita" then "Sunita")', () => {
+  for (const said of ['Anita Sunita 500 bachat', 'Geeta Meena 500 bachat', 'Radha Rekha ko 2000 loan']) {
+    const r = p(said);
+    assert.deepEqual(r.entries, [], said);
+    const amb = r.issues.find((x) => x.kind === 'ambiguous');
+    assert.ok(amb && amb.adjacent && amb.ids.length === 2, said);
+    assert.equal(amb.pending.length, 1, `${said}: the amount waits for the tap`);
+  }
+  // all the amounts for those names wait together; the rest of the sentence is still recorded
+  const r = p('Anita Sunita 500 bachat 20 byaj, Rekha 100 bachat');
+  assert.deepEqual(r.entries.map((e) => [e.memberId, e.type, e.amount]), [['m2', 'saving', 100]]);
+  assert.deepEqual(r.issues.find((x) => x.kind === 'ambiguous').pending, [{ type: 'saving', amount: 500 }, { type: 'interest', amount: 20 }]);
+  // said on purpose: "aur" (in any language), commas, or a longer list
+  for (const said of ['Sunita aur Rekha 100 bachat', 'सुनीता और रेखा 100 बचत', 'Sunita aani Rekha 100 bachat', 'Sunita mattu Rekha 100 bachat',
+    'Sunita mariyu Rekha 100 bachat', 'Sunita marrum Rekha 100 bachat', 'Sunita, Rekha 100 bachat']) {
+    assert.deepEqual(entries(said), [['m1', 'saving', 100], ['m2', 'saving', 100]], said);
+  }
+  assert.deepEqual(entries('Sunita Meena Geeta 100 bachat').map((e) => e[0]), ['m1', 'm3', 'm4']);
+});
+
+test('a near miss goes to the nearest member, and a tie is asked about', () => {
+  // "Savita" is two letters from both Sunita and Savitri, but shares "savit" with Savitri
+  assert.deepEqual(entries('Savita 100 bachat'), [['m7', 'saving', 100]]);
+  for (const [said, id] of [['Sunitha', 'm1'], ['Anitha', 'm8'], ['Rekla', 'm2'], ['Geetha', 'm4'], ['Radhika', 'm10']]) {
+    assert.deepEqual(entries(`${said} 100 bachat`).map((e) => e[0]), [id], said);
+  }
+  const G = [{ id: 'a', name: 'Sarita' }, { id: 'b', name: 'Savita' }];
+  const r = parse('Sajita 100 bachat', G);
+  assert.deepEqual(r.entries, []);
+  assert.deepEqual([...r.issues.find((x) => x.kind === 'ambiguous').ids].sort(), ['a', 'b']);
 });

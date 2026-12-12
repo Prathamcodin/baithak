@@ -267,10 +267,36 @@ test('merge: a phone that closed a meeting wins over one that did not', () => {
   const [a, b] = twoPhones();
   L.closeMeeting(a.group, a.meeting, a.history);
   a.meeting = L.nextMeeting();
-  say(b.group, b.meeting, 'Meena 100 bachat');
   b.updatedAt = 99;
-  assert.equal(L.mergeLedgers(a, b), a);
+  assert.equal(L.mergeLedgers(a, b), a, 'nothing new on the other phone: the closed ledger as it is');
   assert.equal(L.mergeLedgers(b, a), a);
+});
+
+test('merge: a sentence said on the other phone while this one closed the meeting is kept, not lost', () => {
+  const [a, b] = twoPhones();
+  say(b.group, b.meeting, 'Meena 100 bachat'); // phone B, still in the meeting
+  b.updatedAt = 99;
+  L.closeMeeting(a.group, a.meeting, a.history); // phone A closes it without B's sentence
+  a.meeting = L.nextMeeting();
+  for (const m of [L.mergeLedgers(a, b), L.mergeLedgers(b, a)]) {
+    assert.equal(m.history.length, 1, "A's closed meeting stands");
+    assert.deepEqual(m.meeting.batches.map((x) => x.text), ['Meena 100 bachat'], "B's sentence moves to the open meeting");
+    assert.ok(m.meeting.started && m.meeting.date);
+    assert.equal(L.computeState(m.group, m.meeting).totals.saving, 100);
+  }
+});
+
+test('merge: the moved sentence stays on screen with what Baithak said about it', () => {
+  const [a, b] = twoPhones();
+  b.feed = [];
+  say(b.group, b.meeting, 'Meena 100 bachat');
+  const moved = b.meeting.batches[b.meeting.batches.length - 1];
+  b.feed.push({ role: 'user', text: 'Meena 100 bachat' }, { role: 'app', batchId: moved.id, entries: moved.entries, notes: [] });
+  L.closeMeeting(a.group, a.meeting, a.history);
+  a.meeting = L.nextMeeting();
+  a.feed = [];
+  const m = L.mergeLedgers(a, b);
+  assert.deepEqual(m.feed.map((f) => f.batchId), [moved.id]);
 });
 
 test('merge: a meeting started on one phone stays started', () => {
@@ -462,6 +488,17 @@ test('cash count: a saving that was paid but not said, at most 3 causes', () => 
   assert.equal(L.cashCheck(g3, mt3, 4400).causes.length, 3); // nine could have saved: only three are named
 });
 
+test('a line for a member who left the group never crashes the maths', () => {
+  const g = fresh();
+  const mt = L.newMeeting('2026-12-06');
+  const id = g.members[0].id;
+  mt.batches.push({ id: 'bx', text: '', notes: [], entries: [{ memberId: 'gone', type: 'saving', amount: 100 }, { memberId: id, type: 'saving', amount: 100 }],
+    attendance: [{ memberId: 'gone', present: true }] });
+  const s = L.computeState(g, mt);
+  assert.equal(s.totals.saving, 100);
+  assert.equal(s.rows[id].saving, 100);
+});
+
 // Two phones in the same meeting, each sentence stamped with the time it was said.
 function twoPhonesAt() {
   const [a, b] = twoPhones(); // cash ₹4,300 after "Sunita 100 bachat"
@@ -540,4 +577,42 @@ test('an amount that cannot be read is asked about, and nothing is recorded', ()
   assert.deepEqual(b.entries, []);
   assert.deepEqual(codes(b), ['unclear_amount']);
   assert.equal(mt.batches.length, 0);
+});
+
+test('review 5: a member added on the phone that lost the merge comes along with her entries, and both phones\' notes are kept', () => {
+  const [a, b] = twoPhones();
+  b.group.members.push({ id: 'm11', name: 'Asha', names: {}, aliases: [], savings: 0, loan: 0 });
+  say(b.group, b.meeting, 'Asha 100 bachat');
+  L.closeMeeting(a.group, a.meeting, a.history); // phone A closes the meeting meanwhile
+  a.meeting = L.nextMeeting();
+  for (const m of [L.mergeLedgers(a, b), L.mergeLedgers(b, a)]) {
+    assert.ok(m.group.members.some((x) => x.id === 'm11'), 'Asha is kept');
+    assert.deepEqual(m.meeting.batches.map((x) => x.text), ['Asha 100 bachat']);
+  }
+  const [c, d] = twoPhones();
+  c.meeting.notes = 'Next meeting at the school';
+  c.updatedAt = 2;
+  d.meeting.notes = 'Bank visit on Monday';
+  d.updatedAt = 3;
+  const n = L.mergeLedgers(c, d).meeting.notes;
+  assert.ok(n.includes('Next meeting at the school') && n.includes('Bank visit on Monday'), n);
+  assert.equal(L.mergeLedgers(L.mergeLedgers(c, d), d).meeting.notes, n, 'merging again adds nothing twice');
+});
+
+test('a tiny loan or repayment is kept but asked about: the "hazaar" was probably lost', () => {
+  const b = say(fresh(), L.newMeeting(), 'Geeta ko 2 loan');
+  const n = b.notes.find((x) => x.code === 'tiny_amount');
+  assert.ok(n, 'warned');
+  assert.equal(n.p.real, 2000);
+  assert.equal(b.entries[0].amount, 2, 'what was said is still what is written');
+  assert.ok(!codes(say(fresh(), L.newMeeting(), 'Geeta ko 2000 loan')).includes('tiny_amount'));
+  assert.ok(!codes(say(fresh(), L.newMeeting(), 'Geeta 20 bachat')).includes('tiny_amount'), 'savings have their own check');
+});
+
+test('dotted thousands from a speech engine ("5.000") are read as thousands, not rupees', () => {
+  const g = fresh();
+  const name = g.members[0].name;
+  for (const [said, amount] of [['5.000', 5000], ['12.500', 12500], ['1.50.000', 150000], ['2.5 hazaar', 2500]]) {
+    assert.equal(parse(`${name} ${said} bachat`, g.members).entries[0].amount, amount, said);
+  }
 });

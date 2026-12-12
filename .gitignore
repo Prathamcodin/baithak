@@ -9,3 +9,5 @@ playwright-report/
 blob-report/
 eval/.speech-audio/
 __pycache__/
+.vercel
+.env*
