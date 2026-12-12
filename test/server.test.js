@@ -491,3 +491,57 @@ test('device pass: a pass still has its own limit of 10 wrong PINs, so a copied 
     assert.equal((await get('203.0.113.41', 'group-pin-2468')).status, 200, 'another phone, never part of the guessing, carries on');
   } finally { s.close(); }
 });
+
+test('Gnani: listening works only with its key, keeps it on the server, sends names as key terms and keeps its own daily limit', async () => {
+  const mode = { status: 200 };
+  const gnani = await fakeService(() => (mode.status !== 200
+    ? [mode.status, { detail: { error_code: 'INVALID_API_KEY', message: 'no' } }]
+    : [200, { success: true, request_id: 'r', transcript: 'Sunita 100 bachat', model: 'prisma-v3.0', detected_language_code: 'ta-IN' }]));
+  try {
+    const none = await start({});
+    try { // (the fake Gnani is closed at the very end, whatever happens)
+      assert.equal((await call(none.port, 'GET', '/api/config')).json.gnani, false);
+      assert.equal((await call(none.port, 'POST', '/api/stt', { headers: JSON_TYPE, body: { audio: wav(0.5), engine: 'gnani' } })).status, 503);
+    } finally { none.close(); }
+
+    const s = await start({ gnaniKey: 'gn-key', gnaniUrl: gnani.url + '/stt/v3', gnaniDailyLimit: 2 });
+    s.store.write(0, sampleState());
+    const stt = (body) => call(s.port, 'POST', '/api/stt', { headers: JSON_TYPE, body });
+    try {
+      const cfg = (await call(s.port, 'GET', '/api/config')).json;
+      assert.equal(cfg.gnani, true);
+      assert.doesNotMatch(JSON.stringify(cfg), /gn-key/, 'the key itself is never sent to the app');
+      assert.equal((await stt({ audio: wav(31), engine: 'gnani' })).status, 400, 'Gnani takes at most 30 seconds');
+      assert.equal(gnani.seen.length, 0);
+
+      const heard = await stt({ audio: wav(0.5), lang: 'ta', engine: 'gnani' });
+      assert.equal(heard.status, 200);
+      assert.equal(heard.json.text, 'Sunita 100 bachat');
+      assert.equal(heard.json.engine, 'gnani');
+      assert.equal(heard.json.language, 'ta');
+      const sent = gnani.seen[0];
+      assert.equal(sent.gnani, 'gn-key', 'the key goes in the X-API-Key-ID header');
+      assert.equal(sent.path, '/api/stt/v3');
+      assert.match(sent.raw, /name="language_code"\r\n\r\nta-IN/);
+      assert.match(sent.raw, /name="model"\r\n\r\nprisma-v3\.0/);
+      assert.match(sent.raw, /name="format"\r\n\r\ncodemix/);
+      assert.match(sent.raw, /name="keyterms"\r\n\r\n\[.*Sunita/, 'member names go along as key terms');
+      assert.match(sent.raw, /name="audio_file"; filename="speech\.wav"/);
+
+      assert.equal((await stt({ audio: wav(0.5), engine: 'gnani' })).status, 200);
+      const capped = await stt({ audio: wav(0.5), engine: 'gnani' });
+      assert.equal(capped.status, 429, 'its own daily limit holds');
+      assert.equal(capped.json.daily, true);
+      assert.equal(gnani.seen.length, 2, 'nothing over the limit reached Gnani');
+    } finally { s.close(); }
+
+    // A refused key: the app is told to use the next engine (503 with key: true), not to ask her to repeat.
+    mode.status = 401;
+    const t = await start({ gnaniKey: 'gn-bad', gnaniUrl: gnani.url + '/stt/v3' });
+    try {
+      const refused = await call(t.port, 'POST', '/api/stt', { headers: JSON_TYPE, body: { audio: wav(0.5), engine: 'gnani' } });
+      assert.equal(refused.status, 503);
+      assert.equal(refused.json.key, true);
+    } finally { t.close(); }
+  } finally { gnani.close(); }
+});

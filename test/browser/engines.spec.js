@@ -37,12 +37,12 @@ test('the listening order is changed with a tap, kept on the phone, and shown un
   await open(page, '?speech=settings#/settings');
   const card = page.locator('#speechCard');
   await expect(card).toBeVisible();
-  expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
+  expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'Gnani', 'Google Chirp 3', 'This phone’s speech recognition', 'Gemini Live']);
   await card.getByRole('button', { name: 'Move Sarvam up' }).click();
-  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Wispr Flow', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
+  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Wispr Flow', 'Gnani', 'Google Chirp 3', 'This phone’s speech recognition', 'Gemini Live']);
   await expect(card.getByRole('button', { name: 'Move Sarvam up' })).toBeDisabled();
   await page.reload();
-  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Wispr Flow', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
+  expect(await rowNames(page, 0)).toEqual(['Sarvam', 'Wispr Flow', 'Gnani', 'Google Chirp 3', 'This phone’s speech recognition', 'Gemini Live']);
   await startMeeting(page);
   await expect(page.locator('.engine-badge')).toHaveCount(0);
   await adminMeeting(page);
@@ -59,7 +59,7 @@ test('the listening order is changed with a tap, kept on the phone, and shown un
   // Back to the usual order in one tap.
   await open(page, '?speech=settings#/settings');
   await page.locator('#speechReset').click();
-  expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'Google Chirp 3', 'Gemini Live', 'This phone’s speech recognition']);
+  expect(await rowNames(page, 0)).toEqual(['Wispr Flow', 'Sarvam', 'Gnani', 'Google Chirp 3', 'This phone’s speech recognition', 'Gemini Live']);
 });
 
 test('bookkeepers never see the Speech card; ?speech=settings opens it; the privacy note in Voice names no service', async ({ page }) => {
@@ -140,7 +140,7 @@ test('what the server sets in .env reaches every phone: the order, and engines r
   await expect(page.locator('.engine-badge').first()).toHaveText(/^This phone.s speech recognition · This phone.s voice/);
   await expect(page.locator('.wispr-label')).toHaveCount(0);
   await open(page, '?speech=settings#/settings');
-  expect(await rowNames(page, 0)).toEqual(['This phone’s speech recognition', 'Sarvam', 'Wispr Flow', 'Google Chirp 3', 'Gemini Live']);
+  expect(await rowNames(page, 0)).toEqual(['This phone’s speech recognition', 'Sarvam', 'Wispr Flow', 'Gnani', 'Google Chirp 3', 'Gemini Live']);
   const wispr = page.locator('#speechCard .order').first().locator('.order-row').nth(2);
   await expect(wispr).toContainText('Removed on the server');
   await expect(wispr.getByRole('switch')).toBeDisabled();

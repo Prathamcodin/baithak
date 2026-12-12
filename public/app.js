@@ -1008,7 +1008,9 @@
   // used and the next takes over when it fails. Changing it needs no new deploy: at a demo the order is
   // switched in seconds. Opening the app with ?speech=browser uses only the phone's own, free ones.
   const SPEECH_KEY = 'baithak.speech';
-  const LISTENERS = ['wispr', 'sarvam', 'google', 'live', 'browser'];
+  // Gnani after Sarvam (as accurate on our 256 recordings, and fast); Gemini Live last, after the phone's own
+  // recogniser, because it records the whole sentence before sending it and was the slowest when it came first.
+  const LISTENERS = ['wispr', 'sarvam', 'gnani', 'google', 'browser', 'live'];
   const SPEAKERS = ['sarvam', 'google', 'clips', 'phone'];
   // Understanding what was said: Baithak's own parser, and Gemini for what the parser could not read.
   const THINKERS = ['parser', 'gemini'];
@@ -1044,7 +1046,7 @@
   // Engines that failed (no key, credit used up, three failures in a row) rest for the rest of this visit.
   const resting = new Set();
   const canRecord = () => Boolean(navigator.mediaDevices && window.MediaRecorder);
-  const ENGINE_NAMES = { wispr: 'Wispr Flow', sarvam: 'Sarvam', google: 'Google Chirp 3', live: 'Gemini Live' };
+  const ENGINE_NAMES = { wispr: 'Wispr Flow', sarvam: 'Sarvam', gnani: 'Gnani', google: 'Google Chirp 3', live: 'Gemini Live' };
   const engineName = (e) => ENGINE_NAMES[e] || tt('eng_browser');
   const voiceName = (e) => tt(e === 'sarvam' ? 'voice_sarvam' : e === 'google' ? 'voice_google' : e === 'clips' ? 'voice_clips' : 'voice_phone');
   const thinkName = (e) => tt(e === 'gemini' ? 'think_gemini' : 'think_parser');
@@ -1513,7 +1515,8 @@ ${lines.join('\n') || '(no members yet)'}`;
   // quietest moment between 30 and 50 s, so no word is cut in two. Pieces with no speech are left out.
   // Sarvam's quick API takes under 30 seconds, so its pieces are cut between 15 and 28 seconds.
   function splitAtPauses(all, engine) {
-    const rate = 16000, win = rate / 50, max = (engine === 'sarvam' ? 28 : 50) * rate, min = (engine === 'sarvam' ? 15 : 30) * rate;
+    const short = engine === 'sarvam' || engine === 'gnani'; // both take at most 30 seconds a piece
+    const rate = 16000, win = rate / 50, max = (short ? 28 : 50) * rate, min = (short ? 15 : 30) * rate;
     const loud = (a, b) => { let sum = 0; for (let j = a; j < b; j++) sum += all[j] * all[j]; return Math.sqrt(sum / Math.max(1, b - a)); };
     const parts = [];
     let at = 0;
@@ -1540,7 +1543,7 @@ ${lines.join('\n') || '(no members yet)'}`;
     const done = () => { wisprBusy = false; if (orbMode === 'busy') setOrb('idle'); live.interim = ''; paintCaptions(); };
     let parts;
     try { parts = splitAtPauses(await decode16k(blob), engine); } catch (e) { done(); toast(tt('note_bad')); return; }
-    if (parts.length > (engine === 'sarvam' ? 18 : 10)) { done(); toast(tt('note_long')); return; }
+    if (parts.length > (engine === 'sarvam' || engine === 'gnani' ? 18 : 10)) { done(); toast(tt('note_long')); return; }
     const texts = [];
     for (let i = 0; i < parts.length; i++) {
       live.interim = tt('note_part', { n: i + 1, of: parts.length });

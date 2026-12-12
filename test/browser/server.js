@@ -4,6 +4,9 @@
 //   :3219  a control port the tests use to reset the ledger and set what the fake Wispr Flow says
 // Run by Playwright (playwright.config.js); `node test/browser/server.js` starts it by hand.
 'use strict';
+// Browser tests never use a real speech key from this computer's environment (set for other tools): each test
+// that needs an engine starts it with a fake key and a fake service. Cleared before server.js reads them.
+for (const k of ['WISPR_API_KEY', 'SARVAM_API_KEY', 'GNANI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_SERVICE_ACCOUNT', 'GOOGLE_PROJECT_ID', 'SMS_API_KEY', 'SMS_API_URL', 'SPEECH_ORDER', 'SPEECH_OFF', 'VOICE_ORDER', 'THINK_ORDER']) delete process.env[k];
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

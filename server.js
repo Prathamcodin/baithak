@@ -58,15 +58,24 @@ const SARVAM_STT_MODEL = process.env.SARVAM_STT_MODEL || 'saaras:v4';
 const SARVAM_STT_MODE = process.env.SARVAM_STT_MODE || 'codemix'; // Hinglish keeps its English words in Latin letters
 const SARVAM_TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3';
 const SARVAM_SPEAKER = process.env.SARVAM_SPEAKER || 'priya';
+// Optional. With a Gnani key (Vachana API, model prisma-v3.0) the app can also listen through Gnani: the next
+// engine after Sarvam. On the same 256 recordings it was as accurate as Sarvam (245 vs 246 fully right) and
+// answered in about 0.4 s (eval/speech-gnani.py). Its own daily limit, so it cannot spend the group's credit.
+const GNANI_API_KEY = process.env.GNANI_API_KEY || '';
+const GNANI_URL = process.env.GNANI_URL || 'https://api.vachana.ai/stt/v3';
+const GNANI_DAILY_LIMIT = posInt(process.env.GNANI_DAILY_LIMIT, 300);
+const GNANI_STT_MODEL = process.env.GNANI_STT_MODEL || 'prisma-v3.0';
 // Optional, for whoever runs the server: which speech engines every phone may use, and in which order.
 //   SPEECH_OFF=sarvam,wisprbox     removed for everyone (wispr, sarvam, google, live, gemini, browser, clips, phone, wisprbox)
 //   SPEECH_ORDER=sarvam,google,live,browser   the listening order;  VOICE_ORDER=sarvam,google,clips,phone   the speaking order
 //   THINK_ORDER=parser,gemini      parser first, Gemini only for what it could not read; gemini,parser asks Gemini first
 // "wispr" and "sarvam" are also refused by the server itself. Unknown names are ignored.
-const SPEECH_NAMES = ['wispr', 'sarvam', 'google', 'live', 'gemini', 'browser', 'clips', 'phone', 'wisprbox'];
+const SPEECH_NAMES = ['wispr', 'sarvam', 'gnani', 'google', 'live', 'gemini', 'browser', 'clips', 'phone', 'wisprbox'];
 const nameList = (v, allowed) => [...new Set(String(v || '').toLowerCase().split(/[\s,]+/).filter((n) => allowed.includes(n)))];
 const SPEECH_OFF = nameList(process.env.SPEECH_OFF, SPEECH_NAMES);
-const SPEECH_ORDER = nameList(process.env.SPEECH_ORDER, ['wispr', 'sarvam', 'google', 'live', 'browser']);
+// Gemini Live comes after the phone's own recogniser: it records the whole sentence before sending it, so
+// it was the slowest way to listen whenever it came first.
+const SPEECH_ORDER = nameList(process.env.SPEECH_ORDER, ['wispr', 'sarvam', 'gnani', 'google', 'browser', 'live']);
 const VOICE_ORDER = nameList(process.env.VOICE_ORDER, ['sarvam', 'google', 'clips', 'phone']);
 const THINK_ORDER = nameList(process.env.THINK_ORDER, ['parser', 'gemini']);
 // Names the app may be opened at without a PIN, besides localhost and IP addresses, e.g. "baithak.example.org".
@@ -264,17 +273,17 @@ const bcp47 = (lang) => `${lang}-IN`;
 // Sarvam keeps its own daily count, apart from Wispr Flow's, so one running out leaves the other.
 function sarvamDay(limits) {
   const today = L.localDate();
-  if (limits.sarvamDay !== today) { limits.sarvamDay = today; limits.sarvamHeard = 0; limits.sarvamChars = 0; }
+  if (limits.sarvamDay !== today) { limits.sarvamDay = today; limits.sarvamHeard = 0; limits.sarvamChars = 0; limits.gnaniHeard = 0; }
   // Google and Gemini count apart too: sentences heard, characters spoken, sentences understood, Live sessions
   if (limits.googleDay !== today) { limits.googleDay = today; limits.googleHeard = 0; limits.googleChars = 0; limits.thinkCount = 0; limits.liveCount = 0; }
 }
-const speechLimits = () => ({ stt: new Map(), sttDay: '', sttCount: 0, tts: new Map(), sarvamDay: '', sarvamHeard: 0, sarvamChars: 0,
+const speechLimits = () => ({ stt: new Map(), sttDay: '', sttCount: 0, tts: new Map(), sarvamDay: '', sarvamHeard: 0, sarvamChars: 0, gnaniHeard: 0,
   googleDay: '', googleHeard: 0, googleChars: 0, thinkCount: 0, liveCount: 0, think: new Map(), live: new Map() });
 
 // POST /api/stt {audio: base64 16 kHz WAV, lang, engine}: speech-to-text through Wispr Flow (the
 // default), Sarvam (engine "sarvam") or Google Chirp 3 (engine "google"), whichever the app's order picked.
 async function handleStt(ctx, req, res) {
-  const { store, wispr, sarvam, google, limits } = ctx;
+  const { store, wispr, sarvam, gnani, google, limits } = ctx;
   let engine = 'wispr';
   let body;
   try {
@@ -282,10 +291,11 @@ async function handleStt(ctx, req, res) {
   } catch (e) {
     return sendJson(res, e.status || 400, { error: 'Bad request.' });
   }
-  if (body && (body.engine === 'sarvam' || body.engine === 'google')) engine = body.engine;
-  else if (body && body.engine !== undefined && body.engine !== 'wispr') return sendJson(res, 400, { error: 'engine must be wispr, sarvam or google.' });
+  if (body && (body.engine === 'sarvam' || body.engine === 'gnani' || body.engine === 'google')) engine = body.engine;
+  else if (body && body.engine !== undefined && body.engine !== 'wispr') return sendJson(res, 400, { error: 'engine must be wispr, sarvam, gnani or google.' });
   if (engine === 'wispr' && !wispr.key) return sendJson(res, 503, { error: 'Wispr Flow key not set.' });
   if (engine === 'sarvam' && !sarvam.key) return sendJson(res, 503, { error: 'Sarvam key not set.' });
+  if (engine === 'gnani' && !gnani.key) return sendJson(res, 503, { error: 'Gnani key not set.' });
   if (engine === 'google' && !google.stt) return sendJson(res, 503, { error: 'Google Speech-to-Text is not set up (key or service account, and project).' });
   const audio = body && typeof body.audio === 'string' ? body.audio : '';
   if (!audio || audio.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) return sendJson(res, 400, { error: 'audio must be base64 WAV.' });
@@ -295,11 +305,13 @@ async function handleStt(ctx, req, res) {
   if (seconds < 0.25 || seconds > 60) return sendJson(res, 400, { error: 'audio must be between a quarter of a second and a minute long.' });
   // Sarvam's quick API is for speech under 30 seconds; a longer piece would be refused after being paid for.
   if (engine === 'sarvam' && seconds > 30) return sendJson(res, 400, { error: 'audio must be at most 30 seconds for Sarvam.' });
+  if (engine === 'gnani' && seconds > 30) return sendJson(res, 400, { error: 'audio must be at most 30 seconds for Gnani.' });
   const today = L.localDate();
   if (limits.sttDay !== today) { limits.sttDay = today; limits.sttCount = 0; }
   sarvamDay(limits);
   if (engine === 'wispr' && limits.sttCount >= wispr.daily) return sendJson(res, 429, { error: 'Speech limit for today reached.', daily: true });
   if (engine === 'sarvam' && limits.sarvamHeard >= sarvam.daily) return sendJson(res, 429, { error: 'Sarvam speech limit for today reached.', daily: true });
+  if (engine === 'gnani' && limits.gnaniHeard >= gnani.daily) return sendJson(res, 429, { error: 'Gnani speech limit for today reached.', daily: true });
   if (engine === 'google' && limits.googleHeard >= google.daily) return sendJson(res, 429, { error: 'Google speech limit for today reached.', daily: true });
   const who = ctx.client(req);
   if (recent(limits.stt, '*', 60000).length >= 60 || recent(limits.stt, who, 60000).length >= 15) {
@@ -311,6 +323,10 @@ async function handleStt(ctx, req, res) {
   if (engine === 'sarvam') {
     limits.sarvamHeard++;
     return sarvamStt(ctx, res, wav, lang, body.words);
+  }
+  if (engine === 'gnani') {
+    limits.gnaniHeard++;
+    return gnaniStt(ctx, res, wav, lang, body.words);
   }
   if (engine === 'google') {
     limits.googleHeard++;
@@ -382,6 +398,35 @@ async function sarvamStt(ctx, res, wav, lang, sent) {
     return sendJson(res, 200, { text: data.transcript, language: LANG_CODES.includes(said) ? said : lang, engine: 'sarvam' });
   } catch (e) {
     return sendJson(res, 502, { error: 'Could not reach Sarvam.' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Gnani speech-to-text (Vachana API): the same checked WAV, the language, and the members' names and money
+// words as key terms (as Sarvam gets them), with English words kept in Latin letters ("codemix").
+async function gnaniStt(ctx, res, wav, lang, sent) {
+  const form = new FormData();
+  form.append('audio_file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
+  form.append('model', ctx.gnani.model);
+  form.append('language_code', bcp47(lang));
+  form.append('format', 'codemix');
+  const terms = speechWords(ctx.store, 100, sent).filter((w) => w.length <= 64);
+  if (terms.length) form.append('keyterms', JSON.stringify(terms));
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(ctx.gnani.url, { method: 'POST', signal: ctl.signal, headers: { 'X-API-Key-ID': ctx.gnani.key }, body: form });
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* not JSON */ }
+    // 402: the credit is used up; the app then listens another way for the rest of the visit.
+    if (r.status === 402) return sendJson(res, 503, { error: 'Gnani credit used up.', credit: true });
+    if (r.status === 401 || r.status === 403) return keyRefused(res, 'Gnani', r.status);
+    if (!r.ok || !data || data.success === false || typeof data.transcript !== 'string') return sendJson(res, 502, { error: `Gnani error ${r.status}.` });
+    const said = String(data.detected_language_code || '').split('-')[0];
+    return sendJson(res, 200, { text: data.transcript, language: LANG_CODES.includes(said) ? said : lang, engine: 'gnani' });
+  } catch (e) {
+    return sendJson(res, 502, { error: 'Could not reach Gnani.' });
   } finally {
     clearTimeout(timer);
   }
@@ -721,13 +766,19 @@ function speechSetup(o) {
       dailyChars: o.sarvamDailyChars || SARVAM_DAILY_CHARS,
       sttModel: SARVAM_STT_MODEL, sttMode: SARVAM_STT_MODE, ttsModel: SARVAM_TTS_MODEL, speaker: SARVAM_SPEAKER,
     },
+    gnani: {
+      key: speechOff.includes('gnani') ? '' : o.gnaniKey !== undefined ? o.gnaniKey : GNANI_API_KEY,
+      url: o.gnaniUrl || GNANI_URL,
+      daily: o.gnaniDailyLimit || GNANI_DAILY_LIMIT,
+      model: GNANI_STT_MODEL,
+    },
     ttsCache: new Map(),
   };
 }
 
 // Which engines have a key here (never the keys): what /api/config tells the app.
 const engines = (ctx) => ({
-  wispr: Boolean(ctx.wispr.key), sarvam: Boolean(ctx.sarvam.key),
+  wispr: Boolean(ctx.wispr.key), sarvam: Boolean(ctx.sarvam.key), gnani: Boolean(ctx.gnani.key),
   google: ctx.google.stt, googleVoice: ctx.google.tts, gemini: ctx.google.think, live: ctx.google.live,
   speech: ctx.speech,
 });
@@ -911,6 +962,7 @@ if (require.main === module) {
     const g = G.googleSetup({}, SPEECH_OFF);
     console.log(`Google: Chirp 3 listening ${g.stt ? `on (${g.location})` : 'off (set GOOGLE_SERVICE_ACCOUNT or GOOGLE_API_KEY, and GOOGLE_PROJECT_ID)'}; Chirp 3 HD voice ${g.tts ? 'on' : 'off'}; Gemini ${g.think ? `on (${g.geminiModel})` : 'off (set GEMINI_API_KEY)'}; Gemini Live ${g.live ? `on (${g.liveModel})` : 'off'}`);
     if (THINK_ORDER.length) console.log(`Understanding order: ${THINK_ORDER.join(', ')}`);
+    console.log(GNANI_API_KEY && !SPEECH_OFF.includes('gnani') ? `Gnani: listening on (${GNANI_STT_MODEL}, at most ${GNANI_DAILY_LIMIT} sentences a day)` : 'Gnani: key not set (set GNANI_API_KEY to listen through Gnani after Sarvam)');
     console.log(SARVAM_API_KEY && !SPEECH_OFF.includes('sarvam') ? `Sarvam: on (at most ${SARVAM_DAILY_LIMIT} sentences heard and ${SARVAM_DAILY_CHARS} characters spoken a day)` : 'Sarvam: key not set (set SARVAM_API_KEY for a natural Indian voice)');
     if (!ACCESS_PIN && HOST === '127.0.0.1') {
       console.log(`No ACCESS_PIN, so only this computer can open the ledger. For phones on your network, set ACCESS_PIN (${MIN_PIN}+ characters), or ALLOW_NO_PIN=1 on a network you trust.`);

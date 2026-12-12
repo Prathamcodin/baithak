@@ -138,7 +138,10 @@ The same phrases in every other language are in Settings → How to speak. Numbe
 |---|---|---|---|
 | 1. Wispr Flow | `WISPR_API_KEY` on the server | 1. Sarvam voice (bulbul) | `SARVAM_API_KEY` on the server |
 | 2. Sarvam (saaras:v4) | `SARVAM_API_KEY` on the server | 2. Recorded voice for fixed lines | recordings in `public/clips/` (below) |
-| 3. The phone's own speech recognition | Chrome or Android | 3. The phone's own voice | a voice for the language on the phone |
+| 3. Gnani (Vachana, prisma-v3.0) | `GNANI_API_KEY` on the server | 3. The phone's own voice | a voice for the language on the phone |
+| 4. Google Chirp 3 | Google keys (below) | | |
+| 5. The phone's own speech recognition | Chrome or Android | | |
+| 6. Gemini Live | `GEMINI_API_KEY` (last: it records the whole sentence before sending it, so it is the slowest) | | |
 
 - **Set by whoever runs the server, for every phone.** In `.env`: `SPEECH_OFF=sarvam,wisprbox` removes engines for everyone (any of `wispr`, `sarvam`, `browser`, `clips`, `phone`, `wisprbox`; the server also refuses a removed `wispr` or `sarvam`, even with its key set), `SPEECH_ORDER=wispr,sarvam,browser` sets the listening order and `VOICE_ORDER=sarvam,clips,phone` the speaking order. Restart the server and every phone follows on its next open; bookkeepers see nothing of it. A phone whose order was changed on the hidden card keeps its own order until "Back to the usual order".
 - **The Wispr Flow typing box.** Without any key, the box under the captions is where the Wispr Flow app types: tap it, speak with Wispr Flow (hold Fn on a Mac, or the Wispr Flow keyboard on a phone) and press Enter. It is marked on the meeting screen, and Settings can turn the marking off.
@@ -229,6 +232,9 @@ For a ledger the question that matters is: **did a wrong amount reach the books 
 | Before the speech fixes | 116 (45%) | 132 | 7 |
 | Now, with Whisper | **179 (70%)** | 71 | **4 (1.6%)** |
 | **The same 256 recordings through Sarvam** (saaras:v4, codemix, member names as key terms; `npm run eval:speech -- --sarvam`) | **246 (96%)** | 9 | **3 (1.2%)** |
+| **The same 256 recordings through Gnani** (prisma-v3.0, codemix, member names as key terms; `python eval/speech-gnani.py`, then `npm run eval:speech -- --file speech-results-gnani.json`) | **245 (96%)** | 10 | **5 (2.0%)** |
+
+Gnani answered in **0.37 s** per recording (median; 0.73 s at worst), so it listens next when Sarvam is missing, out of credit or down. By language Gnani is better at Telugu (36/36), Hindi (53/56) and English (31/32), Sarvam at Bengali (35/36 against 30/36). Both make the same mistake on "saath" (60) heard as "saat" (7), which is why "Is this right?" stays on.
 
 With Sarvam, every language is at 93% or better: English 30/32, Hindi 52/56, Marathi 39/40, Tamil 36/36, Kannada 20/20, Telugu 34/36, Bengali 35/36. Its three wrong entries are again the recogniser hearing something else: *saath* (60) written as ₹7 (*saat*) twice, and Rekha for Geeta once. So a group's server with `SARVAM_API_KEY` set hears far better than Whisper, above all in Bengali, Telugu, Tamil and Kannada.
 

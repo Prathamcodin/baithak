@@ -11,7 +11,7 @@ const G = require('../google.js');
 const { wav, call, JSON_TYPE, fakeService, start, sampleState } = require('./helpers.js');
 
 async function startSpeech(opts) {
-  const speech = speechOnly({ wisprKey: '', sarvamKey: '', googleKey: '', geminiKey: '', googleAccount: null, ...opts });
+  const speech = speechOnly({ wisprKey: '', sarvamKey: '', gnaniKey: '', googleKey: '', geminiKey: '', googleAccount: null, ...opts });
   const server = http.createServer((req, res) => speech(req, res, new URL(req.url, 'http://x').pathname.replace('/api/', '')));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return { port: server.address().port, close() { server.closeAllConnections(); server.close(); } };
