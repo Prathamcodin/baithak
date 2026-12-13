@@ -192,7 +192,7 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 .stat { position: relative; overflow: hidden; background: var(--tone-soft); transition: transform .15s, box-shadow .15s; }
 .stat:hover { transform: translate(-2px, -2px); box-shadow: var(--shadow-lg); }
 .stat .ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; margin-bottom: 12px; color: #fff; background: var(--tone); border: var(--b); box-shadow: 2px 2px 0 var(--hard); }
-.stat .label { color: var(--ink-2); font-size: 13.5px; font-weight: 700; }
+.stat .label { color: var(--ink-2); font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
 .stat .value { font: 800 34px/1.1 var(--display); margin-top: 4px; }
 .stat.fit-m, .stat.fit-l, .stat.fit-xl { container-type: inline-size; }
 .stat.fit-m .value { font-size: min(34px, 19cqi); } /* "₹10,000" on a 320px phone shrinks instead of breaking mid-number */
@@ -408,9 +408,13 @@ a.row:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-sm); }
   display: inline-flex; align-items: center; gap: 6px; max-width: 50%; padding: 6px 11px; border-radius: 12px; border: var(--b);
   background: var(--surface); color: var(--ink); font: 700 13.5px var(--display); box-shadow: 2px 2px 0 var(--hard);
 }
-.step-hint span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-/* A long hint ("Sunita ಹಾಜರು") is cut with "…" inside its row, never pushing the row past the card. */
-.step { min-width: 0; } .step-hint { min-width: 0; flex-shrink: 1; } .step-hint svg { flex: none; }
+.step-hint span { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+/* The step name keeps at least 140px; when the hint ("Sunita ಹಾಜರು") does not fit beside it, the hint moves to a line of
+   its own and shows in full, instead of cutting both the name ("attendan…") and the hint ("Sunita Pr…"). */
+.step { min-width: 0; }
+.step:has(.step-hint) { flex-wrap: wrap; } /* only rows with a hint wrap: "Close meeting" keeps its lock button beside it */
+.step:has(.step-hint) .grow { flex: 1 1 140px; }
+.step-hint { min-width: 0; max-width: 100%; margin-left: auto; } .step-hint svg { flex: none; }
 .step-hint svg.i { width: 16px; height: 16px; color: var(--violet); flex: none; }
 .step-hint:active { transform: translate(2px, 2px); box-shadow: none; }
 .blank { text-align: center; padding: 44px 24px; display: grid; justify-items: center; gap: 12px; }
@@ -833,7 +837,7 @@ table.reg { border-collapse: separate; border-spacing: 0; min-width: 100%; }
   .studio { padding: 18px; border-radius: 22px; }
   .mic { width: 190px; height: 190px; }
   .mic-core { width: 118px; height: 118px; }
-  .step-hint { max-width: 52%; }
+  .step-hint { max-width: 100%; }
   .ob-card h1 { font-size: 36px; }
   .onboard { place-items: start center; padding-top: 36px; }
   .onboard::before { width: 220px; height: 220px; }
@@ -1051,7 +1055,9 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .bf-top .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
 .bf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 18px; }
 .bf-kv { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--line, #c9bfd6); padding: 6px 0; }
-.bf-kv span { color: var(--muted); }
+.bf-kv { flex-wrap: wrap; align-items: baseline; }
+.bf-kv span { color: var(--muted); overflow-wrap: break-word; }
+.bf-kv b { white-space: nowrap; margin-left: auto; text-align: right; } /* the amount never breaks ("₹ / 10 / 0"): it moves under a long label */
 .bf-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .bf-table th, .bf-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line, #d9d0e3); vertical-align: top; }
 .bf-table th { font-size: 13px; color: var(--muted); font-weight: 600; }
@@ -1155,11 +1161,14 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .ngo-row[hidden] { display: none; }
 .c-name { display: grid; gap: 2px; min-width: 0; }
 .c-name .title { font: 700 16px var(--display); overflow-wrap: anywhere; }
-.c-name .sub { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-name .sub { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; } /* the whole place, on two lines if needed */
 .c-n { text-align: right; font: 700 15px var(--display); font-variant-numeric: tabular-nums; }
 .c-n small, .m-marks small { color: var(--muted); font-weight: 600; }
 .c-n.dim { color: var(--muted); }
 .c-last { font-size: 14px; color: var(--ink-2); }
+/* Tamil words are long: smaller column headings and "days ago" so each word fits its column whole. */
+:lang(ta) .ngo-row.head > span { font-size: 11px; }
+:lang(ta) .ngo-row .c-last { font-size: 13px; }
 .c-meta { display: none; }
 .c-grade { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .c-grade small { width: 38px; text-align: right; font: 700 13px var(--display); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1194,6 +1203,7 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .ngo-mtable { display: grid; }
 .ngo-mrow { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 10px; align-items: center; padding: 9px 4px; border-top: 1px solid color-mix(in srgb, var(--line) 18%, transparent); }
 .ngo-mrow.head { border-top: 0; padding-top: 0; font: 700 12.5px var(--display); color: var(--muted); }
+.ngo-mrow.head > span { min-width: 0; overflow-wrap: anywhere; } /* a long heading ("நிலுவைக் கடன்") stays inside its column */
 .ngo-mrow .title { font: 700 15px var(--display); overflow-wrap: anywhere; }
 .ngo-join .join-codes { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
 .join-codes div { display: grid; gap: 2px; padding: 10px 16px; border: var(--b); border-radius: 14px; background: var(--marigold-soft); }
@@ -1258,6 +1268,12 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
   .m-row .m-bar { grid-column: 1 / -1; grid-row: 2; }
   .ngo-mrow { grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); font-size: 13.5px; }
   .ngo-mrow .c-n { font-size: 13.5px; }
+  /* Narrow columns: smaller headings so each word fits whole, and the first heading (the card's own title, "Members")
+     is left out, since "உறுப்பினர்கள்" would otherwise break in the middle of the word. */
+  .ngo-mrow { gap: 8px; }
+  .ngo-mrow.head > span { font-size: 11px; line-height: 1.25; overflow-wrap: break-word; }
+  .ngo-mrow.head > span:first-child { visibility: hidden; }
+  :lang(ta) .ngo-mrow.head > span { font-size: 10.5px; } /* "நிலுவைக்" is the longest heading word */
   .grade.big { min-width: 56px; height: 52px; font-size: 24px; }
   .ngo-head h2 { font-size: 21px; }
 }
@@ -1386,7 +1402,7 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
 .tab { min-width: 0; }
 .tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 360px) { .tab { font-size: 11px; } }
-:lang(ta) .tab { font-size: 10.5px; padding-inline: 0; }
+:lang(ta) .tab { font-size: clamp(9.5px, 2.95vw, 10.5px); padding-inline: 0; } /* "உறுப்பினர்" fits whole down to a 320px phone */
 /* A long name in one word ("Venkatalakshmammagaripalli…") breaks inside the word rather than leave the screen. */
 .profile > div { min-width: 0; max-width: 100%; }
 .profile h2, .profile .names { overflow-wrap: anywhere; }
@@ -1433,9 +1449,11 @@ body.app-locked .shell, body.app-locked .onboard { visibility: hidden; }
 .upi-box { display: grid; justify-items: center; gap: 6px; margin: 8px 0; }
 .qr { width: min(240px, 70vw); height: auto; border-radius: 12px; border: var(--b); background: #fff; }
 .upi-id { overflow-wrap: anywhere; text-align: center; }
-.collect-row .grow { min-width: 0; }
+/* Wrap at every width: between 421px and ~500px the buttons kept one line and squeezed the name to one letter a line. */
+.collect-row, .pb-row { flex-wrap: wrap; }
+.collect-row .grow, .pb-row .grow { flex: 1 1 160px; min-width: 0; }
 .collect-row b { overflow-wrap: anywhere; }
-.collect-row .btn-row { flex-wrap: wrap; justify-content: flex-end; }
+.collect-row .btn-row { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .vc-read { margin-top: 10px; font-weight: 600; }
 .vc-card { margin-top: 8px; padding: 18px; border-radius: 16px; border: var(--b); background: var(--surface-2); font: 700 clamp(20px, 5vw, 28px)/1.35 var(--display); overflow-wrap: anywhere; }
 .vc-sum { font: 700 18px var(--display); margin-top: 6px; }
