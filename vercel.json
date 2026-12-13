@@ -26,6 +26,10 @@
       "destination": "/api/live"
     },
     {
+      "source": "/api/pull",
+      "destination": "/api/pull"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/no-server.json"
     }

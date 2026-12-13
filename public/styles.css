@@ -227,6 +227,8 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 .hc-label svg.i { width: 20px; height: 20px; color: var(--teal); }
 .hc-value { font: 800 48px/1.05 var(--display); margin-top: 6px; color: var(--ink); }
 .hc-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+.hc-bank { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.hc-bank svg { width: 14px; height: 14px; }
 .hc-mic {
   position: absolute; right: 16px; top: 16px; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
   background: var(--marigold); color: #1d1534; border: var(--b); box-shadow: var(--shadow-sm); animation: nudge 2.8s ease-in-out infinite;

@@ -48,6 +48,7 @@
     const group = {
       name: o.name || 'Jai Maa Durga Mahila SHG (sample)', village: o.village || 'Sehore, Madhya Pradesh',
       monthlySaving: 100, interestRatePct: 2, meetingFrequency: 'monthly', openingCash: 3600, loanMultiple: 3,
+      funds: { bank: 0, cif: 0, rf: 0, sb: 15000 }, // ₹15,000 in the group's bank account, as its passbook says
       members: MEMBERS.map((m) => JSON.parse(JSON.stringify(m))),
     };
     const history = [];

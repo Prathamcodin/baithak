@@ -1529,7 +1529,7 @@
     return fill(entry[lang] || entry.en, p);
   }
   const rupees = (n) => (Math.round(n) < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
-  const FUND_KEYS = { bank: 'fund_bank', cif: 'fund_cif', rf: 'fund_rf_name' };
+  const FUND_KEYS = { bank: 'fund_bank', cif: 'fund_cif', rf: 'fund_rf_name', sb: 'fund_sb' };
   const fundName = (lang, source) => (FUND_KEYS[source] ? t(lang, FUND_KEYS[source]) : source);
   const typeWord = (lang, type) => (TYPE_WORDS[lang] || TYPE_WORDS.en)[type] || type;
   const nameOf = (member, lang) => (member ? (member.names && member.names[lang]) || member.name : '—');
@@ -1544,7 +1544,7 @@
       else if (k === 'type') p.type = typeWord(lang, v);
       else if (k === 'src') p.src = lang === 'en' ? fundName(lang, v).replace(/^(Bank|Revolving)/, (w) => w.toLowerCase()) : fundName(lang, v); // "a bank loan" mid-sentence
       else if (k === 'kind') p.kind = t(lang, 'fund_kind_' + v);
-      else if (['v', 'due', 'cash', 'fixed', 'expected', 'saved', 'int', 'rest', 'paid', 'real', 'gap', 'limit', 'asked', 'full'].includes(k)) p[k] = money(v);
+      else if (['v', 'due', 'cash', 'fixed', 'expected', 'saved', 'int', 'rest', 'paid', 'real', 'gap', 'limit', 'asked', 'full', 'bal', 'books'].includes(k)) p[k] = money(v);
       else if (k === 'date') p.d = v ? new Date(v + 'T00:00:00').toLocaleDateString(locale(lang), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
       else p[k] = v;
     }
@@ -1589,7 +1589,8 @@
     const x = state.totals;
     return t(lang, 'sp_summary', { present: x.present, absent: x.absent, saving: x.saving, repay: x.repay,
       // cash in hand is the box: money paid by UPI is in the bank (Aditya's #11: ₹4,760 said, ₹4,200 in the box)
-      interest: x.interest, fine: x.fine, loan: x.loan, cash: Math.round(state.box !== undefined ? state.box : state.cash) }) + (x.withdraw ? ' ' + t(lang, 'sp_withdrawn', { v: x.withdraw }) : '');
+      interest: x.interest, fine: x.fine, loan: x.loan, cash: Math.round(state.box !== undefined ? state.box : state.cash) }) + (x.withdraw ? ' ' + t(lang, 'sp_withdrawn', { v: x.withdraw }) : '')
+      + (state.bank && state.bank.known ? ' ' + t(lang, 'sp_bank', { v: state.bank.after }) : '');
   }
 
   function slipSpeech(lang, member, row) {

@@ -73,7 +73,7 @@ Without Docker:
 
 ```bash
 npm start      # or: npm run dev   (restarts by itself when server code changes)
-npm test   # 341 tests: every language's money words and numbers, parser, ledger, simulated meetings, the accuracy sets, LokOS sheet, group loans, UPI, backups, NGO grading, translations, database, sync and server security
+npm test   # 380 tests: every language's money words and numbers, parser, ledger, simulated meetings, the accuracy sets, LokOS sheet, group loans, UPI, backups, NGO grading, translations, database, sync and server security
 npm run eval   # the accuracy sets: 128 sentences in seven languages (see "Measured, not claimed"); npm run eval:speech scores speech
 npm run test:browser   # 21 browser tests on a phone-sized Chromium (first: npm ci && npx playwright install chromium)
 ```
@@ -198,6 +198,7 @@ Built for a bookkeeper handling other women's money on a shared phone:
 - **Large amounts wait for a yes.** Any amount at or above the group's limit (₹5,000 unless changed in Settings) is read back and kept only on a clear *haan*, even when "Is this right?" is off. Going on without one takes it out, and Baithak says so.
 - **Nicknames by voice.** *"Sunita ko Sunu bhi kehte hain"* asks, then "Sunu" means Sunita from then on. A nickname that already means someone else is refused. Names heard wrong and corrected are learned the same way.
 - **UPI.** *"Rekha 500 kist UPI se"* (or gpay, phonepe, paytm, bhim) records the payment but leaves it out of the cash box count, since it is in the bank. With the group's UPI ID set, each member's page and **Members → Who owes** make a UPI QR code and link with the amount due filled in.
+- **The group's bank account.** *"5000 bank mein jama kiya"* takes cash from the box to the bank, *"bank se 3000 nikale"* brings it back, and *"bank balance 42000"* (the passbook, often read out by the bank sakhi) is checked against the books: it matches, or Baithak says how much more or less the bank holds and why that might be. UPI payments add to the same balance. Home shows cash and bank side by side, the cash count never calls money sent to the bank "short", and the LokOS sheet lists the deposits and withdrawals. Works in all seven languages.
 - **Who owes.** Everyone with a loan, most overdue first, with a WhatsApp reminder shown in full before it is sent.
 - **Member statement.** Her meetings between any two dates, printable and as CSV.
 - **Phone lock.** A PIN for this phone (separate from the group PIN), optional fingerprint, optional lock when the app opens and after five minutes away. Downloads, backups, restore, the UPI ID and Start over ask for it. Wrong PINs back off and are logged.

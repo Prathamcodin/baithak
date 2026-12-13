@@ -77,6 +77,18 @@ test('a Gemini reading that is not answered is taken out when the next sentence 
   await expectCash(page, 4200 + 200); // the 5000 nobody confirmed is gone
 });
 
+test('a small Gemini reading taken out says so plainly, not "the large amount"', async ({ page }) => {
+  await withGoogle(page, { think: { sentence: 'Sunita 100 bachat', understood: true } });
+  await useLanguage(page, 'en');
+  await startMeeting(page);
+  await say(page, 'umm sunita didi ne sau jama karaya');
+  await expect(page.locator('[data-confirm="yes"]')).toBeVisible();
+  await say(page, 'Rekha 200 kist');
+  await expectCash(page, 4200 + 200);
+  await expect(page.locator('#feed')).toContainText('That entry was not confirmed, so it was taken out.');
+  await expect(page.locator('#feed')).not.toContainText('The large amount was not confirmed');
+});
+
 test('Gemini never undoes: a reading that is a command other than a question is not used', async ({ page }) => {
   await withGoogle(page, { think: { sentence: 'pichla hatao', understood: true } });
   await useLanguage(page, 'en');
