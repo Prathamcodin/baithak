@@ -119,3 +119,14 @@ test('a group with no loans out is still "not judged" on repayment, not given ze
     assert.equal(itemOf(d.id, 'principal').marks, null, d.id);
   }
 });
+
+test('quarterly (AAs Indore): a group meeting every three months has its meeting due, and is not flagged for a visit', () => {
+  const g = { name: 'Q', village: '', monthlySaving: 300, interestRatePct: 1, meetingFrequency: 'quarterly', openingCash: 1000, loanMultiple: 3,
+    members: [{ id: 'x', name: 'Asha', names: {}, aliases: [], savings: 0, loan: 0 }] };
+  const h = [];
+  for (const d of ['2026-03-10', '2026-06-10', '2026-09-10']) L.closeMeeting(g, L.newMeeting(d), h);
+  const m = N.grade(L, g, L.nextMeeting(), h, '2026-11-30').items.find((x) => x.key === 'meetings');
+  assert.deepEqual([m.p.n, m.p.t, m.value], [1, 1, 100]);
+  assert.ok(!N.alerts(L, g, L.nextMeeting(), h, '2026-11-30').some((a) => a.code === 'no_meeting'), '81 days is on time for a quarterly group');
+  assert.ok(N.alerts(L, g, L.nextMeeting(), h, '2027-02-20').some((a) => a.code === 'no_meeting'), 'over five months is late');
+});

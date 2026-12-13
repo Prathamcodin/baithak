@@ -12,7 +12,7 @@
   'use strict';
 
   const WINDOW_DAYS = 90; // grade over the last three months (LokOS also grades quarterly)
-  const GAP = { weekly: 7, fortnightly: 14, monthly: 30 };
+  const GAP = { weekly: 7, fortnightly: 14, monthly: 30, quarterly: 91 };
   const DAY = 86400000;
   const days = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY);
   const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);

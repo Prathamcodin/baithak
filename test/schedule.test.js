@@ -274,3 +274,64 @@ test('sqlite: a damaged row of words opens empty; a damaged row of money is name
     store.close();
   }
 });
+
+// AAs Indore (NGO visit, 10 Dec 2026): many groups meet every three months, so a group can choose that too.
+test('quarterly: a group that meets every three months pays three months of interest at each meeting', () => {
+  const g = group({ meetingFrequency: 'quarterly' });
+  assert.ok(L.FREQUENCIES.includes('quarterly'));
+  assert.equal(L.interestDue(g, 10000), 600, '2% a month for three months on 10,000');
+  assert.equal(L.interestDue(group({ meetingFrequency: 'monthly' }), 10000), 200);
+  assert.equal(L.interestDue(group({ meetingFrequency: 'weekly' }), 10000), 50);
+});
+
+test('quarterly: a meeting every three months is regular, not late', () => {
+  const g = group({ meetingFrequency: 'quarterly' });
+  const hist = [];
+  for (const d of ['2026-03-10', '2026-06-10', '2026-09-10']) L.closeMeeting(g, L.newMeeting(d), hist);
+  const meet = (day) => L.groupHealth(g, L.nextMeeting(), hist, day).items.find((x) => x.key === 'meetings').state;
+  assert.equal(meet('2026-12-01'), 'ok', '82 days after the last meeting');
+  assert.equal(meet('2027-02-15'), 'warn', 'five months without a meeting');
+  const monthly = group({ meetingFrequency: 'monthly' });
+  assert.equal(L.groupHealth(monthly, L.nextMeeting(), hist, '2026-12-01').items.find((x) => x.key === 'meetings').state, 'warn', 'the same dates are late for a monthly group');
+});
+
+for (const kind of ['sqlite', 'json']) {
+  test(`${kind}: quarterly meetings are saved`, () => {
+    const store = openStore(tempDir(), { kind });
+    const st = sampleState();
+    st.group.meetingFrequency = 'quarterly';
+    assert.equal(store.write(0, st).ok, true);
+    assert.equal(store.read().state.group.meetingFrequency, 'quarterly');
+    store.close();
+  });
+}
+
+test('quarterly: an unknown frequency still falls back to monthly', () => {
+  assert.equal(normalize({ ...sampleState(), group: { ...sampleState().group, meetingFrequency: 'yearly' } }).group.meetingFrequency, 'monthly');
+});
+
+test('sqlite: a database made when only weekly, fortnightly and monthly were allowed takes quarterly after opening', () => {
+  const dir = tempDir();
+  const first = openStore(dir);
+  assert.equal(first.write(0, sampleState()).ok, true);
+  first.close();
+  // Put back the old rule, as databases made before 13 Dec 2026 have it.
+  const { DatabaseSync } = require('node:sqlite');
+  const path = require('path');
+  const db = new DatabaseSync(path.join(dir, 'baithak.db'));
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'shg'").get().sql.replace(", 'quarterly'", '');
+  db.exec('PRAGMA foreign_keys = OFF; BEGIN; ALTER TABLE shg RENAME TO shg_x;');
+  db.exec(sql);
+  db.exec('INSERT INTO shg SELECT * FROM shg_x; DROP TABLE shg_x; COMMIT;');
+  assert.throws(() => db.exec("UPDATE shg SET meeting_frequency = 'quarterly'"), /CHECK/);
+  db.close();
+  const store = openStore(dir);
+  const before = store.read();
+  assert.equal(before.state.group.name, normalize(sampleState()).group.name, 'the group is kept');
+  assert.equal(before.state.history.length, normalize(sampleState()).history.length, 'its meetings are kept');
+  const st = before.state;
+  st.group.meetingFrequency = 'quarterly';
+  assert.equal(store.write(before.rev, st).ok, true);
+  assert.equal(store.read().state.group.meetingFrequency, 'quarterly');
+  store.close();
+});

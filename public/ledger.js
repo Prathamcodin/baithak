@@ -23,10 +23,11 @@
   const rupees = (n) => (Math.round(n) < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
 
   // Interest is quoted per month. A group that meets every week takes a quarter of the
-  // monthly rate at each meeting, every two weeks half, every month all of it.
-  const FREQUENCIES = ['weekly', 'fortnightly', 'monthly'];
-  const PER_MEETING = { weekly: 0.25, fortnightly: 0.5, monthly: 1 };
-  const GAP_DAYS = { weekly: 7, fortnightly: 14, monthly: 30 };
+  // monthly rate at each meeting, every two weeks half, every month all of it, and a group
+  // that meets every three months (many do) three months' interest.
+  const FREQUENCIES = ['weekly', 'fortnightly', 'monthly', 'quarterly'];
+  const PER_MEETING = { weekly: 0.25, fortnightly: 0.5, monthly: 1, quarterly: 3 };
+  const GAP_DAYS = { weekly: 7, fortnightly: 14, monthly: 30, quarterly: 91 };
   function interestDue(group, loan) {
     return Math.round((loan * group.interestRatePct * (PER_MEETING[group.meetingFrequency] || 1)) / 100);
   }
@@ -607,7 +608,7 @@
   // the group's own records. Each is 'ok', 'warn', or 'wait' (not enough meetings yet to tell).
   function groupHealth(group, meeting, history, today) {
     const now = today || localDate();
-    const late = Math.round((GAP_DAYS[group.meetingFrequency] || 30) * 1.5); // weekly 11 days, monthly 45
+    const late = Math.round((GAP_DAYS[group.meetingFrequency] || 30) * 1.5); // weekly 11 days, monthly 45, quarterly 137
     const days = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
     const recent = history.slice(0, 6);
     const items = [];
