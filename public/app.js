@@ -4439,7 +4439,7 @@ ${lines.join('\n') || '(no members yet)'}`;
           <div class="ngo-chips" role="group" aria-label="${esc(tt('ngo_col_grade'))}">${chips.map(([k, l], i) => `<button class="chip-btn${i ? '' : ' on'}" data-f="${k}" aria-pressed="${i ? 'false' : 'true'}">${esc(l)}</button>`).join('')}</div>
         </div>
         <div class="ngo-table" role="table">
-          <div class="ngo-row head" role="row"><span>${esc(tt('ngo_col_group'))}</span><span class="c-n">${esc(tt('ngo_members'))}</span><span class="c-n">${esc(tt('ngo_savings'))}</span><span class="c-n">${esc(tt('ngo_loans_out'))}</span><span class="c-last">${esc(tt('ngo_col_last'))}</span><span class="c-grade">${esc(tt('ngo_col_grade'))}</span></div>
+          <div class="ngo-row head" role="row"><span>${esc(tt('ngo_col_group'))}</span><span class="c-n">${esc(tt('tab_members'))}</span><span class="c-n">${esc(tt('ngo_savings'))}</span><span class="c-n">${esc(tt('ngo_loans_out'))}</span><span class="c-last">${esc(tt('ngo_col_last'))}</span><span class="c-grade">${esc(tt('ngo_col_grade'))}</span></div>
           ${list.slice().sort((a, b) => ngoUrgency(a) - ngoUrgency(b)).map(row).join('')}
         </div>
         <div class="ngo-empty" id="ngoNone" hidden>${icon('search')}<span>${esc(tt('ngo_none_match'))}</span></div>
