@@ -1962,7 +1962,9 @@ ${lines.join('\n') || '(no members yet)'}`;
     lastTouched = new Set([...batch.entries.map((e) => e.memberId), ...batch.attendance.map((a) => a.memberId)]);
     const notes = batch.notes.slice();
     const limit = bigLimit(state.group);
-    const bigOne = limit > 0 ? batch.entries.filter((e) => e.amount >= limit).sort((a, b) => b.amount - a.amount)[0] : null;
+    // a large amount, a member's or a bank deposit or withdrawal (the passbook balance only checks, so it never needs one)
+    const bigOne = limit > 0 ? [...batch.entries, ...(batch.funds || []).filter((f) => f.source === L.ACCOUNT && f.kind !== 'balance')]
+      .filter((e) => e.amount >= limit).sort((a, b) => b.amount - a.amount)[0] : null;
     // A voice note's sentences skip the everyday "is this right?", but never the yes a large amount needs:
     // unanswered, it is taken out when the next sentence comes (Aditya's #5: ₹20,000 booked from a voice note).
     const asking = Boolean(stored && (ask ? (state.confirm || bigOne || force) : (bigOne || force)));
@@ -2408,7 +2410,7 @@ ${lines.join('\n') || '(no members yet)'}`;
     } else if (cmd === 'summary') {
       if (!fromVoice) pushFeed({ role: 'user', text: tt('read_summary') });
       const snap = L.computeState(state.group, state.meeting);
-      pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'summary', p: { ...snap.totals, cash: Math.round(snap.box) } }] });
+      pushFeed({ role: 'app', notes: [{ level: 'ok', code: 'summary', p: { ...snap.totals, cash: Math.round(snap.box), ...(snap.bank && snap.bank.known ? { bank: snap.bank.after } : {}) } }] });
       save();
       render();
       openSummary();
@@ -2592,7 +2594,7 @@ ${lines.join('\n') || '(no members yet)'}`;
     const p = n.p && typeof n.p === 'object' ? n.p : {};
     let text;
     if (n.code === 'mic') text = tt(/^mic_[a-z_]+$/.test(String(p.key)) ? String(p.key) : 'mic_nospeech', p); // a synced note can only pick a mic message
-    else if (n.code === 'summary') text = p.cash !== undefined ? I.summaryText(state.lang, { totals: p, cash: p.cash }) : I.summaryText(state.lang, L.computeState(state.group, state.meeting));
+    else if (n.code === 'summary') text = p.cash !== undefined ? I.summaryText(state.lang, { totals: p, cash: p.cash, bank: Number.isFinite(p.bank) ? { known: true, after: p.bank } : null }) : I.summaryText(state.lang, L.computeState(state.group, state.meeting));
     else text = I.noteText(state.lang, { ...n, p }, state.group);
     return `<div class="note ${level}">${icon(NOTE_ICON[level])}<div>${esc(text)}</div></div>`;
   }
@@ -2601,7 +2603,7 @@ ${lines.join('\n') || '(no members yet)'}`;
   const fundTag = (f) => `<span class="tag fund ${esc(f.kind)}">${esc(I.fundName(state.lang, f.source))} · ${esc(tt('fund_kind_' + f.kind))} ${R(Number(f.amount) || 0)}</span>`;
   function tagsHtml(entries, attendance, max, funds) {
     const all = [
-      ...(funds || []).filter((f) => f && L.FUND_SOURCES.includes(f.source) && L.FUND_KINDS.includes(f.kind)).map(fundTag),
+      ...(funds || []).filter((f) => f && (f.source === L.ACCOUNT ? L.ACCOUNT_KINDS.includes(f.kind) : L.FUND_SOURCES.includes(f.source) && L.FUND_KINDS.includes(f.kind))).map(fundTag),
       ...(entries || []).filter((e) => e && TAG_TYPES.has(e.type)).map((e) => `<span class="tag ${e.type}">${esc(nm(memberOf(e.memberId)))} · ${esc(I.typeWord(state.lang, e.type))} ${R(Number(e.amount) || 0)}</span>`),
       ...(attendance || []).filter(Boolean).map((a) => `<span class="tag ${a.present ? 'present' : 'absent'}">${esc(nm(memberOf(a.memberId)))} · ${esc(tt(a.present ? 'present' : 'absent'))}</span>`),
     ];
@@ -2768,6 +2770,7 @@ ${lines.join('\n') || '(no members yet)'}`;
           <div class="hc-label">${icon('wallet')}${esc(tt('cash_in_hand'))}</div>
           <div class="hc-value">${cnt('h-cash', s.box)}</div>
           <div class="hc-sub"><span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '+' : '−'}${R(Math.abs(delta))}</span>${esc(tt('opened_at', { v: R(g.openingCash) }))}</div>
+          ${s.bank.known ? `<div class="hc-bank">${icon('org')}<span>${esc(tt('bank_in_hand', { v: R(s.bank.after) }))}</span></div>` : ''}
           <a class="hc-mic" href="#/meeting" aria-label="${esc(tt(started ? 'continue_meeting' : startKey))}">${icon('mic')}</a>
         </div>
       </section>
@@ -2778,7 +2781,7 @@ ${lines.join('\n') || '(no members yet)'}`;
         ${statHtml('accent', 'calendar', tt('meetings_held'), cnt('h-meet', state.history.length, 'n'), state.history[0] ? esc(tt('last_on', { d: fmtDate(state.history[0].date, { day: 'numeric', month: 'short' }) })) : '')}
       </section>
       ${healthHtml()}
-      ${fundsHtml(s.funds)}
+      ${fundsHtml(s.funds, null, s.bank)}
       <section class="g3 mt">
         <div class="card">
           <div class="card-head"><h3>${esc(tt('savings_growth'))}</h3><a class="link" href="#/reports">${esc(tt('nav_reports'))} ${icon('arrow')}</a></div>
@@ -2801,10 +2804,22 @@ ${lines.join('\n') || '(no members yet)'}`;
 
   // The group's own loans and funds: what it owes the bank and the village organisation (CIF), and the
   // revolving fund it has received. Shown only once the group has any, so groups without stay uncluttered.
-  function fundsHtml(funds, tf) {
+  function fundsHtml(funds, tf, bank) {
     const tr = tf || tt;
     const live = L.FUND_SOURCES.filter((src) => { const f = funds[src]; return f && (f.before || f.in || f.repay || f.interest || f.after); });
-    if (!live.length) return '';
+    // The group's bank account: this meeting's (bank) or a closed meeting's (funds.sb)
+    const acct = bank || funds[L.ACCOUNT];
+    const acctKnown = acct && acct.after !== null && acct.after !== undefined;
+    const acctRow = acct && (acctKnown || acct.deposit || acct.withdraw) ? (() => {
+      const last = (acct.checks || []).slice(-1)[0];
+      const moved = [acct.deposit ? `${tr('fund_kind_deposit')} ${R(acct.deposit)}` : '', acct.withdraw ? `${tr('fund_kind_withdraw')} ${R(acct.withdraw)}` : '',
+        acct.upi ? `UPI ${acct.upi > 0 ? '+' : '−'}${R(Math.abs(acct.upi))}` : '',
+        last ? `${tr('fund_kind_balance')} ${R(last.said)}${last.diff === null ? '' : last.diff === 0 ? ' ✓' : ` (${last.diff > 0 ? '+' : '−'}${R(Math.abs(last.diff))})`}` : ''].filter(Boolean).join(' · ');
+      return `<div class="fund-row"><span class="avatar" style="background:var(--money-soft, var(--leaf-soft));color:var(--ink)">${icon('wallet')}</span>
+        <div class="grow"><b>${esc(tr('fund_sb'))}</b>${moved ? `<small>${esc(moved)}</small>` : ''}${acctKnown ? '' : `<small>${esc(tr('bank_not_set'))}</small>`}</div>
+        <div class="num">${acctKnown ? esc(tr('bank_balance_is', { v: R(acct.after) })) : '—'}</div></div>`;
+    })() : '';
+    if (!live.length && !acctRow) return '';
     const moved = (f) => [f.in ? `${tr('fund_kind_in')} ${R(f.in)}` : '', f.repay ? `${tr('fund_kind_repay')} ${R(f.repay)}` : '', f.interest ? `${tr('fund_kind_interest')} ${R(f.interest)}` : ''].filter(Boolean).join(' · ');
     const rows = live.map((src) => {
       const f = funds[src];
@@ -2814,7 +2829,7 @@ ${lines.join('\n') || '(no members yet)'}`;
         <div class="num">${esc(tr(src === 'rf' ? 'fund_rf_got' : 'fund_owed', { v: R(f.after) }))}</div></div>`;
     }).join('');
     return `<section class="card mt"><div class="card-head"><div><h3>${esc(tr('fund_title'))}</h3><p class="hint">${esc(tr('fund_sub'))}</p></div>${icon('org')}</div>
-      <div class="fund-list">${rows}</div></section>`;
+      <div class="fund-list">${acctRow}${rows}</div></section>`;
   }
 
   // The five Panchasutra rules, checked from the group's own records.
@@ -3680,6 +3695,7 @@ ${lines.join('\n') || '(no members yet)'}`;
             ${kv(tf('lk_closing'), R(sh.cash.closing))}
           </div>
           ${sh.bank.in || sh.bank.out ? `<p class="hint">${esc(tf('lk_upi_bank', { i: R(sh.bank.in), o: R(sh.bank.out) }))}</p>` : ''}
+          ${sh.bank.deposit || sh.bank.withdraw ? `<p class="hint">${esc(tf('lk_bank_moves', { d: R(sh.bank.deposit || 0), w: R(sh.bank.withdraw || 0) }))}</p>` : ''}
           ${sh.funds.length ? `<h3>${esc(tf('fund_title'))}</h3><div class="lk-scroll" tabindex="0" role="region" aria-label="${esc(tf('fund_title'))}"><table class="bf-table lk-funds"><thead><tr><th></th><th class="n">${esc(tf('fund_before'))}</th><th class="n">${esc(tf('fund_kind_in'))}</th><th class="n">${esc(tf('fund_kind_repay'))}</th><th class="n">${esc(tf('fund_kind_interest'))}</th><th class="n">${esc(tf('fund_after'))}</th></tr></thead><tbody>${sh.funds.map((f) => `<tr><th scope="row">${esc(I.fundName(lang, f.source))}</th><td class="n">${R(f.before)}</td><td class="n">${R(f.in)}</td><td class="n">${R(f.repay)}</td><td class="n">${R(f.interest)}</td><td class="n"><b>${R(f.after)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
           <p class="lk-check ${sh.cash.balanced ? 'ok' : 'bad'}">${icon(sh.cash.balanced ? 'check' : 'alert')}<span>${esc(sh.cash.balanced ? tf('lk_balanced') : tf('lk_gap', { v: R(Math.abs(sh.cash.gap)) }))}</span></p>
         </section>
@@ -3980,6 +3996,7 @@ ${lines.join('\n') || '(no members yet)'}`;
           <label class="field full">${esc(tt('cash_now'))}<input name="cashNow" type="number" min="0" max="999999999" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).box)}"></label>
           <label class="field">${esc(tt('upi_id'))}<input name="upi" value="${esc(g.upi || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@bank"><small class="hint">${esc(tt('upi_id_hint'))}</small></label>
           <label class="field">${esc(tt('big_amount'))}<input name="bigAmount" type="number" min="0" step="100" inputmode="numeric" value="${bigLimit(g)}"><small class="hint">${esc(tt('big_amount_hint'))}</small></label>
+          <label class="field">${esc(tt('bank_field'))}<input name="bankNow" type="number" min="0" max="999999999" inputmode="numeric" value="${L.computeState(g, state.meeting).bank.known ? Math.round(L.computeState(g, state.meeting).bank.after) : ''}" data-orig="${L.computeState(g, state.meeting).bank.known ? Math.round(L.computeState(g, state.meeting).bank.after) : ''}"><small class="hint">${esc(tt('bank_field_hint'))}</small></label>
           <fieldset class="full fund-fields"><legend>${esc(tt('fund_settings'))}</legend><small class="hint">${esc(tt('fund_settings_sub'))}</small>
             ${L.FUND_SOURCES.map((src) => `<label class="field">${esc(tt(src === 'rf' ? 'fund_rf_total' : 'fund_' + src + '_owed'))}<input name="fund_${src}" type="number" min="0" max="999999999" inputmode="numeric" value="${Math.round(L.computeState(g, state.meeting).funds[src].after)}" data-orig="${Math.round(L.computeState(g, state.meeting).funds[src].after)}"></label>`).join('')}
           </fieldset>
@@ -4079,6 +4096,7 @@ ${lines.join('\n') || '(no members yet)'}`;
           const todayNet = L.computeState(g, state.meeting).box - g.openingCash;
           if (f.get('cashNow') !== '') g.openingCash = Math.round(Number(f.get('cashNow')) || 0) - todayNet;
           // Like the cash, what is owed now includes today's payments: keep them and correct what was owed before.
+          const bankBefore = g.funds ? g.funds[L.ACCOUNT] : undefined;
           g.funds = Object.fromEntries(L.FUND_SOURCES.map((src) => {
             const raw = f.get('fund_' + src);
             const t = today[src];
@@ -4087,6 +4105,13 @@ ${lines.join('\n') || '(no members yet)'}`;
             const now = Math.max(0, Math.round(Number(raw) || 0));
             return [src, Math.max(0, src === 'rf' ? now - t.in : now - t.in + t.repay)];
           }));
+          // The bank balance, like the cash, includes today's moves: keep them and correct the balance before.
+          const bankRaw = f.get('bankNow');
+          if (bankRaw === null || bankRaw === e.target.elements.bankNow.dataset.orig) { if (Number.isFinite(bankBefore)) g.funds[L.ACCOUNT] = bankBefore; }
+          else if (bankRaw !== '') {
+            const b = L.bankState({ funds: {} }, state.meeting.batches); // today's moves alone
+            g.funds[L.ACCOUNT] = Math.max(0, Math.round(Number(bankRaw) || 0) - (b.deposit - b.withdraw + b.upi));
+          }
           save();
           render();
           toast(tt('saved_toast'));

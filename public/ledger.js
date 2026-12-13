@@ -12,6 +12,12 @@
   // in: money the group received; repay and interest: money the group paid back.
   const FUND_SOURCES = ['bank', 'cif', 'rf'];
   const FUND_KINDS = ['in', 'repay', 'interest'];
+  // The group's own savings-bank account, kept apart from its loans: 'sb'. Money moves between the cash box and
+  // the account ("5000 bank mein jama": deposit; "bank se 3000 nikale": withdraw), and the passbook balance read
+  // out in the meeting ("bank balance 42000": balance) is checked against the books and then taken as the balance.
+  // UPI payments also go through this account. Its balance is group.funds.sb, missing until the group says it.
+  const ACCOUNT = 'sb';
+  const ACCOUNT_KINDS = ['deposit', 'withdraw', 'balance'];
   const MAX_ENTRY = 10000000; // ₹1 crore: more than any one entry of a self-help group, so it was misheard
   const L_TYPES_IN = (r) => TYPES.some((t) => r[t] > 0); // a member with any money entry at this meeting
   const rupees = (n) => (Math.round(n) < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
@@ -60,6 +66,32 @@
     return out;
   }
 
+  // The group's bank account through these sentences, in order: UPI payments, deposits from the box, withdrawals
+  // to the box, and the passbook balance said aloud (checked, then taken as the balance). known: the balance is
+  // known (set before, or said at this meeting); until then only the moves are counted.
+  function bankState(group, batches) {
+    const set = group && group.funds && Number.isFinite(group.funds[ACCOUNT]) ? Math.max(0, group.funds[ACCOUNT]) : null;
+    const out = { known: set !== null, before: set, deposit: 0, withdraw: 0, upi: 0, after: set, checks: [] };
+    let run = set === null ? 0 : set;
+    for (const b of batches || []) {
+      if (b.mode === 'upi') {
+        for (const e of b.entries || []) if (TYPES.includes(e.type)) { const v = OUT.has(e.type) ? -e.amount : e.amount; out.upi += v; run += v; }
+      }
+      for (const f of b.funds || []) {
+        if (f.source !== ACCOUNT) continue;
+        if (f.kind === 'deposit') { out.deposit += f.amount; run += f.amount; }
+        if (f.kind === 'withdraw') { out.withdraw += f.amount; run -= f.amount; }
+        if (f.kind === 'balance') {
+          out.checks.push({ said: f.amount, books: out.known ? Math.round(run) : null, diff: out.known ? Math.round(f.amount - run) : null });
+          run = f.amount;
+          out.known = true;
+        }
+      }
+    }
+    out.after = out.known ? Math.round(run) : null;
+    return out;
+  }
+
   // Current state of every member and the group, after all batches so far.
   function computeState(group, meeting) {
     const rows = {};
@@ -97,6 +129,8 @@
     const funds = fundState(group, meeting.batches);
     let fundNet = 0;
     for (const f of Object.values(funds)) fundNet += f.in - f.repay - f.interest;
+    const bank = bankState(group, meeting.batches);
+    fundNet += bank.withdraw - bank.deposit; // money taken to the bank leaves the box; money brought back comes in
     const cash = group.openingCash + totals.saving + totals.repay + totals.interest + totals.fine - totals.loan - totals.withdraw + fundNet;
     // Money that moved by UPI at this meeting went through the group's bank account, so the cash box will not have it.
     let upiNet = 0;
@@ -105,7 +139,7 @@
       for (const e of b.entries) if (rows[e.memberId] && TYPES.includes(e.type)) upiNet += OUT.has(e.type) ? -e.amount : e.amount;
     }
     // box: what the cash box should hold right now (cash minus the money that moved through the bank by UPI)
-    return { rows, totals, cash, savingsTotal, loansTotal, funds, upiNet, box: cash - upiNet };
+    return { rows, totals, cash, savingsTotal, loansTotal, funds, upiNet, box: cash - upiNet, bank };
   }
 
   // The cash box is counted at the end of a meeting. Returns how far the count is from the books and
@@ -153,6 +187,14 @@
       if (b.entries.length < 2 || new Set(b.entries.map((e) => e.memberId)).size !== 1) continue;
       const net = b.entries.reduce((n, e) => n + (CASH_IN.includes(e.type) ? e.amount : -e.amount), 0);
       if (net && -net === diff) add('cash_sentence', { m: b.entries[0].memberId, v: Math.abs(net), text: String(b.text || '').slice(0, 80) });
+    }
+    // Money written as taken to the bank but still in the box (or written as brought back but never come)
+    for (const b of meeting.batches) {
+      for (const f of b.funds || []) {
+        if (f.source !== ACCOUNT) continue;
+        if (f.kind === 'deposit' && diff === f.amount) add('cash_bank_dep', { v: f.amount });
+        if (f.kind === 'withdraw' && diff === -f.amount) add('cash_bank_wd', { v: f.amount });
+      }
     }
     if (diff > 0 && diff === group.monthlySaving) {
       for (const m of group.members) {
@@ -290,8 +332,35 @@
     const keptFunds = [];
     const fundRun = fundState(group, meeting.batches);
     const saidFunds = parsed.funds || [];
+    // The bank account: a withdrawal brings cash in first, then a deposit takes it out of the box.
+    const acct = bankState(group, meeting.batches);
+    let acctRun = acct.known ? acct.after : null;
+    const acctOrder = ['withdraw', 'deposit', 'balance'];
+    for (const f of saidFunds.filter((x) => x.source === ACCOUNT && ACCOUNT_KINDS.includes(x.kind)).sort((a, b) => acctOrder.indexOf(a.kind) - acctOrder.indexOf(b.kind))) {
+      const p = { v: f.amount };
+      if (!(f.amount > 0)) continue;
+      if (f.amount > MAX_ENTRY) { note('warn', 'too_big_fund', { src: 'sb', kind: f.kind, v: f.amount }); continue; }
+      if (f.kind === 'deposit') {
+        if (f.amount > cash) { note('warn', 'bank_dep_cash', { v: f.amount, cash: Math.round(cash) }); continue; }
+        cash -= f.amount;
+        if (acctRun !== null) acctRun += f.amount;
+        note('info', acctRun === null ? 'bank_dep' : 'bank_dep_bal', { ...p, bal: acctRun });
+      } else if (f.kind === 'withdraw') {
+        if (acctRun !== null && f.amount > acctRun) { note('warn', 'bank_wd_over', { v: f.amount, bal: acctRun }); continue; }
+        cash += f.amount;
+        if (acctRun !== null) acctRun -= f.amount;
+        note('info', acctRun === null ? 'bank_wd' : 'bank_wd_bal', { ...p, bal: acctRun });
+      } else {
+        if (acctRun === null) note('info', 'bank_set', p);
+        else if (Math.round(f.amount - acctRun) === 0) note('ok', 'bank_match', p);
+        else note('warn', f.amount > acctRun ? 'bank_more' : 'bank_less', { v: f.amount, books: acctRun, gap: Math.abs(Math.round(f.amount - acctRun)) });
+        acctRun = f.amount;
+      }
+      keptFunds.push({ source: ACCOUNT, kind: f.kind, amount: f.amount });
+    }
     for (const f of [...saidFunds.filter((x) => x.kind === 'in'), ...saidFunds.filter((x) => x.kind !== 'in')]) {
       const src = f.source;
+      if (src === ACCOUNT) continue;
       const r = fundRun[src];
       const p = { src, kind: f.kind, v: f.amount };
       if (!r || !FUND_KINDS.includes(f.kind)) continue;
@@ -419,8 +488,10 @@
       const f = s.funds[src];
       if (f.before || f.in || f.repay || f.interest || f.after) funds[src] = { before: f.before, in: f.in, repay: f.repay, interest: f.interest, after: f.after };
     }
+    const b = s.bank; // the bank account: kept in the record only when the group has one in Baithak or used it
+    if (b.known || b.deposit || b.withdraw) funds[ACCOUNT] = { before: b.before, deposit: b.deposit, withdraw: b.withdraw, upi: b.upi, after: b.after, checks: b.checks };
     if (Object.keys(funds).length) record.funds = funds;
-    group.funds = Object.fromEntries(FUND_SOURCES.map((src) => [src, s.funds[src].after]));
+    group.funds = { ...Object.fromEntries(FUND_SOURCES.map((src) => [src, s.funds[src].after])), ...(b.known ? { [ACCOUNT]: b.after } : {}) };
     group.openingCash = boxCash;
     history.unshift(record);
     return record;
@@ -482,8 +553,12 @@
       if (b.mode !== 'upi') continue;
       for (const e of b.entries || []) if (TYPES.includes(e.type)) bank[OUT.has(e.type) ? 'out' : 'in'] += num(e.amount);
     }
-    const receipts = num(t.saving) + num(t.repay) + num(t.interest) + num(t.fine) + funds.reduce((a, f) => a + f.in, 0) - bank.in;
-    const payments = num(t.loan) + num(t.withdraw) + funds.reduce((a, f) => a + f.repay + f.interest, 0) - bank.out;
+    // Cash taken to the bank account is paid out of the box; cash brought from it is a receipt.
+    // Only meetings that used the bank account get these lines, so older sheets keep their shape.
+    const sb = isObj(rf[ACCOUNT]) ? rf[ACCOUNT] : null;
+    if (sb) Object.assign(bank, { deposit: num(sb.deposit), withdraw: num(sb.withdraw), balance: sb.after === null || sb.after === undefined ? null : num(sb.after) });
+    const receipts = num(t.saving) + num(t.repay) + num(t.interest) + num(t.fine) + funds.reduce((a, f) => a + f.in, 0) - bank.in + (bank.withdraw || 0);
+    const payments = num(t.loan) + num(t.withdraw) + funds.reduce((a, f) => a + f.repay + f.interest, 0) - bank.out + (bank.deposit || 0);
     const opening = num(record.openingCash);
     const closing = num(record.closingCash);
     const gap = closing - (opening + receipts - payments);
@@ -745,7 +820,8 @@
   function shapeFundMoves(raw, num) {
     const out = [];
     for (const f of arr(raw)) {
-      if (!isObj(f) || !FUND_SOURCES.includes(f.source) || !FUND_KINDS.includes(f.kind)) continue;
+      const ok = f && (f.source === ACCOUNT ? ACCOUNT_KINDS.includes(f.kind) : FUND_SOURCES.includes(f.source) && FUND_KINDS.includes(f.kind));
+      if (!isObj(f) || !ok) continue;
       const amount = (num || lenient)(f.amount, true);
       if (amount > 0) out.push({ source: f.source, kind: f.kind, amount });
       if (out.length >= 50) break;
@@ -762,13 +838,21 @@
       if (!isObj(f)) continue;
       out[src] = { before: n(f.before), in: n(f.in), repay: n(f.repay), interest: n(f.interest), after: n(f.after) };
     }
+    const a = raw[ACCOUNT];
+    if (isObj(a)) {
+      const opt = (v) => (v === null || v === undefined ? null : n(v)); // the balance is unknown until the group says it
+      out[ACCOUNT] = { before: opt(a.before), deposit: n(a.deposit), withdraw: n(a.withdraw), upi: Math.round(Number(a.upi) || 0), after: opt(a.after),
+        checks: arr(a.checks).filter(isObj).slice(0, 10).map((c) => ({ said: n(c.said), books: opt(c.books), diff: c.diff === null || c.diff === undefined ? null : Math.round(Number(c.diff) || 0) })) };
+    }
     return Object.keys(out).length ? out : null;
   }
   // What the group owes the bank and the village organisation, and the revolving fund it has received.
   function shapeGroupFunds(raw, num) {
     const n = num || lenient;
     const src = isObj(raw) ? raw : {};
-    return Object.fromEntries(FUND_SOURCES.map((k) => [k, Math.max(0, n(src[k]))]));
+    const out = Object.fromEntries(FUND_SOURCES.map((k) => [k, Math.max(0, n(src[k]))]));
+    if (src[ACCOUNT] !== undefined && src[ACCOUNT] !== null && src[ACCOUNT] !== '') out[ACCOUNT] = Math.max(0, n(src[ACCOUNT])); // the bank balance, once known
+    return out;
   }
   function shapeRegister(raw, num) {
     const seen = new Set();
@@ -1052,7 +1136,7 @@
 
   const api = { newEpoch, epochTime, epochNewer, TYPES, rupees, localDate, newMeeting, nextMeeting, computeState, cashCheck, applyParsed, flaggedMembers, removeBatch, removeEntry, removalBreaks,
     closeMeeting, recordRows, registerData, mergeLedgers, mergeChecks, groupHealth, interestDue, recordSig, shape, FREQUENCIES, MAX_ENTRY,
-    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet, fundState, FUND_SOURCES, FUND_KINDS, repaySchedule, loanTerm, hmacHex };
+    sha256, recordHash, sealChain, sealCode, loanAdvice, lokosSheet, fundState, bankState, FUND_SOURCES, FUND_KINDS, ACCOUNT, ACCOUNT_KINDS, repaySchedule, loanTerm, hmacHex };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BaithakLedger = api;
 })(typeof window !== 'undefined' ? window : globalThis);

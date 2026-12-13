@@ -944,6 +944,57 @@
   const PLAN_WORDS = new Set(['will', 'shall', 'tomorrow', 'next', 'agle', 'agla', 'agli', 'अगले', 'अगला', 'अगली', 'पुढच्या', 'पुढील', 'उद्या',
     'পরের', 'আগামী', 'অடுத்த', 'அடுத்த', 'நாளை', 'వచ్చే', 'రేపు', 'ಮುಂದಿನ', 'ನಾಳೆ'].map((w) => normalizeWord(w)));
   const PLAN_ENDINGS = /(egi|ega|enge|ungi|unga|ेगी|ेगा|ेंगे|ूंगी|ूँगी|ूंगा|ूँगा|ेल|ईल|তুবে|বেন|வார்|வாள்|வேன்|తుంది|తాడు|తారు|ತ್ತಾಳೆ|ತ್ತಾರೆ|ತ್ತಾನೆ)$/;
+  // The group's own bank account (not its bank loan): "5000 bank mein jama kiya" (cash box to bank),
+  // "bank se 3000 nikale" (bank to box), "bank balance 42000" / "passbook mein 42000 hai" (the balance read out,
+  // often by the bank sakhi). Only with no member named and no loan, repayment, interest or fine word: those
+  // stay the bank loan ("bank kist 5000") or a member's own money ("Sunita ne bank se 2000 nikale" is asked about).
+  const ACCOUNT_WORDS = ['passbook', 'pasbook', 'passbuk', 'khata', 'khaata', 'khate', 'khaate', 'account',
+    'पासबुक', 'पासबूक', 'खाता', 'खाते', 'खात्यात', 'खात्यावर', 'পাসবুক', 'অ্যাকাউন্ট', 'பாஸ்புக்', 'கணக்கில்', 'அக்கவுண்ட்',
+    'పాస్‌బుక్', 'పాస్బుక్', 'ఖాతా', 'ఖాతాలో', 'ಪಾಸ್‌ಬುಕ್', 'ಪಾಸ್ಬುಕ್', 'ಖಾತೆ', 'ಖಾತೆಗೆ', 'ಖಾತೆಯಲ್ಲಿ'];
+  const DEPOSIT_WORDS = ['jama', 'jamaa', 'jma', 'deposit', 'deposited', 'deposits', 'daala', 'dala', 'daale', 'dale', 'daali', 'dali', 'daal', 'put',
+    'rakha', 'rakhe', 'rakhi', 'bhara', 'bhare', 'bhari', 'bharla', 'bharle',
+    'जमा', 'डाला', 'डाले', 'डाली', 'डाल', 'रखा', 'रखे', 'रखी', 'भरा', 'भरे', 'भरी', 'भरले', 'भरला', 'भरली', 'ठेवले', 'ठेवला',
+    'জমা', 'রাখা', 'রেখেছি', 'রাখলাম', 'டெபாசிட்', 'போட்டோம்', 'போட்டது', 'போட்டாங்க', 'செலுத்தினோம்', 'செலுத்தியது',
+    'జమ', 'జమా', 'వేశాం', 'వేసాం', 'వేశారు', 'డిపాజిట్', 'ಜಮಾ', 'ಠೇವಣಿ', 'ಹಾಕಿದೆವು', 'ಹಾಕಿದ್ದೇವೆ', 'ಹಾಕಿದರು', 'ಡೆಪಾಸಿಟ್'];
+  const BANK_OUT_WORDS = ['nikal', 'nikaal', 'nikala', 'nikale', 'nikali', 'nikaala', 'nikaale', 'nikaali', 'nikle', 'withdraw', 'withdrew', 'withdrawn', 'withdrawal',
+    'took', 'taken', 'drew', 'laaye', 'laye', 'laya', 'laaya', 'lae', 'laai',
+    'निकाल', 'निकाला', 'निकाले', 'निकाली', 'लाए', 'लाये', 'लाया', 'लाई', 'काढले', 'काढला', 'काढली', 'आणले', 'आणला',
+    'তুলেছি', 'তুলেছে', 'তুললাম', 'তোলা', 'তুলে', 'এনেছি', 'எடுத்தோம்', 'எடுத்தது', 'எடுத்தாங்க', 'எடுத்து',
+    'తీశాం', 'తీసాం', 'తీశారు', 'తీసుకున్నాం', 'డ్రా', 'ತೆಗೆದೆವು', 'ತೆಗೆದಿದ್ದೇವೆ', 'ತೆಗೆದರು', 'ತಂದೆವು'];
+  const BALANCE_WORDS = ['balance', 'balence', 'baalance', 'bailens', 'shesh', 'shillak',
+    'बैलेंस', 'बैलेन्स', 'बेलेंस', 'बॅलन्स', 'शेष', 'शिल्लक', 'ব্যালেন্স', 'ব্যালান্স', 'இருப்பு', 'பேலன்ஸ்', 'பாலன்ஸ்',
+    'బ్యాలెన్స్', 'నిల్వ', 'ಬ್ಯಾಲೆನ್ಸ್', 'ಉಳಿಕೆ', 'ಶಿಲ್ಕು'];
+  const IS_WORDS = ['hai', 'hain', 'he', 'है', 'हैं', 'aahe', 'आहे', 'आहेत', 'আছে', 'உள்ளது', 'இருக்கு', 'இருக்கிறது', 'ఉంది', 'ఉన్నాయి', 'ಇದೆ', 'ಇವೆ'];
+  const wordHit = (list) => {
+    const latin = new Set(list.filter(isLatin).map((w) => normalizeWord(w)));
+    const other = list.filter((w) => !isLatin(w)).map((w) => normalizeWord(w));
+    // scripts add endings ("ಖಾತೆಯಲ್ಲಿ", "బ్యాలెన్స్‌లో"): an Indic word matches by its start
+    return (w) => latin.has(w) || other.some((o) => w === o || (o.length >= 2 && w.startsWith(o) && w.length - o.length <= 5));
+  };
+  const isAccountWord = wordHit(ACCOUNT_WORDS);
+  const isDeposit = wordHit(DEPOSIT_WORDS);
+  const isBankOut = wordHit(BANK_OUT_WORDS);
+  const isBalance = wordHit(BALANCE_WORDS);
+  const isIs = wordHit(IS_WORDS);
+  const BANK_STEMS = FUND_SOURCES.bank.filter((w) => !isLatin(w)).map((w) => normalizeWord(w)).filter((w) => w.length >= 3);
+  function bankAccountMove(items, words, text) {
+    // Tamil and Kannada put long endings on "bank": "வங்கியிலிருந்து" (from the bank), "ಬ್ಯಾಂಕಿನಿಂದ"
+    const longBank = (w) => !isLatin(w) && BANK_STEMS.some((b) => w.startsWith(b) && w.length - b.length <= 12);
+    const bankSaid = items.some((x) => x.kind === 'src' && x.source === 'bank') || words.some((w) => isAccountWord(w) || longBank(w));
+    if (!bankSaid) return null;
+    if (items.some((x) => ['name', 'ambiguous', 'all'].includes(x.kind) || (x.kind === 'src' && x.source !== 'bank'))) return null;
+    if (items.some((x) => x.kind === 'kw' && ['loan', 'repay', 'interest', 'fine'].includes(x.type))) return null; // the bank loan
+    const nums = items.filter((x) => x.kind === 'num');
+    if (nums.length !== 1) return null;
+    const out = items.some((x) => x.kind === 'kw' && x.type === 'withdraw') || words.some(isBankOut);
+    const kind = words.some(isBalance) ? 'balance' : out ? 'withdraw' : words.some(isDeposit) ? 'deposit'
+      : words.some((w) => RECEIVED_SET.has(w)) ? null : words.some(isIs) ? 'balance' : null;
+    if (!kind) return null;
+    const later = notToday(text);
+    if (later) return { issue: later };
+    if (words.some((w) => NOT_SET.has(w) || negWord(w))) return { issue: { kind: 'negated' } };
+    return { move: { source: 'sb', kind, amount: nums[0].value } };
+  }
   function notToday(text) {
     const raw = String(text || '');
     const toks = normalizeText(raw).split(' ').filter(Boolean);
@@ -973,6 +1024,12 @@
     // A question about a loan for one member ("can" and a loan word): answered with what the group can lend
     // her, never recorded, even when it carries an amount ("Meena ko 3000 loan de sakte hain?").
     const words = normalizeText(text).split(' ').filter(Boolean);
+    const acct = bankAccountMove(items, words, text);
+    if (acct) {
+      if (acct.move) result.funds.push(acct.move);
+      else result.issues.push(acct.issue);
+      return result;
+    }
     const canWord = words.some((w) => CAN_SET.has(w) || CAN_ENDINGS.some((e) => w.length > e.length && w.endsWith(e)));
     const loanWord = items.some((x) => x.kind === 'kw' && x.type === 'loan') || words.some((w) => LEND_SET.has(w));
     if (canWord && loanWord && items.filter((x) => x.kind === 'name').length === 1 && !items.some((x) => x.kind === 'att' || x.kind === 'all')) {
