@@ -185,7 +185,7 @@ function normalize(s) {
       village: text(g.village, 120),
       monthlySaving: clamp(money(g.monthlySaving), 0, 10000000),
       interestRatePct: clamp(money(g.interestRatePct), 0, 100), // per month
-      meetingFrequency: ['weekly', 'fortnightly', 'monthly'].includes(g.meetingFrequency) ? g.meetingFrequency : 'monthly',
+      meetingFrequency: L.FREQUENCIES.includes(g.meetingFrequency) ? g.meetingFrequency : 'monthly',
       loanMultiple: clamp(money(g.loanMultiple), 0, 20), // loan limit: this many times a member's savings; 0 = no limit set
       loanTerm: L.loanTerm(g), // loans are repaid in this many meetings (1 to 60; 10 if never set)
       openingCash: money(g.openingCash),
@@ -222,7 +222,7 @@ CREATE TABLE IF NOT EXISTS shg (
   village           TEXT NOT NULL,
   monthly_saving    REAL NOT NULL,
   interest_rate_pct REAL NOT NULL,            -- per month
-  meeting_frequency TEXT NOT NULL DEFAULT 'monthly' CHECK (meeting_frequency IN ('weekly', 'fortnightly', 'monthly')),
+  meeting_frequency TEXT NOT NULL DEFAULT 'monthly' CHECK (meeting_frequency IN ('weekly', 'fortnightly', 'monthly', 'quarterly')),
   loan_multiple     REAL NOT NULL DEFAULT 0,  -- loan limit: this many times a member's savings; 0 = no limit set
   loan_term         INTEGER NOT NULL DEFAULT 10, -- loans are repaid in this many meetings
   opening_cash      REAL NOT NULL,           -- cash before the open meeting
@@ -369,6 +369,25 @@ class SqliteStore {
       } catch (e) {
         db.exec('ROLLBACK');
         throw e;
+      }
+    }
+    // The group table of older databases only allows weekly, fortnightly and monthly meetings: rebuild it
+    // with the same row so a group that meets every three months can be saved.
+    const shg = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'shg'").get();
+    if (shg && shg.sql.includes('CHECK (meeting_frequency') && !shg.sql.includes("'quarterly'")) {
+      const cols = columns('shg').join(', ');
+      db.exec('PRAGMA foreign_keys = OFF');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.exec('ALTER TABLE shg RENAME TO shg_old;');
+        db.exec(SCHEMA);
+        db.exec(`INSERT INTO shg (${cols}) SELECT ${cols} FROM shg_old; DROP TABLE shg_old;`);
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      } finally {
+        db.exec('PRAGMA foreign_keys = ON');
       }
     }
     // Databases rebuilt by the first version of the step above lost their entries indexes: put them back.

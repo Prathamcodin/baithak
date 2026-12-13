@@ -97,7 +97,7 @@
   // ---------- state ----------
   // Everything starts empty: the user creates the group and its members.
   const emptyGroup = () => ({ name: '', village: '', monthlySaving: 100, interestRatePct: 2, meetingFrequency: 'monthly', loanMultiple: 0, openingCash: 0, members: [] });
-  const FREQS = ['weekly', 'fortnightly', 'monthly'];
+  const FREQS = ['weekly', 'fortnightly', 'monthly', 'quarterly'];
   const freqOptions = (g) => FREQS.map((f) => `<option value="${f}"${(g.meetingFrequency || 'monthly') === f ? ' selected' : ''}>${esc(tt('freq_' + f))}</option>`).join('');
   // "Is this right?" (each entry read back, the member says haan or nahi) is on unless it was turned off on
   // this phone. The choice has its own key, so phones that kept the old default (off) have it on.
