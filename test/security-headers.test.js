@@ -52,8 +52,21 @@ test('on Vercel the service worker is always checked for a new version, and ther
   const speech = ['config', 'stt', 'tts', 'think', 'live'];
   assert.deepEqual(vercel.rewrites, [
     ...speech.map((r) => ({ source: `/api/${r}`, destination: `/api/${r}` })),
+    { source: '/api/pull', destination: '/api/pull' },
     { source: '/api/:path*', destination: '/no-server.json' },
   ]);
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'api')).sort(), speech.map((r) => `${r}.js`).sort(), 'no function for the ledger');
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'api')).sort(), [...speech, 'pull'].map((r) => `${r}.js`).sort(), 'no function for the ledger');
   assert.ok(fs.existsSync(path.join(ROOT, 'public', 'no-server.json')));
+});
+
+test('on Vercel /api/pull only ever says "no server" (a static file cannot answer its POST)', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'api', 'pull.js'), 'utf8');
+  assert.ok(!/require\(/.test(src), 'pull.js loads nothing: it holds no ledger and no keys');
+  const pull = require(path.join(ROOT, 'api', 'pull.js'));
+  const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(body) { this.body = body; } };
+  pull({ method: 'POST' }, res);
+  assert.equal(res.statusCode, 200);
+  const data = JSON.parse(res.body);
+  assert.equal(data.server, false);
+  assert.ok(!('rev' in data) && !('state' in data), 'never a ledger');
 });

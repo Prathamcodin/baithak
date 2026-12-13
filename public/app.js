@@ -1947,9 +1947,10 @@ ${lines.join('\n') || '(no members yet)'}`;
   // yes (it stays) or no (it is removed). Saying the next entry instead counts as a yes.
   let pendingConfirm = null; // id of the sentence waiting for a yes or no
   let pendingBig = null; // the same, when it holds a large amount: going on without a yes takes it out
+  let pendingWhy = 'big_dropped'; // what is said when it goes: a large amount, or Gemini's reading of the sentence
   if (bigWaiting && state.meeting.batches.some((b) => b.id === bigWaiting.id)) {
     const f = state.feed.find((x) => x.batchId === bigWaiting.id);
-    if (f) { f.notes = [...(f.notes || []), bigWaiting.note]; pendingConfirm = bigWaiting.id; pendingBig = bigWaiting.id; }
+    if (f) { f.notes = [...(f.notes || []), bigWaiting.note]; pendingConfirm = bigWaiting.id; pendingBig = bigWaiting.id; pendingWhy = 'big_dropped'; }
   }
   let pendingNick = null; // { id, nick }: a nickname said aloud, waiting for a yes
   let entryMs = null; // how long the sentence took from the mic opening, for the field-test numbers
@@ -1967,6 +1968,7 @@ ${lines.join('\n') || '(no members yet)'}`;
     const asking = Boolean(stored && (ask ? (state.confirm || bigOne || force) : (bigOne || force)));
     pendingConfirm = asking ? batch.id : null;
     pendingBig = asking && (bigOne || force) ? batch.id : null; // Gemini's reading also goes if it is not answered
+    pendingWhy = bigOne ? 'big_dropped' : 'guess_dropped';
     if (batch.mode === 'upi') notes.push({ level: 'info', code: 'upi_paid', p: {} });
     if (stored && !asking && !notes.some((n) => n.level !== 'info')) notes.push({ level: 'ok', code: 'ok', p: {} });
     if (asking && bigOne) notes.push({ level: 'ask', code: 'big_q', p: { v: bigOne.amount } });
@@ -2196,7 +2198,7 @@ ${lines.join('\n') || '(no members yet)'}`;
       pendingBig = null;
       for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q' && n.code !== 'big_q');
       if (big && removeBatchById(big, true)) {
-        pushFeed({ role: 'app', notes: [{ level: 'warn', code: 'big_dropped', p: {} }] });
+        pushFeed({ role: 'app', notes: [{ level: 'warn', code: pendingWhy, p: {} }] });
         pilot('corrected');
       }
     }
@@ -2478,7 +2480,7 @@ ${lines.join('\n') || '(no members yet)'}`;
       pendingConfirm = null;
       pendingBig = null;
       for (const f of state.feed) if (f.notes) f.notes = f.notes.filter((n) => n.code !== 'confirm_q' && n.code !== 'big_q');
-      if (removeBatchById(id, true)) pushFeed({ role: 'app', notes: [{ level: 'warn', code: 'big_dropped', p: {} }] });
+      if (removeBatchById(id, true)) pushFeed({ role: 'app', notes: [{ level: 'warn', code: pendingWhy, p: {} }] });
     }
     if (!state.meeting.batches.length) return confirmCancel(); // nothing to close: offer to cancel instead
     pendingConfirm = null;
