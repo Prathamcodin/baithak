@@ -35,3 +35,22 @@ test('a large bank withdrawal waits for a clear yes, like a large saving', async
   await expect(page.locator('.msg.app').filter({ hasText: 'The large amount was not confirmed' })).toHaveCount(1);
   await expectCash(page, 4200 + 100);
 });
+
+test('on a 375px phone the bank row keeps its balance beside the name, and the card icon stays beside its title', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await useLanguage(page, 'hi');
+  await startMeeting(page);
+  await say(page, 'bank balance 15000');
+  await open(page, '#/home');
+  const row = page.locator('.fund-row').filter({ hasText: 'समूह का बैंक खाता' });
+  await expect(row).toContainText('₹15,000');
+  const pos = await row.evaluate((r) => {
+    const name = r.querySelector('b').getBoundingClientRect();
+    const num = r.querySelector('.num').getBoundingClientRect();
+    const head = r.closest('.card').querySelector('.card-head');
+    const title = head.querySelector(':scope > div').getBoundingClientRect();
+    const icon = head.querySelector(':scope > svg').getBoundingClientRect();
+    return { sameLine: Math.abs(num.top - name.top) < 20, iconBeside: icon.top < title.bottom };
+  });
+  expect(pos).toEqual({ sameLine: true, iconBeside: true });
+});

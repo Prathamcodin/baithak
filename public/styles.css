@@ -1360,7 +1360,10 @@ button.gpill::after { content: ""; position: absolute; inset: -7px -2px; }
    title gives way to the buttons beside it. */
 .top-title { min-width: 0; flex: 1 1 0; } /* takes the room the buttons leave, so the title can be measured against it */
 .fund-row { flex-wrap: wrap; }
-.fund-row .grow { flex: 1 1 150px; }
+.fund-row .grow { flex: 1 1 100px; } /* "Group bank account" and its balance share one line on a 360px phone */
+/* A card title with a hint beside a small icon: the words take the room, so the icon stays beside them
+   instead of dropping onto a line of its own under a two-line hint */
+.card-head > div:first-child { flex: 1 1 180px; min-width: 0; }
 .fund-row .num { min-width: 0; overflow-wrap: anywhere; text-align: right; margin-left: auto; }
 .btn { max-width: 100%; }
 @media (max-width: 420px) {
